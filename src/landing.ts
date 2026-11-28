@@ -497,6 +497,18 @@ const KW2_RELATED: Record<string, string[]> = {
 };
 for (const [page, slugs] of Object.entries(KW2_RELATED)) MORE_RELATED[page] = [...new Set([...(MORE_RELATED[page] ?? []), ...slugs])];
 
+// ۸ آذر ۱۴۰۵: لینک‌دهی صفحه‌ها به سه مقاله‌ی جدید blog-data-kw3 (املای پاورپوینت، هوش مصنوعی رایگان، سایت پاورپوینت آنلاین)
+const KW3_ARTICLES: Record<string, string[]> = {
+  free: ["free-ai-powerpoint-makers-persian"],
+  "ai-powerpoint-maker": ["free-ai-powerpoint-makers-persian"],
+  "online-powerpoint-maker": ["online-powerpoint-sites-persian"],
+  "site-powerpoint-maker": ["online-powerpoint-sites-persian"],
+  "iranian-powerpoint-maker": ["online-powerpoint-sites-persian"],
+  "ppt-saz": ["powerpoint-spelling-names"],
+  "powerpoint-topics": ["powerpoint-spelling-names"],
+};
+for (const [page, slugs] of Object.entries(KW3_ARTICLES)) ARTICLES_FOR[page] = [...new Set([...(ARTICLES_FOR[page] ?? []), ...slugs])];
+
 /** مقاله → صفحه‌های فرودی که به آن لینک می‌دهند؛ برای لینک برگشتی از مقاله به صفحه‌های ابزار (لینک‌دهی داخلی دوطرفه). */
 export const LANDINGS_FOR_POST: Map<string, string[]> = (() => {
   const m = new Map<string, string[]>();
