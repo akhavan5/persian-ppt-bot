@@ -49,3 +49,8 @@ ol,ul{padding-inline-start:22px;margin:6px 0}
 footer{position:relative;margin-top:48px;background:linear-gradient(135deg,#0f1b33 0,#14305f 60%,#0e4a63 100%);color:#b7c4dc;font-size:.92rem;padding:28px 0 22px;overflow:hidden}
 footer .brand{color:#fff}footer p{margin:10px 0}
 .fnav{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px}.fnav a{color:#cfdcf3;text-decoration:none;font-weight:600;font-size:.88rem}.fnav a:hover{color:#fff}
+.quick{background:#fff;border:1px solid var(--line);border-inline-start:4px solid var(--primary);border-radius:12px;padding:12px 16px;margin:0 0 18px;box-shadow:var(--shadow)}
+.chip{display:inline-block;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 14px;text-decoration:none;font-size:.92rem;color:var(--text);font-weight:600}.chip:hover{border-color:var(--primary);color:var(--primary)}
+.ba{margin-top:10px}.ba p{margin:4px 0 0}
+.chipcredit{border:1px solid var(--line);background:#fff;border-radius:999px;padding:2px 12px;font-size:.85rem;font-weight:700;white-space:nowrap}
+.gate{background:var(--soft);border:1px dashed #9db8ee;border-radius:12px;padding:12px 16px;margin-top:12px;text-align:center}
