@@ -134,6 +134,13 @@ function memo(key: string, build: () => string): string {
   return v;
 }
 
+// ابزارهای رایگان (public/tools/*.html) استاتیک‌اند و Worker آن‌ها را سرو نمی‌کند؛ فقط در sitemap لازم‌اند
+const TOOL_SLUGS = ["persian-text-fixer", "persian-digits-converter", "slide-count-calculator", "speech-time-calculator", "powerpoint-topic-generator"];
+function toolsSitemapEntries(site: string): string {
+  const u = (loc: string, pr: string) => `  <url>\n    <loc>${loc}</loc>\n    <lastmod>${SITEMAP_LASTMOD}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>${pr}</priority>\n  </url>\n`;
+  return u(`${site}/tools`, "0.6") + TOOL_SLUGS.map((t) => u(`${site}/tools/${t}`, "0.6")).join("");
+}
+
 // تاریخ آخرین تغییر محتوای صفحه‌ی اصلی؛ با هر تغییر مهم محتوا به‌روز شود (YYYY-MM-DD)
 const SITEMAP_LASTMOD = "2026-11-29";
 
@@ -308,7 +315,7 @@ export default {
       return new Response(`User-agent: *\nAllow: /\n# یاندکس: پارامتر topic (پیشنهاد موضوع روی صفحه‌ی اصلی) صفحه‌ی تکراری حساب نشود\nClean-param: topic /\n\nSitemap: ${SMAP}/sitemap.xml\n`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
     }
     if (url.pathname === "/sitemap.xml") {
-      const xml = memo(`S|${SMAP}`, () => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n  <url>\n    <loc>${SMAP}/</loc>\n    <lastmod>${SITEMAP_LASTMOD}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>1.0</priority>\n${imageTags(SMAP, HOME_IMAGES)}  </url>\n${landingSitemapEntries(SMAP)}${blogSitemapEntries(SMAP)}</urlset>\n`);
+      const xml = memo(`S|${SMAP}`, () => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n  <url>\n    <loc>${SMAP}/</loc>\n    <lastmod>${SITEMAP_LASTMOD}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>1.0</priority>\n${imageTags(SMAP, HOME_IMAGES)}  </url>\n${landingSitemapEntries(SMAP)}${blogSitemapEntries(SMAP)}${toolsSitemapEntries(SMAP)}</urlset>\n`);
       return new Response(xml, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
     }
     // فید RSS وبلاگ
