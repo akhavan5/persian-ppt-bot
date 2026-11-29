@@ -205,6 +205,8 @@ interface Job<R extends Base> {
   /** کلید نشانگر «فرستاده شد» */
   marker: (r: R) => string;
   doneTtl?: number;
+  /** کلید شمارنده‌ی روزانه‌ی ارسال‌های موفق (برای سقف روزانه)؛ بعد از هر ارسال موفق ۱ واحد اضافه می‌شود */
+  dayCounter?: (now: number) => string;
   /** سقف ردیف این کار در هر اجرا (کمتر از MAX_ROWS) برای کارهای پرحجم */
   maxRows?: number;
   /** معاف از سقف «۱ اعلان در ۲۰ ساعت» (فقط تراکنشی‌ها) */
@@ -213,6 +215,11 @@ interface Job<R extends Base> {
   noCap?: boolean;
   note: (c: Ctx, r: R, k: Contact) => Note | null | Promise<Note | null>;
 }
+
+/** کلید شمارنده‌ی روزانه (روز UTC)؛ TTL دو روز، پس خودش پاک می‌شود */
+const dayKey = (name: string, now: number) => `lcn:${name}:${Math.floor(now / DAY)}`;
+const bump = (c: Ctx, key: string) =>
+  c.env.DB.prepare("INSERT INTO kv (k, v, exp) VALUES (?1, '1', ?2) ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1, exp = excluded.exp").bind(key, c.nowSec + 2 * 86_400);
 
 const put = (c: Ctx, key: string, val: string, ttl: number) =>
   c.env.DB.prepare("INSERT INTO kv (k, v, exp) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = excluded.v, exp = excluded.exp").bind(key, val, c.nowSec + ttl);
@@ -241,6 +248,7 @@ async function runJob<R extends Base>(c: Ctx, job: Job<R>): Promise<number> {
     if (res === "fail") { marks.push(put(c, key, "r", RETRY_TTL)); continue; }
     sent++;
     marks.push(put(c, key, "1", ttl));
+    if (job.dayCounter) marks.push(bump(c, job.dayCounter(c.now)));
     if (!job.noCap) marks.push(put(c, `lcl:${r.uid}`, "1", CAP_TTL));
   }
   if (marks.length && take(c, 1)) await c.env.DB.batch(marks).catch((e) => console.error("lifecycle marks", job.name, String(e).slice(0, 200)));
@@ -440,7 +448,8 @@ SELECT ${ACT_COLS()}
 ${ACT_FROM("json_extract(v,'$.l') <= ?4")}
 WHERE ${notMarked("'lc:buy:' || x.u")}
   AND ${noActivePlan("x.u")}
-  AND NOT EXISTS (SELECT 1 FROM kv q WHERE ${rng("q.k", "pay:")} AND json_extract(q.v,'$.uid') = x.u AND json_extract(q.v,'$.state') = 'paid')
+  -- «هرگز پرداخت نکرده»: نشانه‌ی دائمی pbuy:<حساب> (payment.ts/noteSale + backfill یک‌باره در ensurePbuy)؛ دیگر بازه‌ی pay: اسکن نمی‌شود
+  AND NOT EXISTS (SELECT 1 FROM kv q WHERE q.k = 'pbuy:' || x.u)
   AND NOT EXISTS (SELECT 1 FROM kv n WHERE n.k = 'ban:' || x.u)
   -- فقط حساب‌هایی که حداقل یک کانال دارند؛ بقیه ردیف و سهمیه مصرف نکنند
   AND (EXISTS (SELECT 1 FROM kv t WHERE t.k = 'w2tg:' || x.u)
@@ -449,10 +458,11 @@ WHERE ${notMarked("'lc:buy:' || x.u")}
     OR EXISTS (SELECT 1 FROM kv w WHERE w.k = 'wu:' || x.u AND COALESCE(json_extract(w.v,'$.email'), '') <> ''))
   AND ${notCapped("x.u")}
 ORDER BY json_extract(x.v,'$.l') DESC
--- سقف روزانه: تعداد پیشنهادهای واقعاً فرستاده‌شده (نشانگر «1») در ۲۴ ساعت گذشته از سقف کم می‌شود
-LIMIT MIN(?3, MAX(0, ?6 - (SELECT COUNT(*) FROM kv m WHERE ${rng("m.k", "lc:buy:")} AND m.v = '1' AND m.exp > ?5)))`,
-  // ?4 = ۴۸ ساعت پیش (بدون سقف بالا: قدیمی‌ها هم می‌گیرند)؛ تازه‌ترین‌ها اول. ?5 = آستانه‌ی «امروز» روی exp نشانگرها (ثانیه)، ?6 = سقف روزانه
-  extra: (now) => [now - 48 * HOUR, Math.floor(now / 1000) + BUY_TTL - 86_400, BUY_PER_DAY],
+-- سقف روزانه: شمارنده‌ی O(1) پیشنهادهای فرستاده‌شده‌ی امروز (روز UTC؛ بازه‌ی ارسال ۹ تا ۲۱ تهران کاملاً داخل یک روز UTC است)
+LIMIT MIN(?3, MAX(0, ?6 - COALESCE((SELECT CAST(m.v AS INTEGER) FROM kv m WHERE m.k = ?5 AND m.exp > ?1), 0)))`,
+  // ?4 = ۴۸ ساعت پیش (بدون سقف بالا: قدیمی‌ها هم می‌گیرند)؛ تازه‌ترین‌ها اول. ?5 = کلید شمارنده‌ی «امروز» (lcn:buy:<روز UTC>)، ?6 = سقف روزانه
+  extra: (now) => [now - 48 * HOUR, dayKey("buy", now), BUY_PER_DAY],
+  dayCounter: (now) => dayKey("buy", now),
   marker: (r) => `lc:buy:${r.uid}`,
   note: (c, r, k) => {
     const [plus, pro] = [PLANS.find((p) => p.id === "plus"), PLANS.find((p) => p.id === "pro")];
@@ -722,10 +732,11 @@ WHERE ${notMarked("'lc:cf:' || x.u")}
     OR EXISTS (SELECT 1 FROM kv w WHERE w.k = 'wu:' || x.u AND COALESCE(json_extract(w.v,'$.email'), '') <> ''))
   AND ${notCapped("x.u")}
 ORDER BY json_extract(x.v,'$.l') DESC
--- سقف روزانه: تعداد پیام‌های واقعاً فرستاده‌شده (نشانگر «1») در ۲۴ ساعت گذشته از سقف کم می‌شود
-LIMIT MIN(?3, MAX(0, ?6 - (SELECT COUNT(*) FROM kv m WHERE ${rng("m.k", "lc:cf:")} AND m.v = '1' AND m.exp > ?5)))`,
-  // ?4 = ۲۴ ساعت پیش (بدون سقف بالا). ?5 = آستانه‌ی «امروز» روی exp نشانگرها (ثانیه)، ?6 = سقف روزانه
-  extra: (now) => [now - 24 * HOUR, Math.floor(now / 1000) + INV_TTL - 86_400, CF_PER_DAY],
+-- سقف روزانه: شمارنده‌ی O(1) پیام‌های فرستاده‌شده‌ی امروز (روز UTC)
+LIMIT MIN(?3, MAX(0, ?6 - COALESCE((SELECT CAST(m.v AS INTEGER) FROM kv m WHERE m.k = ?5 AND m.exp > ?1), 0)))`,
+  // ?4 = ۲۴ ساعت پیش (بدون سقف بالا). ?5 = کلید شمارنده‌ی «امروز» (lcn:cf:<روز UTC>)، ?6 = سقف روزانه
+  extra: (now) => [now - 24 * HOUR, dayKey("cf", now), CF_PER_DAY],
+  dayCounter: (now) => dayKey("cf", now),
   marker: (r) => `lc:cf:${r.uid}`,
   note: (c, r, k) => {
     const url = utm(c.env, "coffee", "/support"); // ایمیل
@@ -757,6 +768,25 @@ LIMIT MIN(?3, MAX(0, ?6 - (SELECT COUNT(*) FROM kv m WHERE ${rng("m.k", "lc:cf:"
   },
 };
 
+/** backfill یک‌باره‌ی pbuy:<حساب> از رکوردهای پرداخت/خرید فروشگاه‌ها (pay:/bzp:/mkp:/sbp:) تا کوئری «buy» دیگر pay: را اسکن نکند.
+ *  pbuy: دائمی است و noteSale از این به بعد آن را می‌نویسد. تا backfill موفق نشده کار buy اجرا نمی‌شود (وگرنه به خریدارانِ قدیمی پیشنهاد خرید می‌رفت). */
+async function ensurePbuy(c: Ctx): Promise<boolean> {
+  try {
+    if (!take(c, 1)) return false;
+    const done = await c.env.DB.prepare("SELECT 1 AS ok FROM kv WHERE k = 'mig:pbuy'").first<{ ok: number }>();
+    if (done) return true;
+    if (!take(c, 1)) return false;
+    const ins = (pre: string, where: string) => c.env.DB.prepare(
+      `INSERT OR IGNORE INTO kv (k, v, exp) SELECT 'pbuy:' || json_extract(v,'$.uid'), json_object('f', COALESCE(json_extract(v,'$.t'), ?1), 'l', COALESCE(json_extract(v,'$.t'), ?1), 'n', 1), NULL FROM kv WHERE ${rng("k", pre)} AND json_extract(v,'$.uid') IS NOT NULL ${where}`).bind(c.now);
+    await c.env.DB.batch([
+      ins("pay:", "AND json_extract(v,'$.state') = 'paid'"),
+      ins("bzp:", ""), ins("mkp:", ""), ins("sbp:", ""),
+      c.env.DB.prepare("INSERT OR IGNORE INTO kv (k, v, exp) VALUES ('mig:pbuy', '1', NULL)"),
+    ]);
+    return true;
+  } catch (e) { console.error("ensurePbuy", String(e).slice(0, 300)); return false; }
+}
+
 // ---------- اجرا ----------
 /** از cron ساعتی صدا زده می‌شود. */
 export async function runLifecycle(env: Env): Promise<Record<string, number>> {
@@ -772,7 +802,9 @@ export async function runLifecycle(env: Env): Promise<Record<string, number>> {
     const rest: Job<any>[] = [buyJob, exJob, nxJob, wbJob(14), wbJob(30), invJob, pfJob, cfJob, rfnJob];
     const shift = Math.floor(now / HOUR) % rest.length;
     const order: Job<any>[] = [payJob, lowJob, ...rest.slice(shift), ...rest.slice(0, shift)];
+    const pbuyOk = await ensurePbuy(c);
     for (const job of order) {
+      if (job === buyJob && !pbuyOk) continue;
       const n = await runJob(c, job);
       if (n) sent[job.name] = n;
     }

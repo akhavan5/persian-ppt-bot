@@ -352,6 +352,13 @@ export async function aqayeCallback(env: Env, url: URL): Promise<Response> {
   return go(okQ);
 }
 
+/** نشانه‌ی دائمی «این کاربر خرید داشته» (pbuy:) در همان تراکنشِ ادعای پرداخت؛ فقط اگر همین درخواست «برنده» شده باشد (رکورد claim همان نشانه‌ی by را دارد).
+ *  n = ۰ است و noteSale بعداً ۱ اضافه می‌کند. کوئری «buy» در lifecycle.ts به‌جای اسکن pay: فقط همین کلید را نگاه می‌کند، پس نباید به noteSale (بعد از تراکنش) وابسته باشد. */
+const markBuyer = (env: Env, uid: string, claimKey: string, by: string, t: number) =>
+  env.DB.prepare(
+    "INSERT OR IGNORE INTO kv (k, v, exp) SELECT ?1, ?2, NULL WHERE EXISTS (SELECT 1 FROM kv WHERE k=?3 AND json_extract(v,'$.by')=?4)")
+    .bind(`pbuy:${uid}`, JSON.stringify({ f: t, l: t, n: 0 }), claimKey, by);
+
 /** ثبت پرداخت موفق + فعال‌سازی پلن (مشترک بین همه‌ی درگاه‌ها): ادعای اتمی، فعال‌سازی، آمار فروش و رسید */
 async function settlePayment(env: Env, rec: PayRecord, order: string, trackingCode: string, method: string): Promise<void> {
   // ادعای اتمی: فقط یک درخواست «برنده» می‌شود. علامت‌زدن «paid» و فعال‌سازی پلن در «یک تراکنش» D1 انجام می‌شود؛
@@ -373,10 +380,10 @@ async function settlePayment(env: Env, rec: PayRecord, order: string, trackingCo
       "INSERT INTO kv (k, v, exp) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM kv WHERE k=?4 AND json_extract(v,'$.by')=?5) " +
       "ON CONFLICT(k) DO UPDATE SET v = excluded.v, exp = excluded.exp")
       .bind(`sub:${rec.uid}`, JSON.stringify(sub), subExp, `pay:${order}`, by);
-    won = (await env.DB.batch([claim, write]))[0].meta.changes === 1;
+    won = (await env.DB.batch([claim, write, markBuyer(env, rec.uid, `pay:${order}`, by, rec.t)]))[0].meta.changes === 1;
   } else {
     // رکوردهای قدیمیِ بسته‌ی اعتباری (پیش از پلن‌ها)
-    won = (await claim.run()).meta.changes === 1;
+    won = (await env.DB.batch([claim, markBuyer(env, rec.uid, `pay:${order}`, by, rec.t)]))[0].meta.changes === 1;
     if (won) await setBonus(env, rec.uid, (await getBonus(env, rec.uid)) + rec.count);
   }
   if (won) {
@@ -486,7 +493,7 @@ async function storeClaim(
     "INSERT INTO kv (k, v, exp) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM kv WHERE k=?4 AND json_extract(v,'$.by')=?5) " +
     "ON CONFLICT(k) DO UPDATE SET v = excluded.v, exp = excluded.exp")
     .bind(`sub:${user.id}`, JSON.stringify(sub), subExp, key, by);
-  const won = (await env.DB.batch([claim, write]))[0].meta.changes === 1;
+  const won = (await env.DB.batch([claim, write, markBuyer(env, user.id, key, by, Date.now())]))[0].meta.changes === 1;
   if (!won) return (await seen()) ?? json({ error: "ثبت خرید انجام نشد؛ دوباره امتحان کن." }, 409);
 
   console.log(`${tag} payment ok`, user.id, plan.id);
