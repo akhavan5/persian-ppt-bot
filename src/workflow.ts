@@ -27,6 +27,8 @@ import { notifyOtherChannels } from "./notify-done";
 import { autoSendToBale } from "./bale-autosend";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const MAX_RERUN = 1;           // حداکثر یک‌بار شروع دوباره‌ی کامل در نمونه‌ی تازه (بعد از شکست build و build-2)
+const RERUN_MAX_POLLS = 150;   // ۱۵۰ × ۱۰ ثانیه ≈ ۲۵ دقیقه انتظار برای نمونه‌ی تازه
 const LLM_STEP = { retries: { limit: 2, delay: "10 seconds", backoff: "exponential" }, timeout: "4 minutes" } as const;
 
 async function guard<T>(fn: () => Promise<T>): Promise<T> {
@@ -50,6 +52,10 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
 
   async run(event: WorkflowEvent<DeckParams>, step: WorkflowStep) {
     const { chatId, statusMessageId: mid, userId, topic, settings, credit, day } = event.payload;
+    // شناسه‌ی کار برای کاربر: نمونه‌ی «شروع دوباره» (rerun) با شناسه‌ی خودش اجرا می‌شود ولی همه‌ی فایل‌ها/وضعیت/اعلان‌ها با شناسه‌ی نمونه‌ی اصلی ثبت می‌شوند
+    const root = event.payload.rootId ?? event.instanceId;
+    const rerunNo = event.payload.rerun ?? 0;
+    let handedOff = false; // true ⇒ کار به نمونه‌ی تازه سپرده شده؛ اعتبار را همان نمونه مدیریت می‌کند (اینجا برگشت اعتبار نداریم)
     const maxImages = Math.max(1, event.payload.maxImages ?? 1); // تلگرام: ۱ تصویر؛ وب: طبق پلن
     const contentOpts: ContentOpts = { lang: settings.lang, model: settings.model, mode: settings.mode, sources: settings.sources, questions: settings.questions, notes: settings.notes !== false, maxImages: settings.images ? maxImages : 0, source: event.payload.source || undefined };
     const web = event.payload.channel === "web";
@@ -63,7 +69,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
     const started = { audio: false, podcast: false }; // کدام کار صوتی واقعاً شروع شده (برای برگشت اعتبار در خطا)
     // تلگرام: ویرایش پیام وضعیت؛ وب: متن پیشرفت در KV (صفحه‌ی وب هر چند ثانیه می‌خواند)
     const status = (t: string) => (web
-      ? this.env.KV.put(`job:${event.instanceId}`, t, { expirationTtl: 3600 })
+      ? this.env.KV.put(`job:${root}`, t, { expirationTtl: 3600 })
       : editMessage(this.env, chatId, mid, t)).catch(() => {});
 
     const notes: string[] = []; // هشدارهای همراهان ناموفق برای پیام پایانی
@@ -104,7 +110,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
 
       // دریافت/ساخت عکس‌ها در گام جدا: سقف CPU هر گام جدا حساب می‌شود، و با تلاش مجدد ساخت فایل، عکس‌ها دوباره ساخته نمی‌شوند.
       // بایت‌ها در KV می‌مانند (خروجی گام فقط فهرست شماره‌ی اسلایدهاست)
-      const imgKey = (i: number) => `dimg:${event.instanceId}:${i}`;
+      const imgKey = (i: number) => `dimg:${root}:${i}`;
       const imageIdx: number[] = settings.images
         ? await step.do("images", { retries: { limit: 1, delay: "5 seconds" }, timeout: "3 minutes" }, async () => {
             await status("🎨 ۳/۳ — تصویر اسلایدها…");
@@ -130,7 +136,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
         });
         const filename = fileNameWithSite(this.env, deck.title, "pptx");
         // ذخیره‌ی ۲۴ ساعته (برای دانلود وب، /files و خواندن در گام ارسال)؛ id ثابت است پس تکرار گام بی‌خطر است. اگر ذخیره نشد گام باید شکست بخورد.
-        if (!(await saveFile(this.env, userId, event.instanceId, bytes, filename, deck.title, deck.slides.length))) {
+        if (!(await saveFile(this.env, userId, root, bytes, filename, deck.title, deck.slides.length))) {
           throw new Error("generated file is too large to store");
         }
         return { title: deck.title.slice(0, 120), slides: deck.slides.length, name: filename, imgs: [...images.keys()] };
@@ -142,32 +148,58 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
         // همه‌ی تلاش‌های ساخت کامل شکست خورد (معمولاً سقف CPU): یک گام تازه با نام جدید، isolate و بودجه‌ی تلاش مجدد خودش (با همان تصاویر)
         console.error("build step failed, retrying in a fresh step", String(err).slice(0, 200));
         if (err instanceof NonRetryableError) throw err;
-        await status("🎨 ۳/۳ — تلاش دوباره برای ساخت فایل…");
-        meta = await step.do("build-2", buildCfg, buildFn);
+        // بعد از هر بیدار شدن از step.sleep کد run از اول بازپخش می‌شود؛ هر status() بیرون از step.do دوباره یک زیردرخواست (نوشتن D1) می‌زد. داخل گام می‌رود تا فقط یک‌بار اجرا شود
+        await step.do("status-build-2", { retries: { limit: 0, delay: "1 second" }, timeout: "30 seconds" }, async () => { await status("🎨 ۳/۳ — تلاش دوباره برای ساخت فایل…"); }).catch(() => {});
+        try {
+          meta = await step.do("build-2", buildCfg, buildFn);
+        } catch (err2) {
+          // build-2 هم شکست خورد (معمولاً «سقف CPU»، نادر و شانسی): یک‌بار کل کار از اول در نمونه‌ی تازه (isolate و بودجه‌ی CPU تازه) شروع می‌شود.
+          // اگر این نمونه‌ی تازه هم شکست بخورد (rerun ≥ ۱) دیگر ساخته نمی‌شود: خطا + برگشت اعتبار.
+          console.error("build-2 failed", rerunNo, String(err2).slice(0, 200));
+          if (err2 instanceof NonRetryableError || rerunNo >= MAX_RERUN) throw err2;
+          const rid = `${root}-r${rerunNo + 1}`;
+          await step.do("rerun-start", { retries: { limit: 3, delay: "5 seconds" }, timeout: "1 minute" }, async () => {
+            await status("🔄 ساخت فایل با مشکل روبه‌رو شد؛ کار از ابتدا دوباره شروع می‌شود…");
+            try { await this.env.DECK_WORKFLOW.create({ id: rid, params: { ...event.payload, rootId: root, rerun: rerunNo + 1 } }); }
+            catch (e) { if (!/already|exist|duplicate/i.test(String(e))) throw e; } // شناسه‌ی ثابت ⇒ تلاش مجدد نمونه‌ی تکراری نمی‌سازد
+          }); // شکست ساخت نمونه ⇒ همان مسیر عادی خطا (برگشت اعتبار)
+          handedOff = true;
+          // این نمونه تا پایان نمونه‌ی تازه می‌ماند و خروجی‌اش را برمی‌گرداند؛ پس وب، تلگرام و قفل کاربر همان شناسه‌ی اصلی را بدون هیچ تغییری دنبال می‌کنند
+          for (let i = 0; i < RERUN_MAX_POLLS; i++) {
+            await step.sleep(`rerun-sleep-${i}`, "10 seconds");
+            const st = await step.do(`rerun-poll-${i}`, { retries: { limit: 2, delay: "3 seconds" }, timeout: "30 seconds" }, async () => {
+              const s = await (await this.env.DECK_WORKFLOW.get(rid)).status();
+              return { status: String(s.status), out: JSON.stringify(s.output ?? null) }; // رشته: خروجی گام باید Serializable باشد
+            });
+            if (st.status === "complete") return JSON.parse(st.out) as typeof built;
+            if (st.status === "errored" || st.status === "terminated") throw new NonRetryableError("rerun failed"); // نمونه‌ی تازه خودش اعتبار را برگردانده و به کاربر خبر داده
+          }
+          throw new NonRetryableError("rerun timed out");
+        }
       }
 
       // تلگرام/بله/…: فایل از ذخیره‌گاه خوانده و فرستاده می‌شود (وب: کاربر از صفحه دانلود می‌کند و این گام لازم نیست)
       if (!web) {
         await step.do("send", { retries: { limit: 2, delay: "5 seconds", backoff: "exponential" }, timeout: "3 minutes" }, async () => {
-          const f = await loadFileDirect(this.env, userId, event.instanceId);
+          const f = await loadFileDirect(this.env, userId, root);
           if (!f) throw new Error("built file not found in storage");
           // دکمه‌های زیر ارائه: PDF + همراه‌هایی که همراه ارائه خواسته نشده‌اند (پوستر، جزوه، اسلاید صوتی، پادکست؛ هرکدام ۱ اعتبار جدا) + ارسال نظر
           const hide = new Set<ExtraKind>([poster ? "poster" : null, handout ? "handout" : null, audio ? "audio" : null, podcast ? "podcast" : null].filter((k): k is ExtraKind => !!k));
           await sendDocument(this.env, chatId, new Uint8Array(f.data), meta.name,
-            `✅ <b>${esc(deck.title)}</b>\n${toFa(String(deck.slides.length))} اسلاید${fontCaption(settings.font)}${extrasHint(extraButtons(this.env, event.instanceId, hide))}`,
-            { reply_markup: deckKeyboard(this.env, event.instanceId, hide, { admin: isGammaAdmin(this.env, event.payload.tgId ?? chatId), slides: slidesOnChat(this.env, chatId), site: siteOnChat(chatId) }) }); // مدیر در تلگرام: دکمه‌های Gamma هم
+            `✅ <b>${esc(deck.title)}</b>\n${toFa(String(deck.slides.length))} اسلاید${fontCaption(settings.font)}${extrasHint(extraButtons(this.env, root, hide))}`,
+            { reply_markup: deckKeyboard(this.env, root, hide, { admin: isGammaAdmin(this.env, event.payload.tgId ?? chatId), slides: slidesOnChat(this.env, chatId), site: siteOnChat(chatId) }) }); // مدیر در تلگرام: دکمه‌های Gamma هم
         });
       }
 
       // کارهای جانبی: پیش‌نمایش، گزارش مدیر و پیام پایانی؛ بدون تلاش مجدد و هر خطا فقط لاگ می‌شود (فایل قبلاً ساخته/فرستاده شده و نباید به «برگشت اعتبار» برسد)
       await step.do("post", { retries: { limit: 0, delay: "1 second" }, timeout: "1 minute" }, async () => {
-        await savePreview(this.env, userId, event.instanceId, {
+        await savePreview(this.env, userId, root, {
           deck, theme: settings.theme, template: settings.template, font: settings.font, digits: settings.digits, lang: settings.lang, images: meta.imgs,
         }).catch((err) => console.error("savePreview", err));
         const seen = web
           ? await getUserById(this.env, String(userId)).then((w) => (w ? { n: w.name || w.email || w.mobile || "", u: null } : null)).catch(() => null)
           : await getUserSeen(this.env, (event.payload.tgId ?? userId) as number).catch(() => null);
-        await logDeck(this.env, { id: event.instanceId, userId, n: seen?.n ?? "", u: seen?.u ?? null, title: deck.title, slides: deck.slides.length, t: Date.now(), p: deckPlat, ...(event.payload.appv ? { av: event.payload.appv } : {}), ...(event.payload.andv ? { an: event.payload.andv } : {}), ...(event.payload.orig ? { o: event.payload.orig } : {}) })
+        await logDeck(this.env, { id: root, userId, n: seen?.n ?? "", u: seen?.u ?? null, title: deck.title, slides: deck.slides.length, t: Date.now(), p: deckPlat, ...(event.payload.appv ? { av: event.payload.appv } : {}), ...(event.payload.andv ? { an: event.payload.andv } : {}), ...(event.payload.orig ? { o: event.payload.orig } : {}) })
           .catch((err) => console.error("logDeck", err));
         if (!web && !poster && !handout && !audio && !podcast) await finalStatus("");
       }).catch((err) => console.error("post step", String(err).slice(0, 200)));
@@ -194,7 +226,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
             const html = renderInfographicHtml(ig, { lang: settings.lang, theme: settings.theme, digits: settings.digits, layout: poster.layout, image, site: this.env.SITE_URL || "https://pptsaz.ir", mark });
             const img = await renderInfographicImage(this.env, html, IG_WIDTH[poster.layout]);
             const pname = fileNameWithSite(this.env, ig.title, img.ext, "پوستر");
-            const pid = `${event.instanceId}-poster`;
+            const pid = `${root}-poster`;
             if (web) {
               if (!(await saveFile(this.env, userId, pid, img.data, pname, ig.title, 0))) throw new Error("poster too large to store");
               return;
@@ -206,7 +238,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
             await saveFile(this.env, userId, pid, img.data, pname, ig.title, 0).catch((err) => console.error("saveFile poster", err));
           });
           posterOk = true;
-          await markExtra(this.env, userId, event.instanceId, "poster").catch(() => {}); // دکمه‌ی پوستر زیر همین ارائه دیگر نشان داده نمی‌شود
+          await markExtra(this.env, userId, root, "poster").catch(() => {}); // دکمه‌ی پوستر زیر همین ارائه دیگر نشان داده نمی‌شود
         } catch (pe) {
           console.error("poster failed", pe);
           // پوستر ۱ اعتبار جدا دارد؛ شکست پوستر فقط همان را برمی‌گرداند (ارائه‌ی تحویل‌شده سر جایش می‌ماند)
@@ -237,7 +269,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
             }
             const data = await buildDocx(hd, { lang: settings.lang, theme: settings.theme, font: settings.font, digits: settings.digits, image, site: this.env.SITE_URL || "https://pptsaz.ir", mark });
             const hname = fileNameWithSite(this.env, hd.title, "docx", "جزوه");
-            const hid = `${event.instanceId}-handout`;
+            const hid = `${root}-handout`;
             if (web) {
               if (!(await saveFile(this.env, userId, hid, data, hname, hd.title, 0))) throw new Error("handout too large to store");
               return;
@@ -246,7 +278,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
             await saveFile(this.env, userId, hid, data, hname, hd.title, 0).catch((err) => console.error("saveFile handout", err));
           });
           handoutOk = true;
-          await markExtra(this.env, userId, event.instanceId, "handout").catch(() => {});
+          await markExtra(this.env, userId, root, "handout").catch(() => {});
         } catch (he) {
           console.error("handout failed", he);
           await step.do("refund-handout-fail", () => refundCredit(this.env, userId, handout.credit, handout.day)).catch((re) => console.error("refund handout", re));
@@ -265,16 +297,16 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
             const queued = kind === "podcast" ? "🎙 پادکست در صف است… (چند دقیقه طول می‌کشد)" : "🔊 اسلاید صوتی در صف است… (صدای هر اسلاید داخل خود فایل پاورپوینت گذاشته می‌شود)";
             const st = web ? 0 : (await sendMessage(this.env, chatId, queued)).message_id;
             await this.env.AUDIO_WORKFLOW.create({
-              id: `${event.instanceId}-${key}`,
+              id: `${root}-${key}`,
               params: {
-                kind, chatId: web ? 0 : chatId, statusMessageId: st, uid: userId, deckId: event.instanceId, channel: web ? "web" : "telegram", mark, plat: deckPlat, ...(web && event.payload.notify ? { notify: true } : {}),
+                kind, chatId: web ? 0 : chatId, statusMessageId: st, uid: userId, deckId: root, channel: web ? "web" : "telegram", mark, plat: deckPlat, ...(web && event.payload.notify ? { notify: true } : {}),
                 ...(settings.model ? { model: settings.model } : {}), credit: { source: extra.credit, day: extra.day },
               },
             });
           });
           started[key] = true;
           built[key] = "pending";
-          await markExtra(this.env, userId, event.instanceId, key).catch(() => {}); // خطای AudioWorkflow همراه برگشت اعتبار، نشانگر را هم برمی‌دارد
+          await markExtra(this.env, userId, root, key).catch(() => {}); // خطای AudioWorkflow همراه برگشت اعتبار، نشانگر را هم برمی‌دارد
         } catch (ae) {
           console.error(`${key} start failed`, ae);
           await step.do(`refund-${key}-start`, () => refundCredit(this.env, userId, extra.credit, extra.day)).catch((re) => console.error(`refund ${key}`, re));
@@ -285,6 +317,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
       if (!web && (started.audio || started.podcast)) notes.push(`${[started.audio ? "🔊 اسلاید صوتی" : "", started.podcast ? "🎙 پادکست" : ""].filter(Boolean).join(" و ")} چند دقیقه‌ی دیگر در پیام‌های جدا می‌رسد.`);
       if ((poster || handout || audio || podcast) && !web) await step.do("final-status", () => finalStatus(notes.length ? "\n" + notes.join("\n") : "")).catch(() => {}); // خطای پیام پایانی نباید به «برگشت اعتبار» برسد
     } catch (e) {
+      if (handedOff) throw e; // نمونه‌ی تازه مسئول برگشت اعتبار/اطلاع‌رسانی است؛ اینجا دوباره برنگردانیم
       console.error("deck workflow failed", e);
       // هر کار در گام جدا تا اگر یکی تکرار شد، بقیه دوباره اجرا نشوند (مثلاً اعتبار دو بار برنگردد)
       await step.do("refund", () => refundCredit(this.env, userId, credit ?? "none", day));
@@ -317,7 +350,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
     await step.do("finish", async () => {
       await releaseLock(this.env, userId);
       await bumpStat(this.env, "ok", deckPlat).catch(() => {});
-      const decks = await noteDeckDone(this.env, userId, event.instanceId).catch((e) => { console.error("noteDeckDone", e); return 0; }); // قیف کاربران پنل مدیر
+      const decks = await noteDeckDone(this.env, userId, root).catch((e) => { console.error("noteDeckDone", e); return 0; }); // قیف کاربران پنل مدیر
       // دعوت دوستان: پاداش دعوت‌کننده با اولین ارائه‌ی دوستِ دعوت‌شده ثبت می‌شود (تا ارائه‌ی دوم: اگر این گام تکرار شد یا تکمیل بار قبل شکست خورد، دوباره تلاش می‌شود؛ تکمیل idempotent است)
       if (decks > 0 && decks <= 2) await completeReferral(this.env, userId).catch((e) => console.error("completeReferral", e));
     });
@@ -337,11 +370,11 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
         // مینی‌اپ بله دانلود مستقیم ندارد؛ هر چه ساخته شده (ارائه + پوستر + جزوه) خودکار به چت بله فرستاده می‌شود (bale-autosend.ts).
         // شکست ارسال فقط لاگ می‌شود و پیام «آماده شد» پایین باز هم می‌رود؛ کاربر می‌تواند از داخل اپ «ارسال به چت» بزند.
         const autoSent = botPlatform(tgChat) === "bale"
-          ? await autoSendToBale(this.env, userId, tgChat, [event.instanceId, ...(built.poster === "ok" ? [`${event.instanceId}-poster`] : []), ...(built.handout === "ok" ? [`${event.instanceId}-handout`] : [])]) > 0
+          ? await autoSendToBale(this.env, userId, tgChat, [root, ...(built.poster === "ok" ? [`${root}-poster`] : []), ...(built.handout === "ok" ? [`${root}-handout`] : [])]) > 0
           : false;
         const extras = [built.poster === "ok" ? "🖼 پوستر" : "", built.handout === "ok" ? "📝 جزوه" : "", built.audio === "pending" ? "🔊 اسلاید صوتی (چند دقیقه‌ی دیگر)" : "", built.podcast === "pending" ? "🎙 پادکست (چند دقیقه‌ی دیگر)" : ""].filter(Boolean);
         const text = `✅ <b>${esc(built.title)}</b> آماده شد (${toFa(String(built.slides))} اسلاید${extras.length ? " + " + extras.join(" + ") : ""}).\n${autoSent ? "فایل‌ها همین‌جا برایت فرستاده شد؛ بعداً هم می‌توانی از داخل اپ دوباره بگیری." : "برای گرفتن فایل، اپ را باز کن؛ فایل‌ها ۲۴ ساعت نگه داشته می‌شوند."}`;
-        await sendMessage(this.env, tgChat, text, await appReadyMarkup(this.env, tgChat, event.instanceId, true)); // true = پیام ارائه: دکمه‌ی Google Slides هم
+        await sendMessage(this.env, tgChat, text, await appReadyMarkup(this.env, tgChat, root, true)); // true = پیام ارائه: دکمه‌ی Google Slides هم
       }).catch((e) => console.error("notify-app", String(e).slice(0, 200)));
     }
 
@@ -364,7 +397,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
         title: "ارائه‌ات آماده شد ✅",
         body: `${built.title} (${n} اسلاید${more})؛ برای گرفتن فایل، اپ را باز کن.`,
         html: `✅ <b>${esc(built.title)}</b> آماده شد (${n} اسلاید${more}).\nبرای گرفتن فایل، اپ را باز کن؛ فایل‌ها ۲۴ ساعت نگه داشته می‌شوند.`,
-        tag: "deck-done", fileId: event.instanceId, slides: true,
+        tag: "deck-done", fileId: root, slides: true,
         web, viaMiniApp: !!event.payload.notify, plat: deckPlat, originChat: web ? miniAppChat : chatId,
       });
     }).catch((e) => console.error("notify-others", String(e).slice(0, 200)));
