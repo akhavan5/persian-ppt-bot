@@ -158,7 +158,7 @@ self.addEventListener("fetch", (e) => {
   }
 
   // فایل‌های استاتیک: اول کش، پشتش به‌روزرسانی در پس‌زمینه
-  if (/^\/(fonts\/|icon-|apple-touch-icon|favicon|og-image|jszip\.min\.js|pwa\.js|manifest\.webmanifest|digipay-banner)/.test(p)) {
+  if (/^\/(fonts\/|icon-|apple-touch-icon|favicon|og-image|jszip\.min\.js|vendor\/|pwa\.js|manifest\.webmanifest|digipay-banner)/.test(p)) {
     e.respondWith(
       (async () => {
         const c = await caches.open(STATIC);

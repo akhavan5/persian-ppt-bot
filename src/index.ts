@@ -134,8 +134,8 @@ function memo(key: string, build: () => string): string {
   return v;
 }
 
-// ابزارهای رایگان (public/tools/*.html) استاتیک‌اند و Worker آن‌ها را سرو نمی‌کند؛ فقط در sitemap لازم‌اند
-const TOOL_SLUGS = ["persian-text-fixer", "persian-digits-converter", "slide-count-calculator", "speech-time-calculator", "powerpoint-topic-generator"];
+// ابزارهای رایگان (public/tools/*.html و public/tools/pdf/*.html) استاتیک‌اند و Worker آن‌ها را سرو نمی‌کند؛ فقط در sitemap لازم‌اند
+const TOOL_SLUGS = ["persian-text-fixer", "persian-digits-converter", "slide-count-calculator", "speech-time-calculator", "powerpoint-topic-generator", "pdf", "pdf/merge-pdf", "pdf/split-pdf", "pdf/extract-pdf-pages", "pdf/rotate-sort-pdf-pages", "pdf/image-to-pdf", "pdf/pdf-to-image", "pdf/extract-pdf-text", "pdf/add-pdf-page-numbers", "pdf/pdf-watermark", "pdf/compress-scanned-pdf"];
 function toolsSitemapEntries(site: string): string {
   const u = (loc: string, pr: string) => `  <url>\n    <loc>${loc}</loc>\n    <lastmod>${SITEMAP_LASTMOD}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>${pr}</priority>\n  </url>\n`;
   return u(`${site}/tools`, "0.6") + TOOL_SLUGS.map((t) => u(`${site}/tools/${t}`, "0.6")).join("");

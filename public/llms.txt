@@ -134,10 +134,23 @@
 - همراه ارائه می‌توان پوستر (اینفوگرافیک) و جزوه‌ی Word گرفت و نیز اسلاید صوتی و پادکست دونفره (هرکدام ۱ اعتبار جدا)؛ ورودی می‌تواند موضوع، متن، لینک صفحه‌ی وب یا فایل Word، PDF، PowerPoint، Excel و تصویر باشد
 
 ## ابزارهای رایگان (بدون ثبت‌نام، اجرا در مرورگر)
-- [ابزارهای رایگان پاورپوینت](https://pptsaz.ir/tools): فهرست پنج ابزار رایگان (اجرا با یک ورود ساده؛ پردازش در مرورگر)
+- [ابزارهای رایگان پاورپوینت](https://pptsaz.ir/tools): فهرست ۵ ابزار ارائه و ۱۰ ابزار PDF (بدون نیاز به ورود؛ پردازش در مرورگر)
 - [اصلاح متن فارسی برای پاورپوینت](https://pptsaz.ir/tools/persian-text-fixer): رفع حروف جداشده‌ی کپی از PDF، ی و ک عربی، نیم‌فاصله
 - [تبدیل اعداد انگلیسی به فارسی](https://pptsaz.ir/tools/persian-digits-converter): ارقام لاتین، فارسی و عربی
 - [ماشین‌حساب تعداد اسلاید](https://pptsaz.ir/tools/slide-count-calculator): تعداد اسلاید بر اساس مدت ارائه
 - [محاسبه‌ی زمان سخنرانی](https://pptsaz.ir/tools/speech-time-calculator): شمار کلمه و زمان صحبت از روی متن
 - [مولد موضوع پاورپوینت](https://pptsaz.ir/tools/powerpoint-topic-generator): موضوع برای مدرسه، دانشگاه و کار
+
+## ابزارهای PDF (رایگان، پردازش کامل در مرورگر؛ فایل آپلود نمی‌شود)
+- [ابزارهای PDF آنلاین رایگان](https://pptsaz.ir/tools/pdf): فهرست ده ابزار PDF
+- [ادغام PDF آنلاین و رایگان](https://pptsaz.ir/tools/pdf/merge-pdf): چند فایل PDF را به ترتیب دلخواه در یک فایل ادغام کن.
+- [جدا کردن صفحه‌های PDF](https://pptsaz.ir/tools/pdf/split-pdf): PDF را صفحه‌به‌صفحه یا بازه‌به‌بازه به چند فایل تقسیم کن.
+- [استخراج و حذف صفحه‌های PDF](https://pptsaz.ir/tools/pdf/extract-pdf-pages): صفحه‌های دلخواه را بردار، یا صفحه‌های اضافه را حذف کن.
+- [چرخاندن و مرتب‌سازی صفحه‌های PDF](https://pptsaz.ir/tools/pdf/rotate-sort-pdf-pages): با پیش‌نمایش، صفحه‌های PDF را بچرخان، جابه‌جا و حذف کن.
+- [تبدیل عکس به PDF](https://pptsaz.ir/tools/pdf/image-to-pdf): عکس‌های JPG و PNG را در یک فایل PDF بچین؛ هر عکس یک صفحه.
+- [تبدیل PDF به عکس](https://pptsaz.ir/tools/pdf/pdf-to-image): صفحه‌های PDF را به JPG یا PNG با وضوح دلخواه تبدیل کن.
+- [استخراج متن از PDF](https://pptsaz.ir/tools/pdf/extract-pdf-text): متن PDFهای دارای لایه‌ی متن را کپی یا به‌صورت TXT دانلود کن.
+- [افزودن شماره‌ی صفحه به PDF](https://pptsaz.ir/tools/pdf/add-pdf-page-numbers): به صفحه‌های PDF شماره‌ی فارسی یا لاتین اضافه کن.
+- [افزودن واترمارک به PDF](https://pptsaz.ir/tools/pdf/pdf-watermark): متن یا لوگو را با شفافیت دلخواه روی صفحه‌های PDF بگذار.
+- [کم‌حجم کردن PDF اسکن‌شده و تصویری](https://pptsaz.ir/tools/pdf/compress-scanned-pdf): حجم PDF اسکن‌شده را با انتخاب کیفیت کم کن و حجم قبل و بعد را ببین.
 
