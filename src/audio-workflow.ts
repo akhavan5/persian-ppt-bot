@@ -57,6 +57,10 @@ export interface AudioParams {
   rootId?: string;
   /** زنجیره‌ی اسلاید صوتی: حالت کار که از نمونه‌ی قبلی به بعدی می‌رسد (خالی = نمونه‌ی اول) */
   st?: SlidesState;
+  /** پادکست: تعداد دفعاتی که چسباندن/MP3 در نمونه‌ی تازه دوباره امتحان شده (۰ یا نبودن = نمونه‌ی اصلی؛ ۱ = آخرین تلاش، دیگر تکرار نمی‌شود) */
+  rerun?: number;
+  /** پادکست، فقط در نمونه‌ی «تلاش دوباره»: متن و صدای بخش‌ها از نمونه‌ی قبلی مانده (tmp:aud:<root>:<i>)؛ فقط از چسباندن ادامه می‌دهد و دوباره LLM/TTS (هزینه‌دار) نمی‌زند */
+  resume?: { title: string; lang: string; n: number };
 }
 
 /** حالت زنجیره‌ی اسلاید صوتی. هر نمونه (instance) فقط تا سقف زیردرخواست خودش کار می‌کند و بقیه را به نمونه‌ی بعدی می‌سپارد (مثل broadcast.ts) */
@@ -115,6 +119,7 @@ const COST_NARR = 5;  // پیام وضعیت + LLM (با یک تلاش دوبا�
 const COST_SLIDE = 5; // پیام وضعیت + Gemini (با چند کلید خراب)
 const COST_MP3 = 10;  // نشست مرورگر + REST پشتیبان؛ از راه fetch سراسری رد نمی‌شود پس دستی شارژ می‌شود
 const COST_EMBED = 14; // ارسال فایل + اسلایدهای جداافتاده + پیام وضعیت
+const MAX_RERUN = 1; // پادکست: حداکثر یک‌بار ادامه از چسباندن در نمونه‌ی تازه
 const MAX_HANDOFFS = 20; // (قبلاً ۱۲) // محافظ حلقه‌ی بی‌پایان اگر حتی نمونه‌ی تازه هم از همان اول سقف بخورد
 /** خطای سقف زیردرخواست (از Cloudflare)؛ تلاش مجدد در همان نمونه فایده ندارد و باید کار به نمونه‌ی جدید برود */
 const isSubreq = (e: unknown) => /too many subrequests/i.test(String(e instanceof Error ? e.message : e));
@@ -432,9 +437,12 @@ export class AudioWorkflow extends WorkflowEntrypoint<Env, AudioParams> {
   // ---------- پادکست ----------
   private async podcast(event: WorkflowEvent<AudioParams>, step: WorkflowStep, status: Status, web: boolean): Promise<AudioOut> {
     const { chatId, uid, deckId, model, mark } = event.payload;
-    const id = event.instanceId;
+    const root = event.payload.rootId ?? event.instanceId; // شناسه‌ی نمونه‌ی اول؛ فایل‌های موقت و نتیجه همیشه زیر همین شناسه‌اند (نمونه‌ی «تلاش دوباره» همان‌ها را ادامه می‌دهد)
+    const id = root;
+    const rerunNo = event.payload.rerun ?? 0;
+    const resume = event.payload.resume;
 
-    const script = await step.do("script", LLM_STEP, () => guard(this.meter, async () => {
+    const script = resume ? { title: resume.title, lang: resume.lang, turns: [] as Turn[] } : await step.do("script", LLM_STEP, () => guard(this.meter, async () => {
       await status("🎙 ۱/۳ — نوشتن گفت‌وگوی پادکست…", 5); // درصد: نوشتن گفت‌وگو ۵ تا ۲۵٪
       const p = await loadPreview(this.env, uid, deckId);
       if (!p) throw new NonRetryableError("متن ارائه منقضی شده است (۲۴ ساعت)");
@@ -442,7 +450,8 @@ export class AudioWorkflow extends WorkflowEntrypoint<Env, AudioParams> {
     }));
     // کاربر بدون پلن: مجری (علی) در پایان پادکست سایت را معرفی می‌کند
     const turns: Turn[] = mark ? [...script.turns, { speaker: "A", text: script.lang === "en" ? OUTRO_PODCAST_EN : OUTRO_PODCAST }] : script.turns;
-    const chunks = chunkTurns(turns);
+    const chunks = resume ? [] : chunkTurns(turns);
+    const nChunks = resume ? resume.n : chunks.length; // تلاش دوباره: صدای بخش‌ها از قبل در FILES است
 
     for (let i = 0; i < chunks.length; i++) {
       await step.do(`voice-${i}`, TTS_STEP, () => guard(this.meter, async () => {
@@ -457,10 +466,10 @@ export class AudioWorkflow extends WorkflowEntrypoint<Env, AudioParams> {
     // چسباندن + MP3 (سنگین‌ترین بخش CPU: خواندن WAVها از D1، چسباندن، رفت‌وبرگشت PCM با مرورگر) در گام جدا از ارسال/ذخیره؛ CPU هر گام جدا حساب می‌شود.
     // خروجی نهایی (معمولاً یک MP3 چند مگابایتی) موقت در D1 می‌ماند و گام بعد از همان‌جا می‌فرستد.
     const finalKey = (g: number) => `${tmpPrefix(id)}final:${g}`;
-    const outs = await step.do("merge-mp3", { retries: { limit: 1, delay: "10 seconds" }, timeout: "6 minutes" }, async () => {
+    const mergeFn = async () => {
       await status("🎙 ۳/۳ — چسباندن و تبدیل به MP3…", 90);
       const wavs: Uint8Array[] = [];
-      for (let i = 0; i < chunks.length; i++) {
+      for (let i = 0; i < nChunks; i++) {
         const b = await this.env.FILES.get(tmpKey(id, i), "arrayBuffer");
         if (!b) throw new Error(`voice chunk ${i} missing`);
         wavs.push(new Uint8Array(b));
@@ -486,7 +495,23 @@ export class AudioWorkflow extends WorkflowEntrypoint<Env, AudioParams> {
       }
       for (let g = 0; g < files.length; g++) await this.env.FILES.put(finalKey(g), files[g].bytes, { expirationTtl: 3600 });
       return files.map((f) => ({ ext: f.ext, size: f.bytes.length }));
-    });
+    };
+    let outs: { ext: "mp3" | "wav"; size: number }[];
+    try {
+      outs = await step.do("merge-mp3", { retries: { limit: 1, delay: "10 seconds" }, timeout: "6 minutes" }, mergeFn);
+    } catch (err) {
+      // چسباندن/MP3 در هر دو تلاش شکست خورد (معمولاً «سقف CPU»): یک‌بار در نمونه‌ی تازه (isolate و بودجه‌ی CPU تازه) از همین مرحله ادامه می‌دهد؛
+      // صدای بخش‌ها در FILES مانده، پس LLM/TTS دوباره صدا زده نمی‌شود. اگر این بار هم شکست بخورد (rerun ≥ ۱) دیگر تکرار نمی‌شود: خطا + برگشت اعتبار.
+      console.error("podcast merge failed", rerunNo, String(err).slice(0, 200));
+      if (err instanceof NonRetryableError || rerunNo >= MAX_RERUN) throw err;
+      await step.do("rerun-start", { retries: { limit: 3, delay: "5 seconds" }, timeout: "1 minute" }, async () => {
+        await status("🔄 چسباندن صدا با مشکل روبه‌رو شد؛ دوباره تلاش می‌شود…", 90);
+        try { await this.env.AUDIO_WORKFLOW!.create({ id: `${root}-r${rerunNo + 1}`, params: { ...event.payload, rootId: root, rerun: rerunNo + 1, resume: { title: script.title, lang: String(script.lang), n: nChunks } } }); }
+        catch (e) { if (!/already|exist|duplicate/i.test(String(e))) throw e; } // شناسه‌ی ثابت ⇒ تلاش مجدد نمونه‌ی تکراری نمی‌سازد
+      }); // شکست ساخت نمونه ⇒ مسیر عادی خطا (برگشت اعتبار)
+      // مثل زنجیره‌ی اسلاید صوتی: این نمونه تمام می‌شود؛ نتیجه‌ی نهایی را نمونه‌ی تازه در KV «jobres:<root>» می‌گذارد و web.ts همان را می‌خواند. خطای نمونه‌ی تازه خودش اعتبار را برمی‌گرداند
+      return { kind: "podcast", title: script.title, ids: [], note: "", chain: root };
+    }
 
     const saved = await step.do("send", { retries: { limit: 1, delay: "10 seconds" }, timeout: "6 minutes" }, async () => {
       await status("🎙 ۳/۳ — ذخیره و ارسال فایل…", 96);
