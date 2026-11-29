@@ -901,6 +901,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** سقف حجم فایل ورودی بر حسب نوع (بایت). PDF و صوت همان ۲۴ مگابایتِ سرور؛ بقیه سقف معقول برای خواندن روی گوشی. */
+    private fun maxReadBytes(mime: String): Long = when {
+        mime == "application/pdf" || mime.startsWith("audio/") -> 24L * 1024 * 1024
+        mime.startsWith("image/") -> 30L * 1024 * 1024
+        mime.startsWith("text/") || mime == "application/json" -> 8L * 1024 * 1024
+        else -> 30L * 1024 * 1024 // Word / PowerPoint / Excel
+    }
+
+    /** فایل را با سقف حجم می‌خواند: اگر اندازه‌ی اعلام‌شده یا مقدار واقعیِ خوانده‌شده از سقف بیشتر شود ApiException می‌دهد و هیچ‌وقت بیش از سقف حافظه نمی‌گیرد. */
+    private fun readLimited(ctx: Context, uri: Uri, maxBytes: Long): ByteArray? {
+        val tooBig = { ApiException("حجم فایل بیشتر از ${(maxBytes / (1024 * 1024)).toInt().fa()} مگابایت است.") }
+        try {
+            ctx.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+                if (it.moveToFirst() && !it.isNull(0) && it.getLong(0) > maxBytes) throw tooBig()
+            }
+        } catch (e: ApiException) { throw e } catch (_: Exception) { /* اندازه نامشخص؛ پایین‌تر هنگام خواندن سقف اعمال می‌شود */ }
+        val input = ctx.contentResolver.openInputStream(uri) ?: return null
+        input.use { ins ->
+            val out = java.io.ByteArrayOutputStream(64 * 1024)
+            val buf = ByteArray(64 * 1024)
+            var total = 0L
+            while (true) {
+                val n = ins.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > maxBytes) throw tooBig()
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
+        }
+    }
+
     /** متن یک فایل (PDF/عکس با سرور؛ Word و txt روی خود گوشی) را برمی‌گرداند. */
     private suspend fun readSource(ctx: Context, uri: Uri, status: (String) -> Unit): String {
         val mime = detectMime(ctx, uri)
@@ -912,9 +944,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (_state.value.config?.voice != true) throw ApiException("ورودی صوتی فعال نیست؛ موضوع را بنویسید.")
             if (mime !in AUDIO_MIMES) throw ApiException("این نوع فایل صوتی پشتیبانی نمی‌شود؛ mp3، m4a، wav، ogg، flac یا aac بدهید.")
         }
-        val bytes = withContext(Dispatchers.IO) {
-            ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        } ?: throw ApiException("فایل خوانده نشد.")
+        // سقف حجم قبل از خواندن: readBytes() کل فایل را (با اندازه‌ی available()) یک‌جا در حافظه می‌ریخت و فایل چندصد مگابایتی OutOfMemoryError می‌داد
+        val maxBytes = maxReadBytes(mime)
+        val bytes = withContext(Dispatchers.IO) { readLimited(ctx, uri, maxBytes) }
+            ?: throw ApiException("فایل خوانده نشد.")
         return when {
             mime == "application/pdf" -> {
                 if (bytes.size > 24 * 1024 * 1024) throw ApiException("حجم PDF بیشتر از ۲۴ مگابایت است.")
@@ -977,6 +1010,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 } catch (e: ApiException) {
                     failed++
                     lastError = e.message ?: ""
+                } catch (e: OutOfMemoryError) {
+                    // OutOfMemoryError از نوع Exception نیست؛ بدون این catch اپ می‌بست
+                    failed++
+                    lastError = "حافظه‌ی گوشی برای این فایل کافی نیست؛ فایل کوچک‌تری انتخاب کنید."
                 } catch (e: Exception) {
                     failed++
                     lastError = "خواندن فایل انجام نشد"
