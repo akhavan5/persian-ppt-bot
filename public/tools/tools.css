@@ -54,3 +54,11 @@ footer .brand{color:#fff}footer p{margin:10px 0}
 .ba{margin-top:10px}.ba p{margin:4px 0 0}
 .chipcredit{border:1px solid var(--line);background:#fff;border-radius:999px;padding:2px 12px;font-size:.85rem;font-weight:700;white-space:nowrap}
 .gate{background:var(--soft);border:1px dashed #9db8ee;border-radius:12px;padding:12px 16px;margin-top:12px;text-align:center}
+.gatenote{margin:14px 0 0;padding-top:10px;border-top:1px dashed var(--line)}
+.badges{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:12px 0 4px;padding:0;list-style:none}
+.badges li{border:1px solid var(--line);background:#fff;border-radius:999px;padding:2px 14px;font-size:.88rem;font-weight:700;color:var(--muted)}
+.steps{counter-reset:s;list-style:none;padding:0;margin:8px 0;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.steps li{counter-increment:s;background:var(--soft);border-radius:12px;padding:12px 16px}
+.steps li::before{content:counter(s,persian);display:inline-grid;place-items:center;width:28px;height:28px;margin-inline-end:8px;border-radius:50%;background:var(--primary);color:#fff;font-weight:700}
+.grid .for{margin-top:8px;font-size:.86rem;color:var(--primary);font-weight:700}
+.tablewrap{overflow-x:auto}

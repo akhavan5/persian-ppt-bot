@@ -1655,9 +1655,25 @@ async function buyPlan(id, btn) {
 }
 // ورود خودکار از دکمه‌های ربات تلگرام: ‎/?buy=1 بعد از ورود، پنجره‌ی پلن‌ها را باز می‌کند
 let pendingFile = null; // شناسه‌ی فایلی که باید بعد از بارگذاری فهرست به آن اسکرول شود
+// ابزارهای رایگان (/tools/*): مهمان با /?login=tool&next=/tools/x می‌آید؛ مقصد (فقط مسیر داخل /tools) تا بعد از ورود (OTP یا برگشت از گوگل) در localStorage می‌ماند.
+const TOOL_NEXT = /^\/tools(?:\/[a-z0-9-]{1,60})?$/;
+function toolNextGo() {
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem("toolNext") || "null"); localStorage.removeItem("toolNext"); } catch {}
+  if (!v || !TOOL_NEXT.test(v.p) || Date.now() - v.t > 15 * 60 * 1000) return false; // بیش از ۱۵ دقیقه گذشته: دیگر منتقل نکن
+  location.replace(v.p);
+  return true;
+}
 function handleTgLogin() {
   const q = new URLSearchParams(location.search);
   if (q.get("login") === "expired") { history.replaceState(null, "", "/"); toast("لینک ورود منقضی شده؛ در ربات دوباره دکمه‌ی خرید یا /site را بزن."); return; }
+  if (q.get("login") === "tool") {
+    const nx = q.get("next") || ""; history.replaceState(null, "", "/");
+    if (TOOL_NEXT.test(nx)) { try { localStorage.setItem("toolNext", JSON.stringify({ p: nx, t: Date.now() })); } catch {} }
+    if (me) { if (toolNextGo()) return; } else openAuth("register", "برای استفاده از ابزارهای رایگان وارد شو یا ثبت‌نام کن؛ ۱ ارائه‌ی رایگان هم هدیه می‌گیری.");
+    return;
+  }
+  if (me && toolNextGo()) return; // ورود تازه (کد یا گوگل) که از یک ابزار شروع شده بود: برگرد به همان ابزار
   if (q.get("buy")) { history.replaceState(null, "", "/"); if (me) openBuy(); else openAuth("register", "برای خرید پلن وارد شو یا ثبت‌نام کن."); }
   // از دکمه‌ی «مشاهده در سایت» برنامک ایتا: /?files=<شناسه‌ی فایل> (یا ۱ = فقط بخش فایل‌ها)
   if (q.get("files")) {

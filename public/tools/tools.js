@@ -1,23 +1,52 @@
-/* اتصال ابزارها به حساب کاربری: خواندن اعتبار از /api/me (کوکی نشست همان‌دامنه).
-   ابزارهای پولی بعدی با window.ToolGate.need(cost) قفل می‌شوند؛ ابزارهای فعلی رایگان‌اند و به آن نیازی ندارند. */
+/* ابزارها رایگان‌اند و در مرورگر اجرا می‌شوند؛ مثل دکمه‌ی «ساخت» صفحه‌ی اصلی، اجرا ورود می‌خواهد.
+   مهمان دکمه را بزند ← /?login=tool&next=<همین ابزار> ← بعد از ورود برمی‌گردد (index.html: toolNextGo).
+   خود صفحه و محتوا برای همه (و گوگل) باز است. قفل سمت مرورگر است، نه سد امنیتی. */
 (function(){
-  var chip=document.getElementById("creditChip");
-  var G=window.ToolGate={me:null,ready:null,
+  var chip=document.getElementById("creditChip"), box=document.querySelector(".maker[data-login]");
+  var go="/?login=tool&next="+encodeURIComponent(location.pathname.replace(/\/+$/,""));
+  var G=window.ToolGate={me:null,done:false,
     cost:function(){var m=document.querySelector("[data-tool]");return m?Number(m.getAttribute("data-credit")||0):0;},
-    // true اگر اجازه‌ی اجرا هست؛ وگرنه پیام ورود/شارژ را زیر ابزار نشان می‌دهد
+    // ابزارهای پولی بعدی: window.ToolGate.need(cost)
     need:function(cost){
-      cost=cost==null?G.cost():cost; if(!cost) return true;
-      var me=G.me, box=document.querySelector(".maker"), g=box&&box.querySelector(".gate");
-      if(!g&&box){g=document.createElement("div");g.className="gate";box.appendChild(g);}
-      if(!me||!me.user){ if(g) g.innerHTML='برای استفاده از این ابزار وارد شو؛ ثبت‌نام یک ارائه‌ی رایگان هم دارد. <a class="btn sm" href="/?next='+encodeURIComponent(location.pathname)+'">ورود / ثبت‌نام</a>'; return false; }
-      var c=me.credit||{}; if(c.unlimited||c.total>=cost){ if(g) g.remove(); return true; }
-      if(g) g.innerHTML='اعتبار کافی نیست (این ابزار '+cost+' اعتبار می‌خواهد). <a class="btn sm" href="/#pricing">افزایش اعتبار</a>'; return false;
+      cost=cost==null?G.cost():cost; var me=G.me, c=(me&&me.credit)||{};
+      if(!me||!me.user) return gate('برای استفاده وارد شو؛ ثبت‌نام ۱ ارائه‌ی رایگان هم دارد. <a class="btn sm" href="'+go+'">ورود / ثبت‌نام</a>');
+      if(!cost||c.unlimited||c.total>=cost) return true;
+      return gate('اعتبار کافی نیست ('+cost+' اعتبار). <a class="btn sm" href="/#pricing">افزایش اعتبار</a>');
     }};
+  function gate(html){
+    var b=document.querySelector(".maker"); if(!b) return false;
+    var g=b.querySelector(".gate"); if(!g){g=document.createElement("div");g.className="gate";g.setAttribute("role","status");b.appendChild(g);}
+    g.innerHTML=html; return false;
+  }
+  // متن و گزینه‌های مهمان تا بعد از ورود می‌ماند (sessionStorage همین تب) و دکمه‌ای که زده بود بعد از برگشت خودکار اجرا می‌شود
+  var DK="toolDraft:"+(box&&box.getAttribute("data-tool"));
+  function save(t){try{var d={f:{},b:t&&t.id||""};box.querySelectorAll("input,textarea,select").forEach(function(x){if(x.id&&!x.readOnly)d.f[x.id]=x.type==="checkbox"?x.checked:x.value;});sessionStorage.setItem(DK,JSON.stringify(d));}catch(e){}}
+  function restore(){
+    var d=null;try{d=JSON.parse(sessionStorage.getItem(DK)||"null");sessionStorage.removeItem(DK);}catch(e){}
+    if(!d||!d.f) return;
+    Object.keys(d.f).forEach(function(id){var x=document.getElementById(id);if(!x||!box.contains(x))return;if(x.type==="checkbox")x.checked=!!d.f[id];else x.value=d.f[id];});
+    var live=box.hasAttribute("data-live"),t=box.querySelector("textarea:not([readonly])");
+    if(live&&t) t.dispatchEvent(new Event("input",{bubbles:true}));
+    else{var b=d.b&&d.b!=="copy"&&document.getElementById(d.b);if(b&&b.tagName==="BUTTON")b.click();}
+  }
+  if(box){
+    var guard=function(e){
+      var t=e.target, ok=e.type==="input"||(t.closest&&(t=t.closest("button"))&&box.contains(t)&&!t.hasAttribute("data-nogate"));
+      if(!ok||(G.me&&G.me.user)) return;
+      e.stopImmediatePropagation(); e.preventDefault();
+      // هنوز پاسخ /api/me نیامده: صبر کن؛ اگر وارد بود همان کنش را دوباره اجرا کن، وگرنه قفل
+      if(!G.done){ready.then(function(){if(G.me&&G.me.user){if(e.type==="input")t.dispatchEvent(new Event("input",{bubbles:true}));else t.click();}else{save(t);G.need(0);}});return;}
+      save(t); G.need(0);
+    };
+    box.addEventListener("click",guard,true);
+    if(box.hasAttribute("data-live")) box.addEventListener("input",guard,true);
+  }
   function fa(n){return String(n).replace(/\d/g,function(d){return "۰۱۲۳۴۵۶۷۸۹"[d];});}
-  G.ready=fetch("/api/me",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null;}).then(function(j){
-    G.me=j; if(!chip) return;
-    chip.hidden=false;
+  var ready=fetch("/api/me",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;}).then(function(j){
+    G.me=j; G.done=true; var g=box&&box.querySelector(".gate"); if(j&&j.user&&g) g.remove();
+    if(box&&j&&j.user) restore();
+    if(!chip) return; chip.hidden=false;
     if(j&&j.user){var c=j.credit||{};chip.textContent=(j.plan?"👑 ":"💳 ")+(c.unlimited?"اعتبار نامحدود":"اعتبار: "+fa(c.total));}
-    else {chip.innerHTML='<a href="/" style="text-decoration:none;color:inherit">ورود / ثبت‌نام</a>';}
-  }).catch(function(){});
+    else chip.innerHTML='<a href="'+go+'" style="text-decoration:none;color:inherit">ورود / ثبت‌نام</a>';
+  });
 })();
