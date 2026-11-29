@@ -2,7 +2,7 @@
  * اسلاید صوتی و پادکست دو‌گوینده؛ همراه ارائه یا با دکمه‌ی زیر ارائه (تلگرام، سایت، Mini App) برای همه‌ی کاربران، هرکدام ۱ اعتبار جدا (extras.ts).
  *  • slides: متن سخنرانی (notes) هر اسلاید با یک صدا خوانده می‌شود و صدا «داخل خود اسلاید» در همان فایل PPTX جاسازی می‌شود (pptx-audio.ts)؛
  *    در نمایش، هر اسلاید صدایش را خودکار پخش می‌کند و بعد از پایان صدا به اسلاید بعد می‌رود. اگر حجم از سقف نشست، اسلایدهای باقی‌مانده جدا فرستاده می‌شوند.
- *  • podcast: LLM یک گفت‌وگوی دو‌نفره می‌نویسد؛ Gemini با دو صدا می‌خواند؛ تکه‌ها به یک فایل می‌چسبند.
+ *  • podcast: LLM یک گفت‌وگوی دو‌نفره می‌نویسد؛ Gemini با دو صدا می‌خواند؛ هر تکه (دسته‌ای، در گام جدا) به MP3 تبدیل می‌شود و MP3‌ها به یک فایل می‌چسبند (اگر یکی شکست خورد، همه‌ی تکه‌ها به‌صورت WAV).
  *  • خروجی هر دو MP3 است (تبدیل با مرورگر کلودفلر در mp3.ts؛ حجم حدود یک‌دهمِ WAV). اگر مرورگر در دسترس نبود/خطا داد یا AUDIO_FORMAT=wav بود، همان WAV تحویل می‌شود.
  * هر تکه‌ی صدا در گام جدا ساخته می‌شود تا خطا/سقف کلید فقط همان گام را دوباره امتحان کند (کلیدها در gemini-tts.ts می‌چرخند).
  * بایت‌های صدا از گام‌ها برنمی‌گردند (سقف ۱ مگابایت)؛ یا همان‌جا فرستاده می‌شوند یا موقت در KV فایل‌ها می‌مانند.
@@ -30,7 +30,7 @@ import { GeminiError, ttsDialogue, ttsSpeak, type Turn } from "./gemini-tts";
 import { narrationFor, splitSpeech } from "./tts-text";
 import { chunkTurns, makePodcastScript } from "./podcast";
 import { NARRATION_BATCH, makeNarration } from "./narration";
-import { audioSeconds, mergeWav } from "./wav";
+import { audioSeconds, concat, mergeWav, padWavEnd } from "./wav";
 import { mp3Enabled, wavsToMp3 } from "./mp3";
 import { embedAudio, pptxSlideNo, type SlideAudio } from "./pptx-audio";
 import { SubreqMeter, metered } from "./subreq-meter";
@@ -113,6 +113,11 @@ const tmpPrefix = (id: string) => `tmp:aud:${id}:`;
 const dropTmp = (env: Env, id: string) => (env.FILES as unknown as BlobStore).deletePrefix(tmpPrefix(id)).catch((e) => console.error("tmp cleanup", String(e).slice(0, 200)));
 // تبدیل MP3 اسلایدها دسته‌دسته و هر دسته در یک گام جدا (سقف CPU هر گام جدا حساب می‌شود؛ ۸ اسلاید در یک گام مشکلی نداشت)
 const MP3_BATCH = 6;
+// پادکست: هر تکه‌ی صدا (۳ تا ۵ مگابایت WAV) جدا MP3 می‌شود و هر دسته در یک گام. ۳ تکه ≈ همان حجمی که ۶ اسلاید در یک گام دارند.
+const PODCAST_MP3_BATCH = 3;
+const PODCAST_GAP_MS = 450; // فاصله‌ی سکوت بین تکه‌ها (همان مقدار قبلی mergeWav)
+// هر MP3 مستقل به‌خاطر تأخیر انکودر lame حدود ۱۱۰۵ نمونه (≈ ۴۶ms) سکوت اول و تا یک فریم (۵۷۶ نمونه) پدِ آخر دارد؛ میانگینش از سکوت بین تکه‌ها کم می‌شود تا فاصله‌ها همان ≈ ۴۵۰ms بماند.
+const ENC_PAD_MS = 58;
 /** سقف زیردرخواست هر نمونه (۵۰ در پلن رایگان) برای کل نمونه است. همه‌چیز در «یک» نمونه اجرا می‌شود؛ فقط اگر خطای سقف آمد، ادامه‌ی کار (از همان اسلاید/دسته) به نمونه‌ی بعدی سپرده می‌شود. */
 // هزینه‌ی (بدترین حالتِ متعارف) هر واحد کار بر حسب fetch خروجی؛ پیش از شروع هر واحد، اگر جا نبود به نمونه‌ی بعدی سپرده می‌شود
 const COST_NARR = 5;  // پیام وضعیت + LLM (با یک تلاش دوباره)
@@ -463,44 +468,82 @@ export class AudioWorkflow extends WorkflowEntrypoint<Env, AudioParams> {
       }));
     }
 
-    // چسباندن + MP3 (سنگین‌ترین بخش CPU: خواندن WAVها از D1، چسباندن، رفت‌وبرگشت PCM با مرورگر) در گام جدا از ارسال/ذخیره؛ CPU هر گام جدا حساب می‌شود.
-    // خروجی نهایی (معمولاً یک MP3 چند مگابایتی) موقت در D1 می‌ماند و گام بعد از همان‌جا می‌فرستد.
+    // MP3 تکه‌به‌تکه (مثل اسلاید صوتی): هر دسته در یک گام و یک نشست مرورگر؛ هر تکه جدا فشرده می‌شود و حدود یک‌دهم WAV می‌شود، پس گام نهایی فقط چند مگابایت MP3 را پشت‌سرهم می‌چسباند (CPU ناچیز).
+    // بین تکه‌ها سکوتِ فاصله پیش از فشرده‌سازی به ته تکه اضافه می‌شود. اگر هر تکه‌ای MP3 نشد، کل پادکست با WAV تحویل داده می‌شود (نیمه‌MP3 و نیمه‌WAV در یک فایل ممکن نیست).
     const finalKey = (g: number) => `${tmpPrefix(id)}final:${g}`;
-    const mergeFn = async () => {
-      await status("🎙 ۳/۳ — چسباندن و تبدیل به MP3…", 90);
-      const wavs: Uint8Array[] = [];
-      for (let i = 0; i < nChunks; i++) {
-        const b = await this.env.FILES.get(tmpKey(id, i), "arrayBuffer");
-        if (!b) throw new Error(`voice chunk ${i} missing`);
-        wavs.push(new Uint8Array(b));
+    const mp3Done = new Set<number>();
+    const mp3Phase = async () => {
+      if (!mp3Enabled(this.env) || nChunks < 1) return;
+      for (let b = 0; b < nChunks; b += PODCAST_MP3_BATCH) {
+        const idx = Array.from({ length: Math.min(PODCAST_MP3_BATCH, nChunks - b) }, (_, k) => b + k);
+        try {
+          const sizes = await step.do(`mp3-${b / PODCAST_MP3_BATCH}`, { retries: { limit: 1, delay: "5 seconds" }, timeout: "5 minutes" }, () => guard(this.meter, async () => {
+            await status(`🎙 ۳/۳ — تبدیل به MP3… بخش ${toFa(String(Math.min(b + 1, nChunks)))} از ${toFa(String(nChunks))}`, lerp(90, 95, b, nChunks)); // درصد: ۹۰ تا ۹۵٪
+            const res = await wavsToMp3(this.env, idx.length, async (k) => {
+              const buf = await this.env.FILES.get(tmpKey(id, idx[k]), "arrayBuffer");
+              if (!buf) return null;
+              const wav = new Uint8Array(buf);
+              return idx[k] < nChunks - 1 ? padWavEnd(wav, PODCAST_GAP_MS - ENC_PAD_MS) : wav;
+            });
+            const out: number[] = [];
+            for (let k = 0; k < idx.length; k++) {
+              const m = res[k];
+              if (m) { await this.env.FILES.put(mp3Key(id, idx[k]), m, { expirationTtl: 3600 }); out.push(m.length); } else out.push(0);
+            }
+            return out;
+          }));
+          if (sizes.some((n) => !(n > 0))) { console.error("podcast mp3 chunk null", b); return; } // یک تکه نشد ⇒ بقیه را هم فشرده نکن؛ WAV
+          idx.forEach((i) => mp3Done.add(i));
+        } catch (e) {
+          console.error("podcast mp3 batch failed", b, String(e).slice(0, 200)); // هر خطایی (حتی سقف زیردرخواست) ⇒ WAV تحویل داده می‌شود؛ کاربر چیزی از دست نمی‌دهد
+          return;
+        }
       }
+    };
+
+    // چسباندن (و ارسال) در گام جدا. MP3: فقط چسباندن تکه‌های کوچک؛ WAV (فقط در شکست MP3): خواندن و چسباندن همه‌ی WAVها.
+    // خروجی نهایی موقت در D1 می‌ماند و گام بعد از همان‌جا می‌فرستد.
+    const mergeFn = async () => {
+      await status("🎙 ۳/۳ — چسباندن فایل‌ها…", 96);
       const limit = web ? WEB_FILE_LIMIT : TG_LIMIT;
-      // MP3 (مرورگر کلودفلر): همه‌ی تکه‌ها اول به یک WAV چسبانده و یک‌جا فشرده می‌شود (بدون درز بین تکه‌ها)؛ حجم حدود یک‌دهم و همیشه یک فایل.
-      // اگر مرورگر در دسترس نبود یا خطا داد، مثل قبل WAV تحویل می‌شود.
       let files: { bytes: Uint8Array; ext: "mp3" | "wav" }[] = [];
-      if (mp3Enabled(this.env)) {
-        await status("🎙 ۳/۳ — تبدیل به MP3…", 93);
-        const [mp3] = await wavsToMp3(this.env, 1, async () => mergeWav(wavs, 450));
-        if (mp3 && mp3.length <= limit) files = [{ bytes: mp3, ext: "mp3" }];
+      if (nChunks > 0 && mp3Done.size === nChunks) {
+        const parts: Uint8Array[] = [];
+        for (let i = 0; i < nChunks; i++) {
+          const b = await this.env.FILES.get(mp3Key(id, i), "arrayBuffer");
+          if (!b) break;
+          parts.push(new Uint8Array(b));
+        }
+        if (parts.length === nChunks) {
+          const mp3 = concat(parts); // همه CBR با یک پارامتر؛ پخش‌کننده‌ها بدون مشکل پشت‌سرهم پخش می‌کنند
+          if (mp3.length <= limit) files = [{ bytes: mp3, ext: "mp3" }];
+        }
       }
       if (!files.length) {
-        // WAV: تقریباً هیچ‌وقت پیش نمی‌آید، ولی اگر مجموع از سقف تلگرام (یا سقف فایل در وب) گذشت به چند قسمت تقسیم می‌شود
+        // WAV: MP3 غیرفعال/ناموفق بود (یا از سقف گذشت). اگر مجموع از سقف تلگرام (یا سقف فایل در وب) گذشت به چند قسمت تقسیم می‌شود
+        const wavs: Uint8Array[] = [];
+        for (let i = 0; i < nChunks; i++) {
+          const b = await this.env.FILES.get(tmpKey(id, i), "arrayBuffer");
+          if (!b) throw new Error(`voice chunk ${i} missing`);
+          wavs.push(new Uint8Array(b));
+        }
         const groups: Uint8Array[][] = [[]];
         let size = 0;
         for (const w of wavs) {
           if (size + w.length > limit && groups[groups.length - 1].length) { groups.push([]); size = 0; }
           groups[groups.length - 1].push(w); size += w.length;
         }
-        files = groups.map((g) => ({ bytes: mergeWav(g, 450), ext: "wav" as const }));
+        files = groups.map((g) => ({ bytes: mergeWav(g, PODCAST_GAP_MS), ext: "wav" as const }));
       }
       for (let g = 0; g < files.length; g++) await this.env.FILES.put(finalKey(g), files[g].bytes, { expirationTtl: 3600 });
       return files.map((f) => ({ ext: f.ext, size: f.bytes.length }));
     };
     let outs: { ext: "mp3" | "wav"; size: number }[];
     try {
+      await mp3Phase();
       outs = await step.do("merge-mp3", { retries: { limit: 1, delay: "10 seconds" }, timeout: "6 minutes" }, mergeFn);
     } catch (err) {
-      // چسباندن/MP3 در هر دو تلاش شکست خورد (معمولاً «سقف CPU»): یک‌بار در نمونه‌ی تازه (isolate و بودجه‌ی CPU تازه) از همین مرحله ادامه می‌دهد؛
+      // تبدیل MP3/چسباندن شکست خورد (معمولاً «سقف CPU» یا سقف زیردرخواست): یک‌بار در نمونه‌ی تازه (isolate و بودجه‌ی CPU تازه) از همین مرحله ادامه می‌دهد؛
       // صدای بخش‌ها در FILES مانده، پس LLM/TTS دوباره صدا زده نمی‌شود. اگر این بار هم شکست بخورد (rerun ≥ ۱) دیگر تکرار نمی‌شود: خطا + برگشت اعتبار.
       console.error("podcast merge failed", rerunNo, String(err).slice(0, 200));
       if (err instanceof NonRetryableError || rerunNo >= MAX_RERUN) throw err;

@@ -43,7 +43,7 @@ export function wavHeader(dataLen: number, f: PcmFormat): Uint8Array {
 /** داده‌ی PCM خام را در هدر WAV می‌پیچد */
 export const pcmToWav = (pcm: Uint8Array, f: PcmFormat = DEFAULT_FORMAT): Uint8Array => concat([wavHeader(pcm.length, f), pcm]);
 
-function concat(parts: Uint8Array[]): Uint8Array {
+export function concat(parts: Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;
   for (const p of parts) { out.set(p, o); o += p.length; }
@@ -63,6 +63,17 @@ export function mergeWav(files: Uint8Array[], gapMs = 350): Uint8Array {
   out.set(wavHeader(pcmLen, f), 0);
   let o = 44;
   parsed.forEach((p, i) => { if (i) o += gapLen; out.set(p.data, o); o += p.data.length; });
+  return out;
+}
+
+/** به انتهای یک WAV به اندازه‌ی ms میلی‌ثانیه سکوت اضافه می‌کند (پادکست: فاصله‌ی بین تکه‌ها پیش از تبدیل جدای هر تکه به MP3) */
+export function padWavEnd(wav: Uint8Array, ms: number): Uint8Array {
+  const { fmt, data } = parseWav(wav);
+  const align = (fmt.channels * fmt.bits) / 8;
+  const pad = Math.max(0, Math.round((fmt.sampleRate * ms) / 1000)) * align;
+  const out = new Uint8Array(44 + data.length + pad); // سکوت‌ها صفرند
+  out.set(wavHeader(data.length + pad, fmt), 0);
+  out.set(data, 44);
   return out;
 }
 
