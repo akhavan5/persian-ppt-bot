@@ -164,6 +164,8 @@ export interface Env {
   SNAPPPAY_ADMIN_TOKEN?: string;
   /** اختیاری: کلید مشترک رله‌ی IP ثابت (هدر x-relay-key) */
   SNAPPPAY_RELAY_KEY?: string;
+  /** اختیاری: روش‌های پرداخت اسنپ‌پی (کاما جدا): INSTALLMENT,FINANCING,POSTPAID. خالی = هر سه؛ none = هیچ‌کدام فرستاده نشود */
+  SNAPPPAY_METHODS?: string;
   /** صفحه‌ی حمایت /support با درگاه آقای پرداخت: کد پین درگاه (برای آزمایش بدون پول واقعی مقدار «sandbox»). بدون آن، پرداخت حمایتی غیرفعال است */
   AQAYE_PIN?: string;
   /** صفحه‌ی حمایت /support با درگاه نکس‌پال (فقط با SUPPORT_GATEWAY=nexpal): کلید API کسب‌وکار؛ فقط سمت سرور (Secret کلودفلر). بدون آن، پرداخت حمایتی غیرفعال است */
