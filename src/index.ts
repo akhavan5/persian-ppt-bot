@@ -183,6 +183,26 @@ export default {
     const url = new URL(req.url);
     const SITE = (env.SITE_URL || "https://pptsaz.ir").replace(/\/+$/, "");
 
+    // ⚠️ موقت (دیباگ رله): بدون احراز هویت؛ بعد از تست حتماً حذف شود.
+    if (url.pathname === "/api/dbg-relay") {
+      const base = (env.SNAPPPAY_BASE_URL ?? "").trim().replace(/\/+$/, "");
+      const origin = new URL(base || SITE).origin;
+      const out: Record<string, unknown> = { base };
+      for (const [path, method] of [["/__ip", "GET"], ["/snapp/api/online/v1/oauth/token", "POST"]] as const) {
+        try {
+          const r = await fetch(origin + path, { method, signal: AbortSignal.timeout(10_000) });
+          out[path] = {
+            status: r.status,
+            server: r.headers.get("server"),
+            snappRelay: r.headers.get("x-snapp-relay"),
+            cfRay: r.headers.get("cf-ray"),
+            body: (await r.text()).replace(/\s+/g, " ").slice(0, 200),
+          };
+        } catch (e) { out[path] = { error: String(e).slice(0, 200) }; }
+      }
+      return Response.json(out, { headers: { "cache-control": "no-store" } });
+    }
+
     // سئو: www به دامنه‌ی اصلی هدایت دائمی می‌شود (جلوگیری از محتوای تکراری)
     if (url.hostname === `www.${new URL(SITE).hostname}`) {
       return Response.redirect(`${SITE}${url.pathname}${url.search}`, req.method === "GET" || req.method === "HEAD" ? 301 : 308);
