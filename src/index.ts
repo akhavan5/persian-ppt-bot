@@ -187,18 +187,19 @@ export default {
     if (url.pathname === "/api/dbg-relay") {
       const base = (env.SNAPPPAY_BASE_URL ?? "").trim().replace(/\/+$/, "");
       const origin = new URL(base || SITE).origin;
-      const out: Record<string, unknown> = { base };
-      for (const [path, method] of [["/__ip", "GET"], ["/snapp/api/online/v1/oauth/token", "POST"]] as const) {
-        try {
-          const r = await fetch(origin + path, { method, signal: AbortSignal.timeout(10_000) });
-          out[path] = {
-            status: r.status,
-            server: r.headers.get("server"),
-            snappRelay: r.headers.get("x-snapp-relay"),
-            cfRay: r.headers.get("cf-ray"),
-            body: (await r.text()).replace(/\s+/g, " ").slice(0, 200),
-          };
-        } catch (e) { out[path] = { error: String(e).slice(0, 200) }; }
+      const out: Record<string, unknown> = { base, entryHost: req.headers.get("host"), entryUrl: req.url, runs: [] as unknown[] };
+      for (let i = 0; i < 6; i++) {
+        const run: Record<string, unknown> = {};
+        for (const [path, method] of [["/__ip", "GET"], ["/snapp/api/online/v1/oauth/token", "POST"]] as const) {
+          try {
+            const r = await fetch(origin + path, { method, signal: AbortSignal.timeout(10_000) });
+            run[path] = {
+              status: r.status, pod: r.headers.get("x-pod"), loc: r.headers.get("x-loc"), snappRelay: r.headers.get("x-snapp-relay"),
+              server: r.headers.get("server"), body: (await r.text()).replace(/\s+/g, " ").slice(0, 120),
+            };
+          } catch (e) { run[path] = { error: String(e).slice(0, 200) }; }
+        }
+        (out.runs as unknown[]).push(run);
       }
       return Response.json(out, { headers: { "cache-control": "no-store" } });
     }

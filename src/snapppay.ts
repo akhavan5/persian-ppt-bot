@@ -44,6 +44,20 @@ export interface SnapResult<T = any> {
 
 const TOKEN_KEY = "snp:token";
 
+const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** رله‌ی nginx روی هر پاسخ /snapp/ هدر X-Snapp-Relay: hit می‌گذارد. اگر پاسخی بدون آن آمد، درخواست به پاد/مسیری بدون بلوک /snapp/ رسیده (۴۰۴ یا صفحه‌ی nginx)؛ پس تا ۴ بار دوباره می‌زنیم. برای آدرس مستقیم api.snapppay.* بررسی خاموش است. */
+async function relayFetch(base: string, url: string, mk: () => RequestInit): Promise<Response> {
+  const viaRelay = !/^https?:\/\/api\.snapppay\./i.test(base);
+  let r = await fetch(url, mk());
+  for (let i = 1; viaRelay && i < 4 && !r.headers.has("x-snapp-relay"); i++) {
+    console.error("snapppay relay miss", r.status, "attempt=" + i, "server=" + (r.headers.get("server") ?? "-"), "pod=" + (r.headers.get("x-pod") ?? "-"), "loc=" + (r.headers.get("x-loc") ?? "-"));
+    await r.body?.cancel().catch(() => {});
+    await sleepMs(200 * i);
+    r = await fetch(url, mk());
+  }
+  return r;
+}
+
 /** توکن JWT (۳۶۰۰ ثانیه): در KV با حاشیه‌ی ۲ دقیقه کش می‌شود و با 401 یک‌بار تازه می‌شود */
 async function oauthToken(env: Env, force = false): Promise<string | null> {
   if (!force) {
@@ -51,7 +65,7 @@ async function oauthToken(env: Env, force = false): Promise<string | null> {
     if (c?.t) return c.t;
   }
   const c = cfg(env);
-  const r = await fetch(`${c.base}/api/online/v1/oauth/token`, {
+  const r = await relayFetch(c.base, `${c.base}/api/online/v1/oauth/token`, () => ({
     method: "POST",
     headers: {
       authorization: `Basic ${btoa(`${c.clientId}:${c.clientSecret}`)}`,
@@ -60,7 +74,7 @@ async function oauthToken(env: Env, force = false): Promise<string | null> {
     },
     body: new URLSearchParams({ grant_type: "password", scope: "online-merchant", username: c.username, password: c.password }).toString(),
     signal: AbortSignal.timeout(15_000),
-  }).catch((e) => { console.error("snapppay auth", String(e).slice(0, 200)); return null; });
+  })).catch((e) => { console.error("snapppay auth", String(e).slice(0, 200)); return null; });
   const raw = (await r?.text().catch(() => "")) ?? "";
   let d: any = null; try { d = JSON.parse(raw); } catch { /* بدنه JSON نیست (مثلاً صفحه‌ی خطای CDN یا nginx) */ }
   const token = r?.ok ? (d?.access_token as string | undefined) : undefined;
@@ -77,7 +91,7 @@ async function call<T = any>(env: Env, method: "GET" | "POST", path: string, bod
   const c = cfg(env);
   let r: Response;
   try {
-    r = await fetch(`${c.base}${path}`, {
+    r = await relayFetch(c.base, `${c.base}${path}`, () => ({
       method,
       headers: {
         authorization: `Bearer ${token}`,
@@ -86,7 +100,7 @@ async function call<T = any>(env: Env, method: "GET" | "POST", path: string, bod
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
-    });
+    }));
   } catch (e) {
     console.error("snapppay net", method, path.split("?")[0], String(e).slice(0, 160));
     return { ok: false, http: 0, net: true };
@@ -95,7 +109,7 @@ async function call<T = any>(env: Env, method: "GET" | "POST", path: string, bod
   const d = (await r.json().catch(() => null)) as any;
   if (r.ok && d?.successful !== false) return { ok: true, http: r.status, data: d?.response as T };
   const code = Number(d?.errorData?.errorCode);
-  console.error("snapppay error", method, path.split("?")[0], r.status, JSON.stringify(d?.errorData ?? d).slice(0, 300));
+  console.error("snapppay error", method, path.split("?")[0], r.status, "base=" + c.base, "relay=" + (r.headers.get("x-snapp-relay") ?? "none"), "server=" + (r.headers.get("server") ?? "-"), "pod=" + (r.headers.get("x-pod") ?? "-"), JSON.stringify(d?.errorData ?? d).slice(0, 300));
   return { ok: false, http: r.status, code: Number.isFinite(code) ? code : undefined, message: String(d?.errorData?.message ?? "").slice(0, 200), data: d?.errorData?.data };
 }
 
