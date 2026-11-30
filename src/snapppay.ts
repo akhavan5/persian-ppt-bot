@@ -64,7 +64,7 @@ async function oauthToken(env: Env, force = false): Promise<string | null> {
   const raw = (await r?.text().catch(() => "")) ?? "";
   let d: any = null; try { d = JSON.parse(raw); } catch { /* بدنه JSON نیست (مثلاً صفحه‌ی خطای CDN یا nginx) */ }
   const token = r?.ok ? (d?.access_token as string | undefined) : undefined;
-  if (!token) { console.error("snapppay auth failed", r?.status, "server=" + (r?.headers.get("server") ?? "-"), "url=" + c.base + "/api/online/v1/oauth/token", raw.replace(/\s+/g, " ").slice(0, 200)); return null; }
+  if (!token) { console.error("snapppay auth failed", r?.status, "server=" + (r?.headers.get("server") ?? "-"), "url=" + c.base + "/api/online/v1/oauth/token", "redirected=" + String(r?.redirected) + " final=" + (r?.url ?? "-"), "headers=" + JSON.stringify([...(r?.headers.entries() ?? [])]).slice(0, 700), raw.replace(/\s+/g, " ").slice(0, 200)); return null; }
   const ttl = Math.max(60, Math.min(Number(d?.expires_in) || 3600, 3600) - 120);
   await env.KV.put(TOKEN_KEY, JSON.stringify({ t: token }), { expirationTtl: ttl }).catch(() => {});
   return token;
