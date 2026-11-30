@@ -1,9 +1,10 @@
 /** درگاه پرداخت دیجی‌پی (UPG — درگاه یکپارچه، OAuth + tickets/business + purchases/verify) — فقط نسخه‌ی وب. پس از پرداخت موفق، پلن کاربر فعال/تمدید می‌شود. */
 import type { Env } from "./env";
 import { PLAN_MAX_IMAGES, PLAN_MAX_SLIDES, getActiveSub, getBonus, putSub, setBonus, type Sub } from "./settings";
-import { hitLimit, type WebUser } from "./auth";
+import { getUserById, hitLimit, type WebUser } from "./auth";
 import { sendReceipt } from "./email-receipt";
 import { ap, AP_ERR, BASE as AQAYE_BASE, TRANSID_RE, isSandbox as aqayeSandbox } from "./support";
+import { SNAP_ERR, snapCancel, snapEligible, snapEnabled, snapGetToken, snapMobile, snapSettle, snapStatus, snapUpdate, snapVerify, type SnapCart } from "./snapppay";
 
 /**
  * پلن‌های ماهانه (price: هزار تومان): پلاس ۸۹۰ (۵ اعتبار) و پرو ۱۵۴۰ (۱۱ اعتبار). هر پلن ۳۰ روز اعتبار دارد و تمدید خودکار ندارد.
@@ -74,19 +75,20 @@ const DP_AMOUNT_UNIT: "toman" | "rial" = "rial";
 const dpEnabled = (env: Env) => { const c = cfg(env); return Boolean(c.clientId && c.clientSecret && c.username && c.password); };
 
 /**
- * درگاه‌های خرید پلن به ترتیب اولویت: آقای پرداخت (اول، با AQAYE_PIN) و دیجی‌پی (دوم).
+ * درگاه‌های خرید پلن به ترتیب اولویت: آقای پرداخت (اول، با AQAYE_PIN)، دیجی‌پی (دوم) و اسنپ‌پی (سوم، خرید اقساطی؛ snapppay.ts).
  * پین «sandbox» برای خرید پلن فعال نمی‌شود (پرداخت آزمایشی نباید پلن واقعی بدهد).
  */
-export type PayGw = "aqaye" | "digipay";
+export type PayGw = "aqaye" | "digipay" | "snapppay";
 const aqayeEnabled = (env: Env) => { const pin = (env.AQAYE_PIN ?? "").trim(); return Boolean(pin) && !aqayeSandbox(env); };
 export const payGateways = (env: Env): { id: PayGw; name: string }[] => [
   ...(aqayeEnabled(env) ? [{ id: "aqaye" as const, name: "آقای پرداخت" }] : []),
   ...(dpEnabled(env) ? [{ id: "digipay" as const, name: "دیجی‌پی" }] : []),
+  ...(snapEnabled(env) ? [{ id: "snapppay" as const, name: "اسنپ‌پی" }] : []),
 ];
 export const payEnabled = (env: Env) => payGateways(env).length > 0;
 
 /** issue/it: وقتی کاربر از درگاه «موفق» برگشته ولی تایید یا فعال‌سازی کامل نشده (برای هشدار در گزارش پرداخت پنل مدیر؛ وضعیت pending می‌ماند تا تایید دوباره ممکن باشد) */
-interface PayRecord { uid: string; plan?: string; count: number; amount: number; /** مبلغ واقعی پرداخت به تومان در لحظه‌ی خرید */ toman?: number; order: string; state: "pending" | "paid" | "failed"; t: number; ref?: string; redirect?: string; issue?: string; it?: number; /** درگاه؛ نبودن = دیجی‌پی (رکوردهای قدیمی) */ gw?: PayGw; /** شناسه‌ی تراکنش آقای پرداخت (transid) */ tid?: string }
+interface PayRecord { uid: string; plan?: string; count: number; amount: number; /** مبلغ واقعی پرداخت به تومان در لحظه‌ی خرید */ toman?: number; order: string; state: "pending" | "paid" | "failed" | "canceled"; t: number; ref?: string; redirect?: string; issue?: string; it?: number; /** درگاه؛ نبودن = دیجی‌پی (رکوردهای قدیمی) */ gw?: PayGw; /** شناسه‌ی تراکنش آقای پرداخت (transid) یا transactionId اسنپ‌پی */ tid?: string; /** اسنپ‌پی: paymentToken (برای verify/settle/status/cancel/update) */ ptoken?: string; /** اسنپ‌پی: زمان کنسل (ms) */ cx?: number; /** اسنپ‌پی: مبلغ‌های اصلی/به‌روزرسانی‌شده (تومان) برای ردیابی update */ upd?: { t: number; from: number; to: number }[] }
 const TTL = 60 * 60 * 24 * 14;
 
 const json = (data: unknown, status = 200) =>
@@ -185,6 +187,7 @@ export async function startPayment(env: Env, url: URL, user: WebUser, b: Record<
   const gw = gws.find((g) => g.id === b?.gateway) ?? (b?.gateway ? null : gws[0]);
   if (!gw) return json({ error: "درگاه انتخاب‌شده فعال نیست." }, 400);
   if (gw.id === "aqaye") return startAqaye(env, user, url, plan);
+  if (gw.id === "snapppay") return startSnapp(env, user, url, plan);
 
   // شماره‌ی موبایل خریدار: طبق مستند دیجی‌پی (و افزونه‌ی رسمی) فیلد cellNumber در تیکت اجباری است؛
   // نبودنش باعث خطای 1103 «فیچر یافت نشد» می‌شود
@@ -805,3 +808,253 @@ export const sibappVerify = async (env: Env, user: WebUser, b: Record<string, un
   }
   return res;
 };
+
+
+// ---------- اسنپ‌پی (درگاه سوم خرید پلن؛ خرید اقساطی) ----------
+/**
+ * جریان طبق «مستند REST اسنپ‌پی ۲.۱»:
+ *  ۱) eligible (سرور، هر بار با مبلغ پلن؛ عنوان و توضیح بدون تغییر به کاربر نشان داده می‌شود) ← GET /api/pay/snapppay/eligible?plan=
+ *  ۲) token: startSnapp ← رکورد pending (gw=snapppay، tid=transactionId، ptoken) ← انتقال به paymentPageUrl
+ *  ۳) بازگشت کاربر (POST فرم: transactionId, state, amount) ← snapppayCallback ← snapFinalize: status ← verify (مهلت ۳۰ثانیه) ← settle
+ *     با بازیابی از Get Payment Status در timeout/خطا (مرحله‌های «مدیریت VERIFY / SETTLE» مستند)
+ *  ۴) cron ساعتی reconcileSnapp: سفارش‌هایی که callback‌شان نرسیده یا وسط verify/settle ماندند را با status به سرانجام می‌رساند
+ *  ۵) cancel و update (فقط بعد از settle و فقط با تاییدیه‌ی مدیر): پنل مدیر ← «اسنپ‌پی»؛ snapppayCancelOrder / snapppayUpdateOrder
+ * مبلغ‌ها ریال‌اند. transactionId: ۱۰ نویسه با حرف اول (۵–۱۰ نویسه‌ی یکتا؛ از ۱۰ به بالا حرف الزامی است).
+ */
+const SNAP_ALPHA = "0123456789abcdefghijklmnopqrstuvwxyz";
+const newSnapTid = () => "s" + [...crypto.getRandomValues(new Uint8Array(9))].map((x) => SNAP_ALPHA[x % 36]).join("");
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const snapCartOf = (plan: Plan, amountRial: number): SnapCart => ({
+  id: PLANS.findIndex((p) => p.id === plan.id) + 1, name: `اشتراک ماهانه پلن ${plan.name}`, category: "اشتراک نرم‌افزار", amountRial,
+});
+const snapErrTxt = (code?: number, fallback = "خطای نامشخص") => (code ? `${SNAP_ERR[code] ?? fallback} (کد ${code})` : fallback);
+
+/** GET /api/pay/snapppay/eligible?plan=plus → { eligible, title, description } — بدون ورود هم کار می‌کند؛ خطا ⇒ eligible=false (روش نمایش داده نشود) */
+export async function snapppayEligible(env: Env, url: URL, ip: string): Promise<Response> {
+  if (!snapEnabled(env)) return json({ eligible: false, title: "", description: "" });
+  const plan = PLANS.find((p) => p.id === url.searchParams.get("plan"));
+  if (!plan) return json({ error: "بسته‌ی انتخابی نامعتبر است." }, 400);
+  if (await hitLimit(env, `snpel:${ip}`, 60, 600)) return json({ error: "درخواست زیاد بود؛ کمی بعد دوباره امتحان کن." }, 429);
+  const r = await snapEligible(env, plan.price * 10_000);
+  return json(r ?? { eligible: false, title: "", description: "" });
+}
+
+async function startSnapp(env: Env, user: WebUser, url: URL, plan: Plan): Promise<Response> {
+  const mobile = snapMobile(normalizeMobile(user.mobile)); // قالب +98XXXXXXXXXX؛ بدون موبایل تاییدشده پرداخت ممکن نیست
+  if (!mobile) return json({ error: "برای پرداخت، ابتدا شماره‌ی موبایلت را در پروفایل تایید کن.", needMobile: true }, 400);
+  const rial = plan.price * 10_000;
+  // طبق مستند، پیش از هر پرداخت باید eligible دوباره صدا زده شود؛ false ⇒ روش پرداخت نباید ارائه شود
+  const el = await snapEligible(env, rial);
+  if (!el?.eligible) return json({ error: "پرداخت اقساطی اسنپ‌پی برای این پلن در دسترس نیست؛ درگاه دیگری را انتخاب کن." }, 400);
+
+  const order = newOrderId();
+  const returnURL = `${url.origin}/api/pay/callback/snapppay/${order}`;
+  let tid = newSnapTid();
+  let r = await snapGetToken(env, { cart: snapCartOf(plan, rial), mobile, returnURL, transactionId: tid });
+  if (!r.ok && r.code === 1009) { tid = newSnapTid(); r = await snapGetToken(env, { cart: snapCartOf(plan, rial), mobile, returnURL, transactionId: tid }); } // transactionId تکراری (بسیار نادر)
+  const ptoken = r.data?.paymentToken, page = r.data?.paymentPageUrl;
+  if (!r.ok || !ptoken || !page || !/^https:\/\//i.test(page)) {
+    console.error("snapppay token failed", r.http, r.code, snapErrTxt(r.code));
+    return json({ error: "اتصال به اسنپ‌پی ممکن نشد؛ چند دقیقه بعد دوباره امتحان کن یا درگاه دیگری را انتخاب کن." }, 502);
+  }
+  const rec: PayRecord = { uid: user.id, plan: plan.id, count: plan.credits, amount: rial, toman: plan.price * 1000, order, state: "pending", t: Date.now(), redirect: page, gw: "snapppay", tid, ptoken };
+  await env.KV.put(`pay:${order}`, JSON.stringify(rec), { expirationTtl: TTL });
+  return json({ url: `/api/pay/go?t=${encodeURIComponent(order)}` });
+}
+
+type SnapFin = "ok" | "fail" | "error" | "issue";
+/**
+ * سرانجام‌دادن یک سفارش اسنپ‌پی از «هر وضعیتی»: همیشه اول Get Payment Status.
+ *  PENDING → verify (timeout/خطا ⇒ دوباره status؛ PENDING ⇒ دوباره verify)   VERIFY → settle (بی‌پاسخ ⇒ status؛ VERIFY ⇒ دوباره settle)
+ *  SETTLE → موفق    REVERT/CANCEL/بقیه → ناموفق.
+ * خروجی: ok (settle یا verify‌شده)، fail (قطعاً ناموفق)، error (نامعلوم/شبکه؛ pending می‌ماند تا cron دوباره امتحان کند)، issue (مغایرت؛ برای مدیر علامت خورده)
+ */
+async function snapFinalize(env: Env, rec: PayRecord, order: string): Promise<SnapFin> {
+  const token = rec.ptoken;
+  if (!token) return "fail";
+  const refresh = async (): Promise<string | null> => {
+    const s = await snapStatus(env, token);
+    if (!s.ok) return null;
+    if (s.data?.transactionId && rec.tid && s.data.transactionId !== rec.tid) { await flagIssue(env, rec, "tid", rec.tid); return "MISMATCH"; }
+    if (Number(s.data?.amount) > 0 && Number(s.data?.amount) !== rec.amount) { console.error("snapppay status amount mismatch", order, s.data?.amount, rec.amount); await flagIssue(env, rec, "amount", rec.tid ?? ""); return "MISMATCH"; }
+    return String(s.data?.status ?? "").toUpperCase();
+  };
+  let status = await refresh();
+  if (status === "MISMATCH") return "issue";
+  if (status === null) status = "PENDING"; // استعلام نشد؛ callback «OK» بود، پس همان مسیر verify
+  let settleTries = 0;
+  for (let i = 0; i < 5; i++) {
+    if (status === "SETTLE") return "ok";
+    if (status === "VERIFY") {
+      const s = await snapSettle(env, token);
+      if (s.ok) return "ok";
+      settleTries++;
+      if (s.code === 1053) await sleep(3000);
+      status = await refresh();
+      if (status === "MISMATCH") return "issue";
+      if (status === "SETTLE") return "ok";
+      // verify‌شده ولی settle جواب نمی‌دهد: طبق فایل خطاها نادیده گرفته می‌شود و اسنپ‌پی شبانه خودکار settle می‌کند (cron ما هم دوباره امتحان می‌کند)
+      if (status === "VERIFY" && settleTries >= 3) { console.error("snapppay settle pending, treating as paid", order); return "ok"; }
+      if (status === null) return settleTries >= 3 ? "ok" : "error";
+      continue;
+    }
+    if (status === "PENDING") {
+      const v = await snapVerify(env, token);
+      if (v.ok) {
+        if (v.data?.transactionId && rec.tid && v.data.transactionId !== rec.tid) { await flagIssue(env, rec, "tid", rec.tid); return "issue"; }
+        status = "VERIFY";
+        continue;
+      }
+      // خطاهایی که تکرارشان بی‌فایده است (توکن اشتباه/متعلق به فروشگاه دیگر/داده‌ی نامعتبر) ⇒ مغایرت برای بررسی دستی
+      if (v.code && [1005, 1007, 100, 1048].includes(v.code)) { await flagIssue(env, rec, `verify:${v.code}`, rec.tid ?? ""); return "issue"; }
+      if (v.code === 1053) await sleep(3000);
+      status = await refresh();
+      if (status === "MISMATCH") return "issue";
+      if (status === null) return "error";
+      continue;
+    }
+    return "fail"; // REVERT، CANCEL، ثبت‌شده‌ی نیمه‌کاره یا هر وضعیت دیگر
+  }
+  return status === "VERIFY" ? "ok" : "error";
+}
+
+/** POST /api/pay/callback/snapppay/<سفارش> — بازگشت کاربر از اسنپ‌پی (فرم: transactionId, state, amount). نتیجه از Get Payment Status گرفته می‌شود؛ state فقط تعیین می‌کند verify را شروع کنیم یا نه. */
+export async function snapppayCallback(env: Env, req: Request, url: URL): Promise<Response> {
+  const go = (q: string) => Response.redirect(`${url.origin}/?${q}`, 303);
+  const order = url.pathname.split("/").pop() ?? "";
+  if (!ORDER_RE.test(order) || !snapEnabled(env)) return go("pay=fail");
+
+  let body: Record<string, unknown> = {};
+  if (req.method === "POST") {
+    if ((req.headers.get("content-type") ?? "").includes("json")) body = ((await req.json().catch(() => null)) as Record<string, unknown>) ?? {};
+    else { const f = await req.formData().catch(() => null); if (f) for (const [k, v] of f.entries()) body[k] = String(v); }
+  }
+  const field = (n: string) => String(body[n] ?? url.searchParams.get(n) ?? "");
+
+  const rec = (await env.KV.get(`pay:${order}`, "json")) as PayRecord | null;
+  if (!rec || rec.gw !== "snapppay" || !rec.ptoken || !rec.tid || field("transactionId") !== rec.tid) return go("pay=fail"); // transactionId باید همان تراکنشِ ساخته‌شده برای همین سفارش باشد
+  const okQ = `pay=ok&n=${rec.count}${rec.plan ? `&p=${encodeURIComponent(rec.plan)}` : ""}`;
+  if (rec.state === "paid") return go(okQ);
+  if (rec.state === "canceled") return go("pay=fail");
+
+  if (field("state").toUpperCase() !== "OK") { // FAILED: پرداخت قسط اول انجام نشده؛ فقط pending ← failed
+    await env.DB.prepare("UPDATE kv SET v=?2 WHERE k=?1 AND json_extract(v,'$.state')='pending'").bind(`pay:${order}`, JSON.stringify({ ...rec, state: "failed" })).run();
+    return go("pay=cancel");
+  }
+  const amt = Number(field("amount"));
+  if (amt > 0 && amt !== rec.amount) { console.error("snapppay amount mismatch", order, amt, rec.amount); await flagIssue(env, rec, "amount", rec.tid); return go("pay=fail"); }
+
+  // مستند: verify فقط یک‌بار (حتی اگر callback چند بار برسد) ⇒ قفل کوتاه؛ درخواست دوم فقط نتیجه‌ی موجود را می‌بیند
+  if (await hitLimit(env, `snpv:${order}`, 1, 120)) {
+    const again = (await env.KV.get(`pay:${order}`, "json")) as PayRecord | null;
+    return go(again?.state === "paid" ? okQ : "pay=error");
+  }
+  const res = await snapFinalize(env, rec, order);
+  if (res === "ok") { await settlePayment(env, rec, order, rec.tid, "اسنپ‌پی"); return go(okQ); }
+  if (res === "fail") {
+    await env.DB.prepare("UPDATE kv SET v=?2 WHERE k=?1 AND json_extract(v,'$.state')='pending'").bind(`pay:${order}`, JSON.stringify({ ...rec, state: "failed" })).run();
+    return go("pay=fail");
+  }
+  if (res === "error") await flagIssue(env, rec, "net", rec.tid);
+  return go(res === "error" ? "pay=error" : "pay=fail");
+}
+
+/** cron ساعتی: سفارش‌های اسنپ‌پی که بیش از ۳۰ دقیقه pending مانده‌اند (callback نرسید یا وسط verify/settle قطع شد) را با Get Payment Status سرانجام می‌دهد */
+export async function reconcileSnapp(env: Env): Promise<{ checked: number; paid: number; failed: number }> {
+  const out = { checked: 0, paid: 0, failed: 0 };
+  if (!snapEnabled(env)) return out;
+  await env.KV.ready();
+  const now = Date.now();
+  const rs = (await env.DB.prepare(
+    "SELECT k, v FROM kv WHERE k >= ?1 AND k < ?2 AND (exp IS NULL OR exp > ?3) AND json_extract(v,'$.gw')='snapppay' AND json_extract(v,'$.state')='pending' " +
+    "AND json_extract(v,'$.t') < ?4 AND json_extract(v,'$.t') > ?5 ORDER BY json_extract(v,'$.t') LIMIT 8")
+    .bind("pay:", "pay:\u{10FFFF}", Math.floor(now / 1000), now - 30 * 60_000, now - 6 * 3_600_000).all<{ k: string; v: string }>()).results ?? [];
+  for (const row of rs) {
+    let rec: PayRecord;
+    try { rec = JSON.parse(row.v) as PayRecord; } catch { continue; }
+    const order = row.k.slice(4);
+    if (!rec.ptoken || rec.issue === "amount" || rec.issue === "tid") continue; // مغایرت‌ها دستی بررسی می‌شوند
+    out.checked++;
+    const res = await snapFinalize(env, rec, order);
+    if (res === "ok") { await settlePayment(env, rec, order, rec.tid ?? "", "اسنپ‌پی"); out.paid++; }
+    else if (res === "fail") {
+      await env.DB.prepare("UPDATE kv SET v=?2 WHERE k=?1 AND json_extract(v,'$.state')='pending'").bind(`pay:${order}`, JSON.stringify({ ...rec, state: "failed", issue: undefined, it: undefined })).run();
+      out.failed++;
+    }
+  }
+  return out;
+}
+
+// ----- عملیات مدیر: وضعیت، کنسل و آپدیت (فقط بعد از settle؛ برگشت‌ناپذیر؛ تاییدیه‌ی مدیر در پنل گرفته می‌شود) -----
+export const loadSnappRec = async (env: Env, order: string): Promise<PayRecord | null> => {
+  const rec = ORDER_RE.test(order) ? ((await env.KV.get(`pay:${order}`, "json")) as PayRecord | null) : null;
+  return rec && rec.gw === "snapppay" ? rec : null;
+};
+
+/** جمع روزانه‌ی فروش (rv:) را بعد از کنسل/آپدیت اصلاح می‌کند: dn = تغییر تعداد، da = تغییر مبلغ (تومان) */
+async function adjustSale(env: Env, rec: PayRecord, dn: number, da: number): Promise<void> {
+  try {
+    const day = new Date(rec.t).toLocaleDateString("sv-SE", { timeZone: "Asia/Tehran" });
+    await env.DB.prepare("UPDATE kv SET v = json_set(v, '$.n', MAX(0, COALESCE(json_extract(v,'$.n'),0) + ?2), '$.a', MAX(0, COALESCE(json_extract(v,'$.a'),0) + ?3)) WHERE k=?1")
+      .bind(`rv:${day}`, dn, da).run();
+  } catch (e) { console.error("adjustSale", e); }
+}
+
+/** استعلام زنده‌ی وضعیت یک سفارش اسنپ‌پی (برای نمایش به مدیر) */
+export async function snapppayStatusOf(env: Env, order: string): Promise<{ ok: boolean; status?: string; amount?: number; msg?: string }> {
+  const rec = await loadSnappRec(env, order);
+  if (!rec?.ptoken) return { ok: false, msg: "سفارش اسنپ‌پی پیدا نشد." };
+  const s = await snapStatus(env, rec.ptoken);
+  if (!s.ok) return { ok: false, msg: s.net ? "اتصال به اسنپ‌پی برقرار نشد." : snapErrTxt(s.code) };
+  return { ok: true, status: String(s.data?.status ?? ""), amount: Number(s.data?.amount) || undefined };
+}
+
+/** کنسل سفارش settle‌شده. revokePlan=true ⇒ اشتراک کاربر هم برداشته می‌شود (فقط وقتی مدیر صریح بخواهد). */
+export async function snapppayCancelOrder(env: Env, order: string, revokePlan: boolean): Promise<{ ok: boolean; msg: string }> {
+  const rec = await loadSnappRec(env, order);
+  if (!rec?.ptoken) return { ok: false, msg: "سفارش اسنپ‌پی پیدا نشد." };
+  if (rec.state === "canceled") return { ok: false, msg: "این سفارش قبلاً کنسل شده است." };
+  if (rec.state !== "paid") return { ok: false, msg: "فقط سفارش پرداخت‌شده (settle‌شده) قابل کنسل است." };
+  const r = await snapCancel(env, rec.ptoken);
+  if (!r.ok) {
+    if (r.net) return { ok: false, msg: "پاسخی از اسنپ‌پی نیامد؛ وضعیت را استعلام کن و در صورت نیاز دوباره کنسل کن." };
+    const st = await snapStatus(env, rec.ptoken); // ممکن است کنسل قبلاً انجام شده باشد (۱۰۱۱): با status روشن می‌شود
+    if (!(st.ok && String(st.data?.status).toUpperCase() === "CANCEL")) return { ok: false, msg: `کنسل انجام نشد: ${snapErrTxt(r.code, r.message)}` };
+  }
+  await env.DB.prepare("UPDATE kv SET v = json_set(v, '$.state', 'canceled', '$.cx', ?2) WHERE k=?1 AND json_extract(v,'$.state')='paid'").bind(`pay:${order}`, Date.now()).run();
+  await adjustSale(env, rec, -1, -(rec.toman ?? Math.round(rec.amount / 10)));
+  if (revokePlan) await env.KV.delete(`sub:${rec.uid}`).catch((e) => console.error("snapppay revoke sub", e));
+  console.log("snapppay cancel ok", order, revokePlan ? "plan revoked" : "plan kept");
+  return { ok: true, msg: revokePlan ? "سفارش کنسل و اشتراک کاربر برداشته شد." : "سفارش در اسنپ‌پی کنسل شد (اشتراک کاربر دست‌نخورده ماند)." };
+}
+
+/** کاهش مبلغ سفارش settle‌شده (مبلغ جدید باید کمتر از مبلغ فعلی باشد؛ کد تخفیف اسنپ‌پی ⇒ ۱۰۷۸: فقط کنسل) */
+export async function snapppayUpdateOrder(env: Env, order: string, newToman: number): Promise<{ ok: boolean; msg: string }> {
+  const rec = await loadSnappRec(env, order);
+  if (!rec?.ptoken) return { ok: false, msg: "سفارش اسنپ‌پی پیدا نشد." };
+  if (rec.state !== "paid") return { ok: false, msg: "فقط سفارش پرداخت‌شده (settle‌شده) قابل آپدیت است." };
+  const cur = rec.toman ?? Math.round(rec.amount / 10);
+  if (!Number.isInteger(newToman) || newToman <= 0 || newToman >= cur) return { ok: false, msg: "مبلغ جدید باید عدد صحیحِ مثبت و کمتر از مبلغ فعلی باشد." };
+  const plan = PLANS.find((p) => p.id === rec.plan);
+  if (!plan) return { ok: false, msg: "پلن این سفارش پیدا نشد." };
+  const u = await getUserById(env, rec.uid).catch(() => null);
+  const r = await snapUpdate(env, { cart: snapCartOf(plan, newToman * 10), mobile: snapMobile(normalizeMobile(u?.mobile)), paymentToken: rec.ptoken });
+  if (!r.ok) return { ok: false, msg: r.net ? "پاسخی از اسنپ‌پی نیامد؛ وضعیت را استعلام کن و در صورت نیاز دوباره امتحان کن." : `آپدیت انجام نشد: ${snapErrTxt(r.code, r.message)}` };
+  const upd = [...(rec.upd ?? []), { t: Date.now(), from: cur, to: newToman }];
+  await env.DB.prepare("UPDATE kv SET v = json_set(v, '$.amount', ?2, '$.toman', ?3, '$.upd', json(?4)) WHERE k=?1 AND json_extract(v,'$.state')='paid'")
+    .bind(`pay:${order}`, newToman * 10, newToman, JSON.stringify(upd)).run();
+  await adjustSale(env, rec, 0, newToman - cur);
+  console.log("snapppay update ok", order, cur, "→", newToman);
+  return { ok: true, msg: `مبلغ سفارش از ${cur.toLocaleString("en-US")} به ${newToman.toLocaleString("en-US")} تومان کاهش یافت.` };
+}
+
+/** فهرست سفارش‌های اسنپ‌پی برای پنل مدیر (جدیدترین اول) */
+export async function listSnappOrders(env: Env, limit = 40): Promise<(PayRecord & { order: string })[]> {
+  await env.KV.ready();
+  const rs = (await env.DB.prepare(
+    "SELECT k, v FROM kv WHERE k >= ?1 AND k < ?2 AND (exp IS NULL OR exp > ?3) AND json_extract(v,'$.gw')='snapppay' AND json_extract(v,'$.state') IN ('paid','canceled') ORDER BY json_extract(v,'$.t') DESC LIMIT ?4")
+    .bind("pay:", "pay:\u{10FFFF}", Math.floor(Date.now() / 1000), limit).all<{ k: string; v: string }>()).results ?? [];
+  const out: (PayRecord & { order: string })[] = [];
+  for (const r of rs) { try { out.push({ ...(JSON.parse(r.v) as PayRecord), order: r.k.slice(4) }); } catch { /* رکورد خراب */ } }
+  return out;
+}

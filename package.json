@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "sample": "tsx scripts/sample.ts",
     "email:preview": "tsx scripts/email-preview.ts",
-    "notify:smoke": "tsx scripts/notify-smoke.ts"
+    "notify:smoke": "tsx scripts/notify-smoke.ts",
+    "snapppay:smoke": "tsx scripts/snapppay-smoke.ts"
   },
   "dependencies": {
     "@cloudflare/puppeteer": "^1.0.6",

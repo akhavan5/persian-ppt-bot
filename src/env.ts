@@ -153,13 +153,24 @@ export interface Env {
   DIGIPAY_CLIENT_SECRET?: string;
   DIGIPAY_USERNAME?: string;
   DIGIPAY_PASSWORD?: string;
+  /** درگاه اسنپ‌پی (خرید اقساطی، فقط نسخه‌ی وب، درگاه سوم): از داشبورد کلودفلر تنظیم شود (Secret)؛ بدون هر پنج مقدار، اسنپ‌پی در لیست درگاه‌ها نمی‌آید.
+   *  SNAPPPAY_BASE_URL استیجینگ: https://api.snapppay.dev. IP خروجی باید نزد اسنپ‌پی whitelist باشد؛ کلودفلر IP ثابت ندارد ⇒ از رله‌ی ایران (snapppay-relay.nginx.conf) رد کن */
+  SNAPPPAY_BASE_URL?: string;
+  SNAPPPAY_CLIENT_ID?: string;
+  SNAPPPAY_CLIENT_SECRET?: string;
+  SNAPPPAY_USERNAME?: string;
+  SNAPPPAY_PASSWORD?: string;
+  /** توکن ورود به پنل وب بررسی اسنپ‌پی (/snapppay-admin)؛ حداقل ۱۶ نویسه، فقط Secret. بدون آن پنل غیرفعال است */
+  SNAPPPAY_ADMIN_TOKEN?: string;
+  /** اختیاری: کلید مشترک رله‌ی IP ثابت (هدر x-relay-key) */
+  SNAPPPAY_RELAY_KEY?: string;
   /** صفحه‌ی حمایت /support با درگاه آقای پرداخت: کد پین درگاه (برای آزمایش بدون پول واقعی مقدار «sandbox»). بدون آن، پرداخت حمایتی غیرفعال است */
   AQAYE_PIN?: string;
-  /** صفحه‌ی حمایت /support با درگاه نکس‌پال (فعال): کلید API کسب‌وکار؛ فقط سمت سرور (Secret کلودفلر). بدون آن، پرداخت حمایتی غیرفعال است */
+  /** صفحه‌ی حمایت /support با درگاه نکس‌پال (فقط با SUPPORT_GATEWAY=nexpal): کلید API کسب‌وکار؛ فقط سمت سرور (Secret کلودفلر). بدون آن، پرداخت حمایتی غیرفعال است */
   NEXPAL_API_KEY?: string;
   /** «1» ⇒ محیط آزمایشی نکس‌پال (/v1/payment/sandbox/…) بدون جابه‌جایی پول واقعی */
   NEXPAL_SANDBOX?: string;
-  /** پیش‌فرض نکس‌پال. فقط مقدار «aqaye» درگاه قبلی (آقای پرداخت) را دوباره فعال می‌کند؛ در حالت عادی استفاده نمی‌شود */
+  /** پیش‌فرض آقای پرداخت (AQAYE_PIN). فقط مقدار «nexpal» صفحه‌ی حمایت را روی نکس‌پال می‌برد (نیازمند NEXPAL_API_KEY) */
   SUPPORT_GATEWAY?: string;
   /** پرداخت درون‌برنامه‌ای کافه‌بازار (اپ اندروید): از پنل پیشخان ← تنظیمات ← API توسعه‌دهندگان (Client ID / Client Secret) و refresh_token همان کلاینت؛
    *  شناسه‌ی محصول‌های مصرفی در بازار: plan_plus و plan_pro. بدون هر سه مقدار، خرید از طریق بازار در اپ غیرفعال است */

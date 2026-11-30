@@ -17,7 +17,7 @@ import { getDeckLog, listFiles, loadFile, type DeckLog } from "./files";
 import { SAMPLE_BADGE, addSample, listSamples, removeSample, sampleLabel } from "./samples";
 import { cachedPdf } from "./pdf";
 import { hasKey, modelList } from "./llm";
-import { PLANS, activatePlan, payEnabled, payGateways } from "./payment";
+import { PLANS, activatePlan, listSnappOrders, loadSnappRec, payEnabled, payGateways, snapppayCancelOrder, snapppayStatusOf, snapppayUpdateOrder } from "./payment";
 import { runningJob } from "./deck-service";
 import { hasBrowser } from "./browser-api";
 import { toEn, toFa } from "./util";
@@ -133,7 +133,7 @@ async function identify(env: Env, id: Uid): Promise<Ident> {
 const cardId = (i: Ident): Uid => i.tgId ?? (i.webId as string);
 
 // ---------- ورودی متنی منتظر (جستجو، اعتبار دلخواه، پیام به کاربر، پیام همگانی) ----------
-type Pending = { k: "search" } | { k: "bc" } | { k: "cr"; id: Uid } | { k: "msg"; id: Uid } | { k: "ver"; s: StoreId | "all" } | { k: "pushw" } | { k: "wpushw" } | { k: "sr"; uid: string };
+type Pending = { k: "search" } | { k: "bc" } | { k: "cr"; id: Uid } | { k: "msg"; id: Uid } | { k: "ver"; s: StoreId | "all" } | { k: "pushw" } | { k: "wpushw" } | { k: "sr"; uid: string } | { k: "spu"; order: string };
 const inKey = (adminId: number) => `adm:in:${adminId}`;
 const setInput = (env: Env, adminId: number, p: Pending) => env.KV.put(inKey(adminId), JSON.stringify(p), { expirationTtl: 600 });
 const clearInput = (env: Env, adminId: number) => env.KV.delete(inKey(adminId));
@@ -642,7 +642,7 @@ function pmonth(day: string): { key: string; label: string } {
   return { key, label: `${d.toLocaleDateString("fa-IR", { month: "long", timeZone: "UTC" })} ${fa(year)}` }; // مثلاً «آبان ۱۴۰۵»
 }
 const ISSUE_TXT = (i: string | null) =>
-  !i ? "" : i === "amount" ? "مبلغ برگشتی از درگاه با سفارش نمی‌خواند" : i === "vamount" ? "مبلغ تاییدشده با سفارش نمی‌خواند" : i === "net" ? "خطای شبکه هنگام تایید"
+  !i ? "" : i === "amount" ? "مبلغ برگشتی از درگاه با سفارش نمی‌خواند" : i === "vamount" ? "مبلغ تاییدشده با سفارش نمی‌خواند" : i === "net" ? "خطای شبکه هنگام تایید" : i === "tid" ? "شناسه‌ی تراکنش اسنپ‌پی با سفارش نمی‌خواند"
   : i.startsWith("verify:") ? `تایید پرداخت رد شد (کد ${esc(i.slice(7))})`
   : i.startsWith("bz:") ? `تایید خرید کافه‌بازار رد شد (${esc(i.slice(3))})` : i.startsWith("mk:") ? `تایید خرید مایکت رد شد (${esc(i.slice(3))})`
   : i.startsWith("app:") ? `خطای سمت اپ (${esc(i.slice(4))})` : esc(i);
@@ -697,6 +697,47 @@ async function paymentAttention(env: Env, pays: PayRow[]): Promise<{ kind: AttnK
   recent.forEach((r, i) => { if (subs[i] === null) out.push({ kind: "nosub", r }); });
   // فقط به ترتیب زمان (جدیدترین اول)؛ نوع مشکل با آیکون هر ردیف و شمارنده‌ی «فوری» در خلاصه مشخص است
   return out.sort((a, b) => b.r.t - a.r.t);
+}
+
+// ---------- اسنپ‌پی: فهرست سفارش‌ها، وضعیت زنده، کنسل و آپدیت ----------
+// طبق مستند اسنپ‌پی cancel و update فقط بعد از settle ممکن و برگشت‌ناپذیرند؛ پس هر دو با مرحله‌ی «تایید مدیر» انجام می‌شوند.
+const SNAP_ST: Record<string, string> = { PENDING: "⏳ منتظر verify", VERIFY: "🔄 verify‌شده (منتظر settle)", SETTLE: "✅ settle‌شده", CANCEL: "🚫 کنسل‌شده", REVERT: "↩️ برگشت‌خورده" };
+const snapTxt = (st?: string) => (st ? (SNAP_ST[st.toUpperCase()] ?? esc(st)) : "نامعلوم");
+
+async function snappListScreen(env: Env, page: number, note = ""): Promise<Screen> {
+  const all = await listSnappOrders(env, 60);
+  const slice = all.slice(page * PAGE, page * PAGE + PAGE);
+  const back = [cb("🔄 تازه‌سازی", `ad:sp:l:${page}`), cb("💰 پرداخت‌ها", "ad:pm:s:0"), ...backHome];
+  return {
+    text: `🅢 <b>سفارش‌های اسنپ‌پی</b> (پرداخت‌شده و کنسل‌شده)\nکل: ${fa(all.length)}\n${note ? `\n${note}\n` : ""}\n` +
+      (slice.length ? slice.map((r, i) => `${fa(page * PAGE + i + 1)}. ${r.state === "canceled" ? "🚫" : "✅"} <b>${esc(planLabel(r.plan ?? null))}</b> · ${money(r.toman ?? Math.round(r.amount / 10))} تومان · ${fmtTime(r.t)}\n    🧾 <code>${esc(r.order)}</code>${r.upd?.length ? " · ✏️ آپدیت‌شده" : ""}`).join("\n\n") : "هنوز سفارشی ثبت نشده است.") +
+      "\n\n<i>برای کنسل یا کاهش مبلغ، سفارش را باز کن.</i>",
+    kb: [...slice.map((r, i) => [cb(`${fa(page * PAGE + i + 1)}. ${planLabel(r.plan ?? null)} · ${money(r.toman ?? Math.round(r.amount / 10))}`, `ad:sp:v:${r.order}`)]), pager("ad:sp:l", page, (page + 1) * PAGE < all.length), back].filter((r) => r.length),
+  };
+}
+
+async function snappOrderScreen(env: Env, order: string, note = ""): Promise<Screen> {
+  const rec = await loadSnappRec(env, order);
+  if (!rec) return { text: "سفارش اسنپ‌پی پیدا نشد.", kb: [[cb("🔙 فهرست", "ad:sp:l:0"), ...backHome]] };
+  const live = await snapppayStatusOf(env, order);
+  const toman = rec.toman ?? Math.round(rec.amount / 10);
+  const who = WEB_ID.test(rec.uid) ? await getUserById(env, rec.uid).catch(() => null) : null;
+  const canAct = rec.state === "paid";
+  return {
+    text:
+      `🅢 <b>سفارش اسنپ‌پی</b>${note ? `\n${note}` : ""}\n\n` +
+      `🧾 <code>${esc(order)}</code>\n📦 ${esc(planLabel(rec.plan ?? null))} · ${money(toman)} تومان\n👤 ${esc(who?.name || who?.email || who?.mobile || rec.uid)}\n🕒 ${fmtTime(rec.t)}\n` +
+      `🔖 transactionId: <code>${esc(rec.tid ?? "—")}</code>\n` +
+      `وضعیت ما: <b>${rec.state === "paid" ? "پرداخت‌شده" : rec.state === "canceled" ? "کنسل‌شده" : esc(rec.state)}</b>\n` +
+      `وضعیت در اسنپ‌پی (زنده): <b>${live.ok ? snapTxt(live.status) : "⚠️ " + esc(live.msg ?? "نامعلوم")}</b>${live.amount ? ` · ${money(live.amount / 10)} تومان` : ""}\n` +
+      (rec.upd?.length ? `\n✏️ آپدیت‌ها: ${rec.upd.map((u) => `${money(u.from)}←${money(u.to)}`).join("، ")}\n` : "") +
+      (canAct ? "\n<i>⚠️ کنسل و آپدیت برگشت‌ناپذیرند و فقط بعد از settle ممکن‌اند.</i>" : ""),
+    kb: [
+      ...(canAct ? [[cb("✏️ کاهش مبلغ (update)", `ad:sp:u:${order}`), cb("❌ کنسل سفارش", `ad:sp:c:${order}`)]] : []),
+      [cb("🔄 استعلام دوباره", `ad:sp:v:${order}`), cb("🔙 فهرست", "ad:sp:l:0")],
+      backHome,
+    ],
+  };
 }
 
 async function paymentScreen(env: Env, tab: "s" | "l" | "p", page: number): Promise<Screen> {
@@ -756,7 +797,7 @@ async function paymentScreen(env: Env, tab: "s" | "l" | "p", page: number): Prom
         `📈 تکمیل پرداخت (۱۴ روز اخیر): ${pct(ok14, ok14 + dead14)} — ${fa(ok14)} موفق از ${fa(ok14 + dead14)} ورود به درگاه\n` +
         (monthLines.length ? `\n<b>ماهانه</b>\n${monthLines.join("\n")}\n` : "") +
         "\n<i>جزئیات هر پرداخت ۸۴ روز نگه داشته می‌شود؛ جمع روزانه‌ی فروش از به‌روزرسانی این قابلیت به بعد دائمی است.</i>",
-      kb: [tabs, refresh],
+      kb: [tabs, ...(payGateways(env).some((g) => g.id === "snapppay") ? [[cb("🅢 اسنپ‌پی: کنسل / آپدیت", "ad:sp:l:0")]] : []), refresh],
     };
   }
 
@@ -1190,6 +1231,23 @@ export async function handleAdminInput(env: Env, chatId: number, adminId: number
     return true;
   }
 
+  if (p.k === "spu") {
+    const rec = await loadSnappRec(env, p.order);
+    const cur = rec ? (rec.toman ?? Math.round(rec.amount / 10)) : 0;
+    const n = Math.trunc(Number(toEn(text).replace(/[,٬،\s]/g, "")));
+    if (!rec || rec.state !== "paid") { await sendScreen(env, chatId, await snappOrderScreen(env, p.order, "⚠️ این سفارش دیگر قابل آپدیت نیست.")); return true; }
+    if (!Number.isFinite(n) || n <= 0 || n >= cur) {
+      await setInput(env, adminId, p);
+      await sendMessage(env, chatId, `مبلغ جدید را به «تومان» و فقط عدد بفرست؛ باید بیشتر از صفر و کمتر از ${money(cur)} تومان باشد. یا /cancel.`);
+      return true;
+    }
+    await sendScreen(env, chatId, {
+      text: `✏️ <b>تایید کاهش مبلغ</b>\n\n🧾 <code>${esc(p.order)}</code>\nمبلغ فعلی: <b>${money(cur)}</b> تومان\nمبلغ جدید: <b>${money(n)}</b> تومان\n\n⚠️ این کار برگشت‌ناپذیر است و مبلغ اقساط کاربر در اسنپ‌پی کم می‌شود. ادامه می‌دهی؟`,
+      kb: [[cb("✅ بله، آپدیت شود", `ad:sp:uy:${p.order}:${n}`)], [cb("↩️ انصراف", `ad:sp:v:${p.order}`)]],
+    });
+    return true;
+  }
+
   if (p.k === "cr") {
     const n = Math.trunc(Number(toEn(text).replace(/[+\s]/g, "")));
     if (!Number.isFinite(n) || n === 0 || Math.abs(n) > 1000) {
@@ -1279,6 +1337,28 @@ export async function handlePanelCallback(env: Env, cq: any) {
       case "sb": return await show(await subsScreen(env, Math.max(0, Math.min(2000, Number(b) || 0))));
       case "bn": return await show(await bannedScreen(env));
       case "dk": return await show(await decksScreen(env));
+      case "sp": {
+        const parts = String(cq.data ?? "").split(":"); // ad:sp:<عمل>:<سفارش|صفحه>[:<مقدار>]
+        const act = parts[2], arg = parts[3] ?? "", extra = parts[4] ?? "";
+        if (act === "l") return await show(await snappListScreen(env, Math.max(0, Math.min(2000, Number(arg) || 0))));
+        if (act === "v") return await show(await snappOrderScreen(env, arg));
+        if (act === "c") return await show({
+          text: `❌ <b>کنسل سفارش اسنپ‌پی؟</b>\n\n🧾 <code>${esc(arg)}</code>\n\n⚠️ برگشت‌ناپذیر است: سفارش در اسنپ‌پی لغو و اقساط کاربر برگردانده می‌شود. پیش از ادامه مطمئن شو کاربر طبق قانون شما حق لغو دارد.\nاشتراک کاربر چه شود؟`,
+          kb: [[cb("❌ کنسل + برداشتن اشتراک", `ad:sp:cy:${arg}:1`)], [cb("❌ فقط کنسل سفارش (اشتراک بماند)", `ad:sp:cy:${arg}:0`)], [cb("↩️ انصراف", `ad:sp:v:${arg}`)]],
+        });
+        if (act === "cy") {
+          const r = await snapppayCancelOrder(env, arg, extra === "1");
+          await logAction(env, adminId, `اسنپ‌پی کنسل ${arg}: ${r.ok ? "موفق" : "ناموفق"}${extra === "1" ? " + لغو اشتراک" : ""}`);
+          return await show(await snappOrderScreen(env, arg, r.ok ? `✅ ${esc(r.msg)}` : `⚠️ ${esc(r.msg)}`));
+        }
+        if (act === "u") return await prompt({ k: "spu", order: arg }, `✏️ <b>کاهش مبلغ سفارش اسنپ‌پی</b>\n\n🧾 <code>${esc(arg)}</code>\nمبلغ جدید را به <b>تومان</b> بفرست (باید کمتر از مبلغ فعلی باشد).`, `ad:sp:v:${arg}`);
+        if (act === "uy") {
+          const r = await snapppayUpdateOrder(env, arg, Math.trunc(Number(extra)));
+          await logAction(env, adminId, `اسنپ‌پی آپدیت ${arg} → ${extra} تومان: ${r.ok ? "موفق" : "ناموفق"}`);
+          return await show(await snappOrderScreen(env, arg, r.ok ? `✅ ${esc(r.msg)}` : `⚠️ ${esc(r.msg)}`));
+        }
+        return await show(await snappListScreen(env, 0));
+      }
       case "pm": return await show(await paymentScreen(env, b === "l" ? "l" : b === "p" ? "p" : "s", Math.max(0, Math.min(2000, Number(c) || 0))));
       case "fn": return await show(await funnelScreen(env, [7, 30, 90, 0].includes(Number(b)) ? Number(b) : 30));
       case "mo": return await show(await monthlyScreen(env));

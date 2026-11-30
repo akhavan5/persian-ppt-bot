@@ -141,6 +141,15 @@ textarea{min-height:110px;resize:vertical}
 .gw .gwb{font-size:.74rem;font-weight:700;border-radius:999px;padding:3px 11px;background:var(--soft);color:var(--primary);white-space:nowrap}
 .gw p{margin:6px 0 0;font-size:.85rem;line-height:1.8;color:#64748b;font-weight:400}
 .gw.on{border-color:var(--primary);background:#eff6ff;box-shadow:0 6px 18px rgba(37,99,235,.14)}
+.gw .gwn{display:flex;align-items:center;gap:8px}
+.gw .gwl,.snp .snpl{width:40px;height:40px;flex:none;border-radius:50%}
+/* پیام اقساط اسنپ‌پی زیر هر پلن: عنوان و توضیح دقیقاً همان متن API (eligible)، بدون هیچ تغییری */
+.snp{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;text-align:start;background:#fff}
+.snp div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.snp b{font-size:.88rem;line-height:1.6;font-weight:800}
+.snp span{font-size:.8rem;line-height:1.7;color:var(--muted)}
+.snp.off{display:block;font-size:.8rem;color:var(--muted);text-align:center}
+@media(max-width:640px){.gw .gwl,.snp .snpl{width:32px;height:32px}}
 .tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border-radius:12px;padding:4px;margin-bottom:10px}
 .tabs button{border:0;background:transparent;padding:9px;border-radius:9px;font-weight:700;cursor:pointer;color:var(--muted)}
 .tabs button[aria-selected=true]{background:#fff;color:var(--primary);box-shadow:var(--shadow)}
@@ -1571,9 +1580,11 @@ function renderBuy() {
         p.oldPrice ? h("div", {}, h("span", { class: "old" }, fa(p.oldPrice.toLocaleString("en-US")).replace(/,/g, "٬") + " هزار"), p.off ? h("span", { class: "off" }, fa(p.off) + "٪ تخفیف") : null) : null,
         h("div", { class: "now" }, fa(p.price.toLocaleString("en-US")).replace(/,/g, "٬"), h("small", {}, " هزار تومان / ماه"))),
       h("ul", {}, h("li", {}, `${fa(p.credits)} اعتبار ماهانه`), h("li", {}, `تا ${fa(p.maxSlides)} اسلاید در هر ارائه`), h("li", {}, `تا ${fa(p.maxImages)} تصویر در هر ارائه`), h("li", {}, "حالت‌های دانشجویی، کسب‌وکار، معلم و دفاع پایان‌نامه")),
-      h("button", { class: "btn block" + (best ? "" : " ghost"), type: "button", onclick: (ev) => buyPlan(p.id, ev.currentTarget) }, mine ? `تمدید ${fa(p.days)} روزه` : `خرید پلن ${p.name}`));
+      snpBox(p),
+      h("button", { class: "btn block" + (best ? "" : " ghost"), type: "button", ...(payGw === "snapppay" && !snpOk(p.id) ? { disabled: "" } : {}), onclick: (ev) => buyPlan(p.id, ev.currentTarget) }, mine ? `تمدید ${fa(p.days)} روزه` : `خرید پلن ${p.name}`));
   }));
   renderGw();
+  snpLoad();
   $("#buyNote").textContent = cfg.payEnabled
     ? "پلن‌ها ۳۰ روزه‌اند و تمدید خودکار ندارند. پرداخت آنلاین و امن از طریق درگاه پرداخت است و پلن بلافاصله فعال می‌شود؛ تمدید همان پلن پیش از پایان، ۳۰ روز و اعتبار جدید را به پلن فعلی اضافه می‌کند؛ اما خرید پلنِ دیگر، پلن فعلی را منقضی می‌کند و پلن جدید از همان لحظه شروع می‌شود."
     : me ? `خرید از طریق پیام به ${me.support} در تلگرام انجام می‌شود؛ پیام آماده شامل شناسه‌ی حساب تو (${me.user.id}) است.` : "";
@@ -1583,20 +1594,44 @@ let payGw = null;
 const GW_INFO = {
   aqaye: { tag: "کارتی", desc: "پرداخت مستقیم با کارت بانکی عضو شتاب" },
   digipay: { tag: "کارت · اعتباری", desc: "پرداخت با کارت بانکی، کیف پول یا خرید اعتباری و اقساطی دیجی‌پی" },
+  snapppay: { tag: "اقساطی", desc: "خرید اقساطی با اسنپ‌پی؛ مبلغ اقساط هر پلن زیر همان پلن نشان داده می‌شود", logo: "/img/snapppay.svg" },
 };
+// اسنپ‌پی: طبق مستند، eligible با هر مبلغ (هر پلن) از سمت سرور پرسیده می‌شود؛ true ⇒ عنوان و توضیحِ برگشتی بی‌تغییر نمایش، false/خطا ⇒ این روش نمایش داده نمی‌شود.
+// کش فقط تا بسته‌شدن پنجره‌ی خرید می‌ماند (openBuy آن را پاک می‌کند) تا هر بار مبلغ/شرایط تازه پرسیده شود.
+let snpEl = {}, snpBusy = false;
+const snpOk = (id) => { const e = snpEl[id]; return !!(e && e !== "err" && e.eligible); };
+function snpLoad() {
+  const list = me ? me.plans : cfg.plans;
+  const miss = (list || []).filter((p) => !snpEl[p.id]);
+  if (snpBusy || !miss.length || !(cfg.payGateways || []).some((g) => g.id === "snapppay")) return;
+  snpBusy = true;
+  Promise.all(miss.map(async (p) => {
+    try { const r = await fetch("/api/pay/snapppay/eligible?plan=" + encodeURIComponent(p.id), { cache: "no-store" }).then((x) => x.json()); snpEl[p.id] = r && !r.error ? r : "err"; }
+    catch { snpEl[p.id] = "err"; }
+  })).finally(() => { snpBusy = false; renderBuy(); });
+}
+function snpBox(p) {
+  if (payGw !== "snapppay") return null;
+  const e = snpEl[p.id];
+  if (!e) return h("div", { class: "snp off" }, "در حال بررسی اسنپ‌پی…");
+  if (!snpOk(p.id)) return h("div", { class: "snp off" }, "پرداخت اقساطی اسنپ‌پی برای این پلن در دسترس نیست.");
+  return h("div", { class: "snp" }, h("img", { class: "snpl", src: "/img/snapppay.svg", alt: "اسنپ‌پی", width: "40", height: "40" }), h("div", {}, h("b", {}, e.title), h("span", {}, e.description)));
+}
 function renderGw() {
-  const box = $("#gwPick"), list = (cfg.payGateways || []);
+  // اسنپ‌پی فقط وقتی دست‌کم برای یکی از پلن‌ها eligible=true برگشته در انتخاب درگاه می‌آید
+  const box = $("#gwPick"), list = (cfg.payGateways || []).filter((g) => g.id !== "snapppay" || (me ? me.plans : cfg.plans || []).some((p) => snpOk(p.id)));
   if (!list.some((g) => g.id === payGw)) payGw = list[0] ? list[0].id : null;
   show(box, cfg.payEnabled && list.length > 1);
   box.replaceChildren(h("p", { class: "gwt muted" }, "درگاه پرداخت را انتخاب کن:"), ...list.map((g) => {
     const info = GW_INFO[g.id] || {}, on = g.id === payGw;
     return h("button", { class: "gw" + (on ? " on" : ""), type: "button", role: "radio", "aria-checked": String(on), onclick: () => { payGw = g.id; renderGw(); } },
-      h("div", { class: "gwh" }, h("span", {}, g.name), info.tag ? h("span", { class: "gwb" }, info.tag) : null),
+      h("div", { class: "gwh" }, h("span", { class: "gwn" }, info.logo ? h("img", { class: "gwl", src: info.logo, alt: "", width: "40", height: "40" }) : null, g.name), info.tag ? h("span", { class: "gwb" }, info.tag) : null),
       info.desc ? h("p", {}, info.desc) : null);
   }));
 }
 function openBuy(why = "") {
   const w = $("#buyWhy"); w.textContent = why; show(w, !!why);
+  snpEl = {}; // eligible اسنپ‌پی هر بار تازه پرسیده شود
   renderBuy();
   if (!$("#buy").open) $("#buy").showModal();
 }
@@ -1642,6 +1677,7 @@ async function buyPlan(id, btn) {
     if (!confirm(`هشدار: با خرید پلن ${plan.name}، پلن ${cur ? cur.name : "فعلی"} تو منقضی می‌شود و ${fa(me.plan.credits)} اعتبار و روزهای باقی‌مانده‌اش از بین می‌رود. پلن ${plan.name} از همین لحظه با ${fa(plan.days)} روز و ${fa(plan.credits)} اعتبار شروع می‌شود.\n\nادامه می‌دهی؟`)) return;
   }
   if (!cfg.payEnabled) { window.open(plan.url, "_blank", "noopener"); return; }
+  if (payGw === "snapppay" && !snpOk(id)) { toast("پرداخت اقساطی اسنپ‌پی برای این پلن در دسترس نیست؛ درگاه دیگری را انتخاب کن."); return; }
   // درگاه شماره‌ی موبایل خریدار را الزامی می‌کند؛ اگر حساب شماره ندارد (مثلاً ورود با گوگل)، پنجره‌ی پروفایل برای تایید شماره باز می‌شود و بعد از تایید، خرید ادامه پیدا می‌کند
   if (!me.user.mobile && cfg.otp) { pendingPlan = id; $("#buy").close(); openProfile("برای پرداخت، شماره‌ی موبایلت را تایید کن؛ بعد از تایید به درگاه می‌روی."); return; }
   const go = async () => {

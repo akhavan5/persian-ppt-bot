@@ -11,6 +11,7 @@ import { remindExpiringPlans } from "./plan-notify";
 import { ACTIVATION_CRON, remindInactiveSignups } from "./activation-reminder";
 import { LIFECYCLE_CRON, runLifecycle } from "./lifecycle";
 import { FEEDBACK_CRON, sendPlanFeedbackSurveys } from "./plan-feedback";
+import { reconcileSnapp } from "./payment";
 import { handleWeb } from "./web";
 import { renderReviewsSection } from "./reviews";
 import { miniappUrl } from "./deck-service";
@@ -149,6 +150,8 @@ export default {
   async scheduled(c: ScheduledController, rawEnv: Env, ctx: ExecutionContext): Promise<void> {
     // cron ساعتی: یادآوری فعال‌سازی (ثبت‌نام کرده ولی ظرف ۲۴ ساعت ارائه نساخته) با ایمیل + ربات؛ جدا از کارهای سنگین روزانه تا سقف زیردرخواست هر اجرا رعایت شود
     if (c.cron === ACTIVATION_CRON) {
+      // اسنپ‌پی: سفارش‌هایی که بیش از ۳۰ دقیقه وسط verify/settle مانده‌اند با Get Payment Status سرانجام می‌گیرند (بدون هزینه‌ی اضافه وقتی اسنپ‌پی فعال نیست)
+      ctx.waitUntil(reconcileSnapp(withStore(rawEnv)).then((r) => { if (r.checked) console.log("snapppay reconcile", JSON.stringify(r)); }).catch((e) => console.error("snapppay reconcile", String(e).slice(0, 200))));
       ctx.waitUntil(remindInactiveSignups(withStore(rawEnv)).then((r) => { if (r.sent) console.log("activation reminders", JSON.stringify(r)); }).catch((e) => console.error("activation reminders", String(e).slice(0, 200))));
       return;
     }

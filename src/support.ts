@@ -1,7 +1,7 @@
 // صفحه‌ی حمایت «یک قهوه مهمانم کن» (public/support.html) با درگاه نکس‌پال (NexPal IPG v1).
 // جریان: POST /api/support/start ← create (token + payUrl) ← کاربر به payUrl می‌رود ← GET /api/support/callback?invoiceId&status ← verify (با token ذخیره‌شده) ← /support?thanks=1
 // callback مرورگر فقط نشانه است؛ تایید نهایی با verify (و در صورت «already verified» با transaction) انجام می‌شود. مبلغ‌ها در سایت تومان و در نکس‌پال ریال‌اند (×۱۰).
-// درگاه قبلی (آقای پرداخت) کامل در همین فایل مانده ولی استفاده نمی‌شود؛ فقط اگر SUPPORT_GATEWAY=aqaye تنظیم شود فعال می‌شود.
+// درگاه پیش‌فرض صفحه‌ی حمایت آقای پرداخت است؛ نکس‌پال فقط اگر SUPPORT_GATEWAY=nexpal تنظیم شود فعال می‌شود.
 // بدون ورود به حساب کار می‌کند. رکورد sup:<invoiceId|transid>؛ پرداخت‌شده‌ها بدون انقضا نگه داشته می‌شوند.
 import type { Env } from "./env";
 import { hitLimit } from "./auth";
@@ -20,8 +20,8 @@ interface SupRec { amount: number; name: string; note: string; hide: boolean; st
 const jres = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
-/** درگاه فعال صفحه‌ی حمایت: پیش‌فرض نکس‌پال؛ «aqaye» فقط با تنظیم صریح SUPPORT_GATEWAY (درگاه قبلی، استفاده‌نشده) */
-const useAqaye = (env: Env) => (env.SUPPORT_GATEWAY ?? "").trim().toLowerCase() === "aqaye";
+/** درگاه فعال صفحه‌ی حمایت: پیش‌فرض آقای پرداخت (AQAYE_PIN)؛ نکس‌پال فقط با تنظیم صریح SUPPORT_GATEWAY=nexpal (و NEXPAL_API_KEY) */
+const useAqaye = (env: Env) => (env.SUPPORT_GATEWAY ?? "").trim().toLowerCase() !== "nexpal";
 /** نکس‌پال: NEXPAL_API_KEY (فقط روی سرور)؛ NEXPAL_SANDBOX=1 برای محیط آزمایشی بدون پول واقعی */
 const nexpalKey = (env: Env) => (env.NEXPAL_API_KEY ?? "").trim();
 const nexpalSandbox = (env: Env) => /^(1|true|yes)$/i.test((env.NEXPAL_SANDBOX ?? "").trim());
@@ -34,7 +34,7 @@ async function markPaid(env: Env, id: string, rec: SupRec): Promise<void> {
     .bind(`sup:${id}`, JSON.stringify({ ...rec, token: undefined, state: "paid", paidAt: Date.now() })).run();
 }
 
-// ───────────────────────── نکس‌پال (درگاه فعال) ─────────────────────────
+// ───────────────────────── نکس‌پال (فقط با SUPPORT_GATEWAY=nexpal) ─────────────────────────
 const NP_BASE = "https://api.nexpal.io/v1/payment";
 const INVOICE_RE = /^sup_[a-f0-9]{32}$/;
 const rial = (toman: number) => toman * 10;
@@ -108,7 +108,7 @@ async function callbackNexpal(env: Env, url: URL, back: (q: string) => Response)
   return back("thanks=1");
 }
 
-// ───────────────────── آقای پرداخت (درگاه قبلی؛ استفاده نمی‌شود) ─────────────────────
+// ───────────────────── آقای پرداخت (درگاه پیش‌فرض صفحه‌ی حمایت) ─────────────────────
 export const isSandbox = (env: Env) => (env.AQAYE_PIN ?? "").trim() === "sandbox";
 
 /** کدهای خطای create/verify آقای پرداخت (مستندات رسمی) */

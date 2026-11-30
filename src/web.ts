@@ -16,7 +16,8 @@ import { feedbackInfo, submitFeedback } from "./feedback";
 import { PUBLIC_STATS_TTL, getPublicStats } from "./public-stats";
 import { publicReviewsJson } from "./reviews";
 import { startSupport, supportCallback, supportWall } from "./support";
-import { PLANS, bazaarEnabled, bazaarVerify, myketEnabled, myketVerify, sibappEnabled, sibappStart, sibappVerify, payEnabled, payGateways, payReport, aqayeCallback, paymentCallback, paymentGo, startPayment } from "./payment";
+import { snapppayAdmin } from "./snapppay-admin";
+import { PLANS, bazaarEnabled, bazaarVerify, myketEnabled, myketVerify, sibappEnabled, sibappStart, sibappVerify, payEnabled, payGateways, payReport, aqayeCallback, paymentCallback, paymentGo, snapppayCallback, snapppayEligible, startPayment } from "./payment";
 import { listFiles, loadFileDirect, loadPreview, loadPreviewImage } from "./files";
 import { tagMp3 } from "./id3";
 import { listSamples, sampleLabel } from "./samples";
@@ -93,6 +94,9 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === "/api/pay/go" && method === "GET") return paymentGo(env, url);
   if (path === "/api/pay/callback") return paymentCallback(env, req, url);
   if (path.startsWith("/api/pay/callback/aqaye/") && method === "GET") return aqayeCallback(env, url);
+  // اسنپ‌پی: کاربر با POST فرم (transactionId, state, amount) از مرورگرش برمی‌گردد؛ بدون بررسی origin. کنار آن، استعلام eligible (طبق مستند، با هر مبلغ/پلن از سمت سرور)
+  if (path.startsWith("/api/pay/callback/snapppay/") && (method === "POST" || method === "GET")) return snapppayCallback(env, req, url);
+  if (path === "/api/pay/snapppay/eligible" && method === "GET") return snapppayEligible(env, url, clientIp(req));
   if (path === "/api/support/callback" && method === "GET") return supportCallback(env, url);
   if (path === "/api/support/wall" && method === "GET") return supportWall(env, url);
 
@@ -111,6 +115,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   // حفاظت CSRF: درخواست‌های تغییردهنده فقط از همین سایت
   if (method !== "GET" && method !== "HEAD" && req.headers.get("origin") !== url.origin) return err("درخواست نامعتبر", 403);
 
+  if (path.startsWith("/api/snapppay-admin/")) return snapppayAdmin(env, req, url, clientIp(req)); // پنل وب بررسی اسنپ‌پی (توکن مدیریتی)
   if (path === "/api/support/start" && method === "POST") return startSupport(env, url, req, await readBody(req, 3_000));
 
   if (path === "/api/config" && method === "GET") {

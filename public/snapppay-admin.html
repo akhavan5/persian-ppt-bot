@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>پنل بررسی اسنپ‌پی</title>
+<style>
+@font-face{font-family:Vazirmatn;src:url(/fonts/Vazirmatn-Regular.woff2) format("woff2");font-weight:400}
+@font-face{font-family:Vazirmatn;src:url(/fonts/Vazirmatn-Bold.woff2) format("woff2");font-weight:700}
+:root{--p:#2563eb;--line:#e2e8f0;--mut:#64748b;--bad:#dc2626;--ok:#16a34a}
+*{box-sizing:border-box}body{margin:0;font-family:Vazirmatn,Tahoma,sans-serif;background:#f8fafc;color:#0f172a;line-height:1.8}
+main{max-width:960px;margin:0 auto;padding:20px 14px}
+h1{font-size:1.3rem;margin:0 0 4px}.mut{color:var(--mut);font-size:.85rem}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin:14px 0}
+button,input{font:inherit}input{border:1px solid var(--line);border-radius:10px;padding:8px 12px;width:100%}
+button{border:0;border-radius:10px;padding:8px 14px;background:var(--p);color:#fff;cursor:pointer;font-weight:700}
+button.g{background:#fff;color:#0f172a;border:1px solid var(--line)}button.d{background:var(--bad)}button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>input{flex:1;min-width:180px}
+table{width:100%;border-collapse:collapse;font-size:.88rem}th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap}
+.wrap{overflow-x:auto}.b{display:inline-block;border-radius:999px;padding:1px 10px;font-size:.78rem;font-weight:700}
+.paid{background:#dcfce7;color:var(--ok)}.canceled{background:#fee2e2;color:var(--bad)}
+code{direction:ltr;unicode-bidi:embed;font-size:.82rem}#msg{min-height:1.6em;font-weight:700}
+</style>
+</head>
+<body><main>
+<h1>🅢 پنل بررسی اسنپ‌پی</h1>
+<p class="mut">فهرست سفارش‌های اسنپ‌پی، وضعیت زنده (Get Payment Status)، کنسل و کاهش مبلغ (Update). کنسل و آپدیت برگشت‌ناپذیرند.</p>
+<div class="card" id="login"><div class="row"><input id="tok" type="password" placeholder="توکن مدیریتی" autocomplete="off"><button id="go">ورود</button></div></div>
+<p id="msg"></p>
+<div id="app" hidden>
+  <div class="card"><div class="row"><b>سفارش‌ها</b><button class="g" id="reload">🔄 تازه‌سازی</button><button class="g" id="out">خروج</button></div>
+  <div class="wrap"><table><thead><tr><th>شماره سفارش</th><th>transactionId</th><th>پلن</th><th>مبلغ (تومان)</th><th>وضعیت ما</th><th>زمان</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div>
+  <div class="card" id="det" hidden>
+    <b>جزئیات سفارش</b><p id="info" class="mut"></p>
+    <div class="row"><button class="g" id="st">استعلام وضعیت اسنپ‌پی</button></div>
+    <div class="row" style="margin-top:10px"><input id="newAmt" inputmode="numeric" placeholder="مبلغ جدید به تومان (کمتر از مبلغ فعلی)"><button id="upd">✏️ آپدیت (کاهش مبلغ)</button></div>
+    <div class="row" style="margin-top:10px"><label><input type="checkbox" id="rev" style="width:auto"> اشتراک کاربر هم برداشته شود</label><button class="d" id="cnl">❌ کنسل سفارش</button></div>
+  </div>
+</div>
+<script>
+const $=(s)=>document.querySelector(s);let T=sessionStorage.getItem("spt")||"",cur=null;
+const msg=(t,bad)=>{const m=$("#msg");m.textContent=t||"";m.style.color=bad?"var(--bad)":"var(--ok)"};
+const fa=(n)=>Number(n).toLocaleString("fa-IR");
+async function api(p,body){const r=await fetch("/api/snapppay-admin/"+p,{method:body?"POST":"GET",headers:{"x-admin-token":T,...(body?{"content-type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});const j=await r.json().catch(()=>({}));if(r.status===401||r.status===503||r.status===429)throw new Error(j.error||"خطا");return j}
+const ST={PENDING:"منتظر verify",VERIFY:"verify‌شده (منتظر settle)",SETTLE:"settle‌شده",CANCEL:"کنسل‌شده",REVERT:"برگشت‌خورده"};
+function cell(tr,t,code){const td=document.createElement("td");if(code){const c=document.createElement("code");c.textContent=t;td.append(c)}else td.textContent=t;tr.append(td);return td}
+async function load(){
+  try{const j=await api("orders");$("#login").hidden=true;$("#app").hidden=false;sessionStorage.setItem("spt",T);msg("");
+    const tb=$("#rows");tb.replaceChildren();
+    for(const o of j.orders){const tr=document.createElement("tr");cell(tr,o.order,1);cell(tr,o.tid||"—",1);cell(tr,o.plan||"—");cell(tr,fa(o.toman)+(o.updates.length?" ✏️":""));
+      const s=cell(tr,"");const b=document.createElement("span");b.className="b "+o.state;b.textContent=o.state==="paid"?"پرداخت‌شده":"کنسل‌شده";s.append(b);
+      cell(tr,new Date(o.t).toLocaleString("fa-IR"));const a=cell(tr,"");const bt=document.createElement("button");bt.className="g";bt.textContent="باز کردن";bt.onclick=()=>open(o);a.append(bt);tb.append(tr)}
+    if(!j.orders.length){const tr=document.createElement("tr");cell(tr,"هنوز سفارشی نیست.");tb.append(tr)}
+  }catch(e){$("#login").hidden=false;$("#app").hidden=true;sessionStorage.removeItem("spt");msg(e.message,1)}
+}
+async function open(o){cur=o;$("#det").hidden=false;$("#newAmt").value="";$("#info").textContent=`${o.order} · ${fa(o.toman)} تومان`;const act=o.state==="paid";$("#upd").disabled=$("#cnl").disabled=!act;await status()}
+async function status(){try{const j=await api("status?order="+encodeURIComponent(cur.order));const l=j.live||{};$("#info").textContent=`${cur.order} · ${fa(j.toman)} تومان · وضعیت ما: ${j.state} · وضعیت اسنپ‌پی: ${l.ok?(ST[String(l.status).toUpperCase()]||l.status):"⚠️ "+(l.msg||"نامعلوم")}`}catch(e){msg(e.message,1)}}
+async function act(kind,body,q){if(!confirm(q))return;try{const j=await api(kind,{order:cur.order,...body});msg(j.msg||j.error,!j.ok);await load();const o=(await api("orders")).orders.find((x)=>x.order===cur.order);if(o)await open(o)}catch(e){msg(e.message,1)}}
+$("#go").onclick=()=>{T=$("#tok").value.trim();load()};$("#tok").onkeydown=(e)=>{if(e.key==="Enter")$("#go").click()};
+$("#reload").onclick=load;$("#out").onclick=()=>{sessionStorage.removeItem("spt");T="";location.reload()};$("#st").onclick=status;
+$("#upd").onclick=()=>{const n=Number($("#newAmt").value.replace(/[^\d]/g,""));if(!n)return msg("مبلغ جدید را وارد کن.",1);act("update",{toman:n},`مبلغ سفارش به ${fa(n)} تومان کاهش پیدا کند؟ برگشت‌ناپذیر است.`)};
+$("#cnl").onclick=()=>act("cancel",{revokePlan:$("#rev").checked},"سفارش در اسنپ‌پی کنسل شود؟ برگشت‌ناپذیر است.");
+if(T)load();
+</script></main></body></html>
