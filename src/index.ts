@@ -112,12 +112,12 @@ function fromProxy(req: Request, env: Env): Request {
   h.delete("x-trusted-ip"); // کاربر نباید بتواند IP جعلی بفرستد
   h.delete("x-proxy-secret");
   if (!trusted) return new Request(req, { headers: h });
-  const ip = req.headers.get("x-client-ip") ?? "";
+  const ip = req.headers.get("x-client-ip") ?? req.headers.get("x-real-ip") ?? ""; // nginx فعلی X-Real-IP می‌فرستد
   if (/^[0-9a-fA-F:.]{3,45}$/.test(ip)) h.set("x-trusted-ip", ip);
-  h.delete("x-client-ip"); h.delete("x-forwarded-host");
+  h.delete("x-client-ip"); h.delete("x-forwarded-host"); h.delete("x-original-host");
   const u = new URL(req.url);
   const site = new URL((env.SITE_URL || "https://pptsaz.ir").replace(/\/+$/, "")).hostname;
-  const host = (req.headers.get("x-forwarded-host") ?? "").toLowerCase();
+  const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("x-original-host") ?? "").toLowerCase(); // nginx فعلی X-Original-Host می‌فرستد
   if (host === site || host === `www.${site}`) { u.protocol = "https:"; u.host = host; }
   return new Request(u.toString(), { method: req.method, headers: h, body: req.body, redirect: "manual" });
 }
