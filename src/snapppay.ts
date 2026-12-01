@@ -130,12 +130,25 @@ async function call<T = any>(env: Env, method: "GET" | "POST", path: string, bod
 /** موبایل ایران (09XXXXXXXXX) → +98XXXXXXXXXX؛ نامعتبر → null */
 export const snapMobile = (m09: string | null): string | null => (m09 && /^09\d{9}$/.test(m09) ? `+98${m09.slice(1)}` : null);
 
-/** ۱) بررسی امکان پرداخت اقساطی برای یک مبلغ (ریال). نتیجه را بدون هیچ تغییری نشان بده؛ خطا ⇒ null (روش نمایش داده نشود) */
-export async function snapEligible(env: Env, amountRial: number): Promise<{ eligible: boolean; title: string; description: string } | null> {
-  const m = snapMethods(env);
-  const r = await call<{ eligible?: boolean; title_message?: string; description?: string }>(env, "GET", `/api/online/offer/v1/eligible?amount=${Math.round(amountRial)}${m.length ? `&paymentMethodTypes=${m.join(",")}` : ""}`, undefined, 10_000);
+/** یک‌بار eligible با فهرست روش‌های مشخص؛ خطا ⇒ null */
+async function eligibleFor(env: Env, amountRial: number, methods: string[]): Promise<{ eligible: boolean; title: string; description: string } | null> {
+  const r = await call<{ eligible?: boolean; title_message?: string; description?: string }>(env, "GET", `/api/online/offer/v1/eligible?amount=${Math.round(amountRial)}${methods.length ? `&paymentMethodTypes=${methods.join(",")}` : ""}`, undefined, 10_000);
   if (!r.ok || !r.data) return null;
   return { eligible: r.data.eligible === true, title: String(r.data.title_message ?? ""), description: String(r.data.description ?? "") };
+}
+
+/**
+ * ۱) بررسی امکان پرداخت اقساطی برای یک مبلغ (ریال). متن‌ها بدون هیچ تغییری نشان داده می‌شوند؛ خطا ⇒ null (روش نمایش داده نشود).
+ * تصمیم نمایش/عدم نمایش با همه‌ی روش‌های فعال (snapMethods) است تا مشتری از همه‌ی روش‌ها بتواند پرداخت کند (توکن هم همین‌ها را می‌فرستد).
+ * ولی چون با چند روش، اسنپ‌پی پیام عمومی («۴ قسطه، آخر ماه، اعتبار بانکی») بدون مبلغ می‌دهد، برای «مبلغ هر قسط» یک بار هم فقط با INSTALLMENT می‌پرسیم
+ * و اگر eligible=true بود همان عنوان و توضیحِ اقساطی (بی‌تغییر) نمایش داده می‌شود؛ وگرنه پیام عمومی.
+ */
+export async function snapEligible(env: Env, amountRial: number): Promise<{ eligible: boolean; title: string; description: string } | null> {
+  const all = await eligibleFor(env, amountRial, snapMethods(env));
+  if (!all || !all.eligible) return all;
+  if (!snapMethods(env).includes("INSTALLMENT")) return all;
+  const inst = await eligibleFor(env, amountRial, ["INSTALLMENT"]);
+  return inst && inst.eligible && inst.title && inst.description ? inst : all;
 }
 
 /** سبد خرید (مشترک بین token و update). مالیات و ارسال داخل مبلغ است (isShipmentIncluded/isTaxIncluded=true) پس totalAmount = count × amount */
