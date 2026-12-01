@@ -36,7 +36,7 @@ export async function snapppayAdmin(env: Env, req: Request, url: URL, ip: string
   if (act === "status" && req.method === "GET") {
     const rec = await loadSnappRec(env, order);
     if (!rec) return json({ error: "سفارش پیدا نشد." }, 404);
-    return json({ order, state: rec.state, toman: rec.toman ?? Math.round(rec.amount / 10), tid: rec.tid ?? null, live: await snapppayStatusOf(env, order) });
+    return json({ order, state: rec.state, toman: rec.toman ?? Math.round(rec.amount / 10), tid: rec.tid ?? null, ptoken: rec.ptoken ?? null, live: await snapppayStatusOf(env, order) });
   }
   if (act === "cancel" && req.method === "POST") return json(await snapppayCancelOrder(env, order, body.revokePlan === true));
   if (act === "update" && req.method === "POST") return json(await snapppayUpdateOrder(env, order, Math.trunc(Number(body.toman))));
