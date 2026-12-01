@@ -144,11 +144,13 @@ textarea{min-height:110px;resize:vertical}
 .gw .gwn{display:flex;align-items:center;gap:8px}
 .gw .gwl,.snp .snpl{width:40px;height:40px;flex:none;display:block}.gw picture,.snp picture{display:block;flex:none;line-height:0}
 /* پیام اقساط اسنپ‌پی زیر هر پلن: عنوان و توضیح دقیقاً همان متن API (eligible)، بدون هیچ تغییری */
-.snp{display:flex;align-items:center;gap:10px;margin:10px 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;text-align:start;background:#fff}
+.snp{display:flex;align-items:center;gap:16px;margin:10px 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;text-align:start;background:#fff}
 .snp div{display:flex;flex-direction:column;gap:2px;min-width:0}
-.snp b{font-size:.88rem;line-height:1.6;font-weight:800}
-.snp span{font-size:.8rem;line-height:1.7;color:var(--muted)}
+/* گایدلاین PDP اسنپ‌پی: عنوان Bold رنگ #1A1C23، توضیح Regular رنگ #616475؛ حداقل فونت ۱۴px دسکتاپ/تبلت و ۱۲px موبایل */
+.snp b{font-size:14px;line-height:1.6;font-weight:700;color:#1A1C23}
+.snp span{font-size:14px;line-height:1.7;font-weight:400;color:#616475}
 .snp.off{display:block;font-size:.8rem;color:var(--muted);text-align:center}
+@media(max-width:640px){.snp{gap:12px}.snp b,.snp span{font-size:12px}}
 @media(max-width:640px){.gw .gwl,.snp .snpl{width:32px;height:32px}}/* لوگوی اسنپ‌پی: همان آیکن رسمی (گوشه‌ها همان انحنای خود لوگو؛ بدون برش دایره‌ای)، ۴۰px دسکتاپ/تبلت و ۳۲px موبایل */
 .tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border-radius:12px;padding:4px;margin-bottom:10px}
 .tabs button{border:0;background:transparent;padding:9px;border-radius:9px;font-weight:700;cursor:pointer;color:var(--muted)}
@@ -1628,8 +1630,8 @@ function snpLoad() {
 function snpPaint() {
   document.querySelectorAll("[data-snp]").forEach((el) => { el.replaceChildren(...(snpOk(el.dataset.snp) ? [snpView(snpEl[el.dataset.snp])] : [])); });
 }
-// آیکن رسمی اسنپ‌پی (Snapp!Pay Logotype Icons / Blue BG / Round): ۴۰×۴۰ برای دسکتاپ و تبلت، ۳۲×۳۲ برای موبایل
-const snpLogo = (cls, alt) => h("picture", {}, h("source", { media: "(max-width:640px)", srcset: "/img/snapppay-32.svg" }), h("img", { class: cls, src: "/img/snapppay.svg", alt, width: "40", height: "40" }));
+// آیکن رسمی اسنپ‌پی (Snapp!Pay Logotype Icons / Blue BG / Round): ۴۰×۴۰ برای دسکتاپ و تبلت، ۳۲×۳۲ برای موبایل، و لوگوی کوتاه Pay! (۳۲×۳۲) برای صفحه‌های کوچک‌تر از ۳۶۰px
+const snpLogo = (cls, alt) => h("picture", {}, h("source", { media: "(max-width:359px)", srcset: "/img/snapppay-pay-32.svg" }), h("source", { media: "(max-width:640px)", srcset: "/img/snapppay-32.svg" }), h("img", { class: cls, src: "/img/snapppay.svg", alt, width: "40", height: "40" }));
 // نمای «قیمت هر قسط» طبق گایدلاین اسنپ‌پی: لوگو + عنوان (خط اول) + توضیح (خط دوم)؛ متن‌ها دقیقاً همان پاسخ eligible و بدون تغییر
 function snpView(e) {
   return h("div", { class: "snp" }, snpLogo("snpl", "اسنپ‌پی"), h("div", {}, h("b", {}, e.title), h("span", {}, e.description)));
