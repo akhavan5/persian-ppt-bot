@@ -134,7 +134,7 @@
 - همراه ارائه می‌توان پوستر (اینفوگرافیک) و جزوه‌ی Word گرفت و نیز اسلاید صوتی و پادکست دونفره (هرکدام ۱ اعتبار جدا)؛ ورودی می‌تواند موضوع، متن، لینک صفحه‌ی وب یا فایل Word، PDF، PowerPoint، Excel و تصویر باشد
 
 ## ابزارهای رایگان (بدون ثبت‌نام، اجرا در مرورگر)
-- [ابزارهای رایگان پاورپوینت](https://pptsaz.ir/tools): فهرست ۵ ابزار ارائه و ۱۰ ابزار PDF (بدون نیاز به ورود؛ پردازش در مرورگر)
+- [ابزارهای رایگان پاورپوینت](https://pptsaz.ir/tools): فهرست ۵ ابزار ارائه، ۱۰ ابزار PDF و ۱۰ ابزار عکس (بدون نیاز به ورود؛ پردازش در مرورگر)
 - [اصلاح متن فارسی برای پاورپوینت](https://pptsaz.ir/tools/persian-text-fixer): رفع حروف جداشده‌ی کپی از PDF، ی و ک عربی، نیم‌فاصله
 - [تبدیل اعداد انگلیسی به فارسی](https://pptsaz.ir/tools/persian-digits-converter): ارقام لاتین، فارسی و عربی
 - [ماشین‌حساب تعداد اسلاید](https://pptsaz.ir/tools/slide-count-calculator): تعداد اسلاید بر اساس مدت ارائه
@@ -153,4 +153,17 @@
 - [افزودن شماره‌ی صفحه به PDF](https://pptsaz.ir/tools/pdf/add-pdf-page-numbers): به صفحه‌های PDF شماره‌ی فارسی یا لاتین اضافه کن.
 - [افزودن واترمارک به PDF](https://pptsaz.ir/tools/pdf/pdf-watermark): متن یا لوگو را با شفافیت دلخواه روی صفحه‌های PDF بگذار.
 - [کم‌حجم کردن PDF اسکن‌شده و تصویری](https://pptsaz.ir/tools/pdf/compress-scanned-pdf): حجم PDF اسکن‌شده را با انتخاب کیفیت کم کن و حجم قبل و بعد را ببین.
+
+## ابزارهای عکس (رایگان، پردازش کامل در مرورگر؛ عکس آپلود نمی‌شود)
+- [ابزارهای عکس آنلاین رایگان](https://pptsaz.ir/tools/image): فهرست ده ابزار عکس
+- [کم‌حجم کردن عکس آنلاین](https://pptsaz.ir/tools/image/compress-image): حجم عکس را با کیفیت دلخواه یا تا حجم هدف کم کن.
+- [تغییر اندازه‌ی عکس آنلاین](https://pptsaz.ir/tools/image/resize-image): عرض و ارتفاع عکس را با پیکسل، درصد یا اندازه‌ی آماده تغییر بده.
+- [تبدیل فرمت عکس PNG، JPG و WebP](https://pptsaz.ir/tools/image/convert-image): عکس را به PNG، JPG یا WebP تبدیل کن؛ چند عکس همزمان.
+- [برش عکس آنلاین (کراپ)](https://pptsaz.ir/tools/image/crop-image): با کادر قابل‌کشیدن و نسبت آماده، بخش دلخواه عکس را ببر.
+- [گوشه‌گرد و دایره‌ای کردن عکس](https://pptsaz.ir/tools/image/round-image-corners): گوشه‌ی عکس را گرد کن یا آن را دایره‌ای ببر؛ با زمینه‌ی شفاف.
+- [حذف متادیتا و EXIF عکس](https://pptsaz.ir/tools/image/remove-image-metadata): موقعیت GPS، مدل دستگاه و EXIF عکس را ببین و بدون افت کیفیت پاک کن.
+- [ساخت QR کد آنلاین و رایگان](https://pptsaz.ir/tools/image/qr-code-generator): QR کد لینک، Wi-Fi، واتساپ و کارت ویزیت با رنگ و لوگو؛ خروجی PNG و SVG.
+- [استخراج پالت رنگ از عکس](https://pptsaz.ir/tools/image/image-color-palette): رنگ‌های اصلی عکس را با کد HEX، RGB و HSL استخراج کن.
+- [ساخت فاوآیکون (favicon) آنلاین](https://pptsaz.ir/tools/image/favicon-generator): بسته‌ی کامل فاوآیکون (ICO، PNG، manifest) از عکس، حرف یا ایموجی.
+- [ساخت کلاژ عکس آنلاین](https://pptsaz.ir/tools/image/photo-collage-maker): چند عکس را با چیدمان آماده، فاصله و گوشه‌گرد در یک تصویر ترکیب کن.
 

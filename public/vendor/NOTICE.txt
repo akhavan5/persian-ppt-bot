@@ -1,5 +1,6 @@
-کتابخانه‌های متن‌باز که ابزارهای PDF (/tools/pdf/*) در مرورگر کاربر اجرا می‌کنند؛ فایل‌ها بدون تغییر و با نسخه‌ی ثابت در نام آمده‌اند:
+کتابخانه‌های متن‌باز که ابزارهای PDF (/tools/pdf/*) و عکس (/tools/image/*) در مرورگر کاربر اجرا می‌کنند؛ فایل‌ها بدون تغییر و با نسخه‌ی ثابت در نام آمده‌اند:
 - pdf-lib 1.17.1 (MIT) https://github.com/Hopding/pdf-lib  → pdf-lib-1.17.1.min.js
 - PDF.js 3.11.174 (Apache-2.0) https://github.com/mozilla/pdf.js → pdfjs-3.11.174/ (pdf.min.js, pdf.worker.min.js، standard_fonts)
 - JSZip 3.10.1 (MIT) → /jszip.min.js (از قبل در پروژه)
 برای ارتقا: نسخه‌ی تازه را با نام نسخه‌دار اضافه کن، مسیرها را در public/tools/pdf/pdf-core.js (VENDOR) عوض کن و فایل قدیمی را حذف کن.
+- qrcode-generator 2.0.4 (MIT، Kazuhiko Arase) https://github.com/kazuhikoarase/qrcode-generator → qrcode-generator-2.0.4.min.js (qrcode.js + qrcode_UTF8.js با terser فشرده شده؛ فقط ابزار ساخت QR آن را بارگذاری می‌کند)
