@@ -834,10 +834,17 @@ export async function snapppayEligible(env: Env, url: URL, ip: string): Promise<
   if (!snapEnabled(env)) return json({ eligible: false, title: "", description: "" });
   const plan = PLANS.find((p) => p.id === url.searchParams.get("plan"));
   if (!plan) return json({ error: "بسته‌ی انتخابی نامعتبر است." }, 400);
-  if (await hitLimit(env, `snpel:${ip}`, 60, 600)) return json({ error: "درخواست زیاد بود؛ کمی بعد دوباره امتحان کن." }, 429);
-  const r = await snapEligible(env, plan.price * 10_000);
-  return json(r ?? { eligible: false, title: "", description: "" });
+  const amount = plan.price * 10_000;
+  // کش کوتاه‌مدت به‌ازای مبلغ: eligible فقط به مبلغ بستگی دارد؛ درخواست‌های تکراری نه به اسنپ‌پی می‌رسند نه از سهمیه‌ی ۴۲۹ کم می‌کنند
+  const hit = SNAP_EL_CACHE.get(amount);
+  if (hit && Date.now() < hit.exp) return json(hit.v);
+  if (await hitLimit(env, `snpel:${ip}`, 120, 600)) return json({ error: "درخواست زیاد بود؛ کمی بعد دوباره امتحان کن." }, 429);
+  const r = await snapEligible(env, amount);
+  const v = r ?? { eligible: false, title: "", description: "" };
+  SNAP_EL_CACHE.set(amount, { v, exp: Date.now() + (r ? 5 * 60_000 : 20_000) }); // موفق ۵ دقیقه، خطا ۲۰ ثانیه
+  return json(v);
 }
+const SNAP_EL_CACHE = new Map<number, { v: { eligible: boolean; title: string; description: string }; exp: number }>();
 
 async function startSnapp(env: Env, user: WebUser, url: URL, plan: Plan): Promise<Response> {
   const mobile = snapMobile(normalizeMobile(user.mobile)); // قالب +98XXXXXXXXXX؛ بدون موبایل تاییدشده پرداخت ممکن نیست
