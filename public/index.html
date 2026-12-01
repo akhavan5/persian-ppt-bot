@@ -142,14 +142,14 @@ textarea{min-height:110px;resize:vertical}
 .gw p{margin:6px 0 0;font-size:.85rem;line-height:1.8;color:#64748b;font-weight:400}
 .gw.on{border-color:var(--primary);background:#eff6ff;box-shadow:0 6px 18px rgba(37,99,235,.14)}
 .gw .gwn{display:flex;align-items:center;gap:8px}
-.gw .gwl,.snp .snpl{width:40px;height:40px;flex:none;border-radius:50%}
+.gw .gwl,.snp .snpl{width:40px;height:40px;flex:none;display:block}.gw picture,.snp picture{display:block;flex:none;line-height:0}
 /* پیام اقساط اسنپ‌پی زیر هر پلن: عنوان و توضیح دقیقاً همان متن API (eligible)، بدون هیچ تغییری */
 .snp{display:flex;align-items:center;gap:10px;margin:10px 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;text-align:start;background:#fff}
 .snp div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .snp b{font-size:.88rem;line-height:1.6;font-weight:800}
 .snp span{font-size:.8rem;line-height:1.7;color:var(--muted)}
 .snp.off{display:block;font-size:.8rem;color:var(--muted);text-align:center}
-@media(max-width:640px){.gw .gwl,.snp .snpl{width:32px;height:32px}}
+@media(max-width:640px){.gw .gwl,.snp .snpl{width:32px;height:32px}}/* لوگوی اسنپ‌پی: همان آیکن رسمی (گوشه‌ها همان انحنای خود لوگو؛ بدون برش دایره‌ای)، ۴۰px دسکتاپ/تبلت و ۳۲px موبایل */
 .tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border-radius:12px;padding:4px;margin-bottom:10px}
 .tabs button{border:0;background:transparent;padding:9px;border-radius:9px;font-weight:700;cursor:pointer;color:var(--muted)}
 .tabs button[aria-selected=true]{background:#fff;color:var(--primary);box-shadow:var(--shadow)}
@@ -1628,9 +1628,11 @@ function snpLoad() {
 function snpPaint() {
   document.querySelectorAll("[data-snp]").forEach((el) => { el.replaceChildren(...(snpOk(el.dataset.snp) ? [snpView(snpEl[el.dataset.snp])] : [])); });
 }
+// آیکن رسمی اسنپ‌پی (Snapp!Pay Logotype Icons / Blue BG / Round): ۴۰×۴۰ برای دسکتاپ و تبلت، ۳۲×۳۲ برای موبایل
+const snpLogo = (cls, alt) => h("picture", {}, h("source", { media: "(max-width:640px)", srcset: "/img/snapppay-32.svg" }), h("img", { class: cls, src: "/img/snapppay.svg", alt, width: "40", height: "40" }));
 // نمای «قیمت هر قسط» طبق گایدلاین اسنپ‌پی: لوگو + عنوان (خط اول) + توضیح (خط دوم)؛ متن‌ها دقیقاً همان پاسخ eligible و بدون تغییر
 function snpView(e) {
-  return h("div", { class: "snp" }, h("img", { class: "snpl", src: "/img/snapppay.svg", alt: "اسنپ‌پی", width: "40", height: "40" }), h("div", {}, h("b", {}, e.title), h("span", {}, e.description)));
+  return h("div", { class: "snp" }, snpLogo("snpl", "اسنپ‌پی"), h("div", {}, h("b", {}, e.title), h("span", {}, e.description)));
 }
 // زیر قیمت هر پلن نمایش داده می‌شود (نزدیک‌ترین جا به مبلغ کالا)، چه درگاه اسنپ‌پی انتخاب شده باشد چه نه؛ false/خطا ⇒ چیزی نشان داده نمی‌شود
 function snpBox(p) {
@@ -1648,7 +1650,7 @@ function renderGw() {
   box.replaceChildren(h("p", { class: "gwt muted" }, "درگاه پرداخت را انتخاب کن:"), ...list.map((g) => {
     const info = GW_INFO[g.id] || {}, on = g.id === payGw;
     return h("button", { class: "gw" + (on ? " on" : ""), type: "button", role: "radio", "aria-checked": String(on), onclick: () => { payGw = g.id; renderGw(); } },
-      h("div", { class: "gwh" }, h("span", { class: "gwn" }, info.logo ? h("img", { class: "gwl", src: info.logo, alt: "", width: "40", height: "40" }) : null, g.name), info.tag ? h("span", { class: "gwb" }, info.tag) : null),
+      h("div", { class: "gwh" }, h("span", { class: "gwn" }, info.logo ? snpLogo("gwl", "") : null, g.name), info.tag ? h("span", { class: "gwb" }, info.tag) : null),
       info.desc ? h("p", {}, info.desc) : null);
   }));
 }
