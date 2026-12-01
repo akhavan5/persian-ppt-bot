@@ -24,10 +24,10 @@ gtag('js',new Date());gtag('config','G-7W4KTFJGE9');
 </script>'''
 
 HEADER = '''<header class="top"><div class="wrap in"><a class="brand" href="/" aria-label="پاورپوینت‌ساز فارسی"><i>📊</i><span>پاورپوینت‌ساز فارسی</span></a><nav class="links" aria-label="منوی اصلی"><a href="/#features">ویژگی‌ها</a><a href="/tools" aria-current="page">ابزارهای رایگان</a><a href="/#pricing">تعرفه</a><a href="/blog">وبلاگ</a><a href="/#contact">تماس با ما</a></nav><a class="btn sm" href="/">✨ ساخت پاورپوینت</a></div></header>'''
-FOOTER = '''<footer><div class="wrap"><a class="brand" href="/"><i>📊</i><span>پاورپوینت‌ساز فارسی</span></a><p>از یک موضوع ساده تا ارائه‌ای کامل و آماده‌ی نمایش؛ فارسی، راست‌به‌چپ و قابل‌ویرایش. محاسبه‌ی ابزارها در مرورگر شما انجام می‌شود و فایل و متن شما ذخیره یا ارسال نمی‌شود.</p><nav class="fnav" aria-label="پیوندها"><a href="/#features">ویژگی‌ها</a><a href="/#pricing">تعرفه</a><a href="/tools">ابزارهای رایگان</a><a href="/tools/pdf">ابزارهای PDF</a><a href="/blog">وبلاگ</a><a href="/free">پاورپوینت ساز رایگان</a><a href="/telegram-bot">ربات تلگرام</a><a href="/ai-powerpoint-maker">پاورپوینت ساز هوش مصنوعی</a><a href="/#contact">تماس با ما</a></nav></div></footer>'''
+FOOTER = '''<footer><div class="wrap"><a class="brand" href="/"><i>📊</i><span>پاورپوینت‌ساز فارسی</span></a><p>از یک موضوع ساده تا ارائه‌ای کامل و آماده‌ی نمایش؛ فارسی، راست‌به‌چپ و قابل‌ویرایش. محاسبه‌ی ابزارها در مرورگر شما انجام می‌شود و فایل و متن شما ذخیره یا ارسال نمی‌شود.</p><nav class="fnav" aria-label="پیوندها"><a href="/#features">ویژگی‌ها</a><a href="/#pricing">تعرفه</a><a href="/tools">ابزارهای رایگان</a><a href="/tools/pdf">ابزارهای PDF</a><a href="/tools/image">ابزارهای عکس</a><a href="/tools/office">ابزارهای آفیس</a><a href="/blog">وبلاگ</a><a href="/free">پاورپوینت ساز رایگان</a><a href="/telegram-bot">ربات تلگرام</a><a href="/ai-powerpoint-maker">پاورپوینت ساز هوش مصنوعی</a><a href="/#contact">تماس با ما</a></nav></div></footer>'''
 CTA = '''<div class="cta"><strong style="font-size:1.1rem">PDF را به پاورپوینت قابل‌ویرایش تبدیل کن</strong><p>فایل PDF یا موضوعت را بده و PPTX فارسی، راست‌به‌چپ و قابل‌ویرایش بگیر؛ ۱ ارائه‌ی رایگان با ثبت‌نام.</p><a class="btn" href="/pdf-to-pptx">✨ تبدیل PDF به پاورپوینت</a></div>'''
 
-OTHER = [("/tools/persian-text-fixer", "🛠️ اصلاح متن فارسی"), ("/tools/persian-digits-converter", "🔢 تبدیل اعداد به فارسی"), ("/tools/slide-count-calculator", "🧮 ماشین‌حساب تعداد اسلاید")]
+OTHER = [("/tools/persian-text-fixer", "🛠️ اصلاح متن فارسی"), ("/tools/persian-digits-converter", "🔢 تبدیل اعداد به فارسی"), ("/tools/slide-count-calculator", "🧮 ماشین‌حساب تعداد اسلاید"), ("/tools/image", "🖼️ ابزارهای عکس"), ("/tools/image/compress-image", "🗜️ کم‌حجم کردن عکس"), ("/tools/office", "📂 ابزارهای آفیس"), ("/tools/office/extract-pptx-text", "📝 استخراج متن PPTX")]
 GUIDES = [("/pdf-to-pptx", "تبدیل PDF به پاورپوینت (با OCR برای اسکن)"), ("/image-to-pptx", "تبدیل عکس به پاورپوینت"), ("/tools", "همه‌ی ابزارهای رایگان")]
 EXTRA_GUIDES = {
     "extract-pdf-text": [("/tools/persian-text-fixer", "اصلاح متن فارسی برای پاورپوینت")],
@@ -105,7 +105,7 @@ def tool_page(t):
     chips += '<a class="chip" href="/tools/pdf">همه‌ی ابزارهای PDF ←</a>'
     o += f'<section class="card"><h2>ابزارهای PDF مرتبط</h2><div class="chips">{chips}</div></section>\n'
     other = "".join(f'<a class="chip" href="{u}">{n}</a>' for u, n in OTHER)
-    o += f'<section class="card"><h2>ابزارهای دیگر برای ارائه‌ی فارسی</h2><div class="chips">{other}<a class="chip" href="/tools">همه‌ی ابزارها ←</a></div></section>\n'
+    o += f'<section class="card"><h2>ابزارهای دیگر</h2><div class="chips">{other}<a class="chip" href="/tools">همه‌ی ابزارها ←</a></div></section>\n'
     gl = EXTRA_GUIDES.get(t["slug"], []) + GUIDES
     o += '<section class="card"><h2>راهنماهای مرتبط</h2><ul>' + "".join(f'<li><a href="{u}">{E(n)}</a></li>' for u, n in gl) + '</ul></section>\n'
     o += f'<section class="card"><h2>پرسش‌های متداول</h2>{faq_html(t["faq"])}</section>\n{CTA}\n</main>\n{FOOTER}\n'
@@ -145,7 +145,7 @@ def hub_page():
 <div class="grid">{cards}</div>
 <section class="card" style="margin-top:18px"><h2>کدام ابزار برای چه کاری است؟</h2><div class="tablewrap"><table><thead><tr><th>ابزار</th><th>مناسب برای</th></tr></thead><tbody>{rows}</tbody></table></div></section>
 <section class="card"><h2>چرا ابزارهای PDF ما بار سرور ندارند؟</h2><p>همه‌ی پردازش‌ها با کتابخانه‌های متن‌باز (pdf-lib و PDF.js) در مرورگر خودت انجام می‌شود. فایل از دستگاهت بیرون نمی‌رود، پس نیازی به صف و انتظار نیست، حریم خصوصی مدارکت حفظ می‌شود و ابزارها رایگان می‌مانند. سرعت کار به دستگاه خودت بستگی دارد: فایل‌های بزرگ روی رایانه سریع‌تر از گوشی‌اند.</p>
-<p>بعد از آماده‌شدن فایل، <a href="/pdf-to-pptx">تبدیل PDF به پاورپوینت</a> و <a href="/">پاورپوینت‌ساز فارسی</a> با هوش مصنوعی از موضوع یا متن، فایل PPTX قابل‌ویرایش می‌سازند. ابزارهای دیگر: <a href="/tools">همه‌ی ابزارهای رایگان</a> و <a href="/tools/persian-text-fixer">اصلاح متن فارسی</a>.</p></section>
+<p>بعد از آماده‌شدن فایل، <a href="/pdf-to-pptx">تبدیل PDF به پاورپوینت</a> و <a href="/">پاورپوینت‌ساز فارسی</a> با هوش مصنوعی از موضوع یا متن، فایل PPTX قابل‌ویرایش می‌سازند. برای کار با عکس‌ها <a href="/tools/image">ابزارهای عکس</a> و برای فایل‌های PPTX، DOCX و XLSX <a href="/tools/office">ابزارهای آفیس</a> را ببین. ابزارهای دیگر: <a href="/tools">همه‌ی ابزارهای رایگان</a> و <a href="/tools/persian-text-fixer">اصلاح متن فارسی</a>.</p></section>
 <section class="card"><h2>چطور از ابزارها استفاده کنم؟</h2><ol class="steps"><li>ابزار را انتخاب کن؛ ورود لازم نیست.</li><li>متن، عدد یا فایل خودت را بده.</li><li>نتیجه را دانلود کن؛ همه‌چیز در مرورگر تو انجام می‌شود.</li></ol></section>
 <section class="card"><h2>پرسش‌های متداول</h2>{faq_html(HUB_FAQ)}</section>
 {CTA}

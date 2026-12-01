@@ -2,7 +2,7 @@
 """داده‌ی ابزارهای PDF سایت (محتوا، سئو و فرم هر ابزار). خروجی را scripts/gen-pdf-tools.py به HTML تبدیل می‌کند."""
 
 SITE = "https://pptsaz.ir"
-MODIFIED = "2026-11-29"
+MODIFIED = "2026-12-01"
 
 DROP = lambda label, multiple, accept: f'''<div class="drop" id="drop"><span class="ic" aria-hidden="true">{label[0]}</span><p><strong>{label[1]}</strong></p><button type="button" id="pick" data-noresume>{label[2]}</button><input class="sr" id="file" type="file" accept="{accept}"{' multiple' if multiple else ''} tabindex="-1" aria-label="{label[2]}"></div>'''
 PDF_DROP = lambda multiple=False: DROP(("📄", "فایل PDF را اینجا رها کن یا انتخاب کن" if not multiple else "فایل‌های PDF را اینجا رها کن یا انتخاب کن", "انتخاب فایل PDF" if not multiple else "انتخاب فایل‌های PDF"), multiple, "application/pdf,.pdf")

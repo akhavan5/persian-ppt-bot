@@ -134,7 +134,7 @@
 - همراه ارائه می‌توان پوستر (اینفوگرافیک) و جزوه‌ی Word گرفت و نیز اسلاید صوتی و پادکست دونفره (هرکدام ۱ اعتبار جدا)؛ ورودی می‌تواند موضوع، متن، لینک صفحه‌ی وب یا فایل Word، PDF، PowerPoint، Excel و تصویر باشد
 
 ## ابزارهای رایگان (بدون ثبت‌نام، اجرا در مرورگر)
-- [ابزارهای رایگان پاورپوینت](https://pptsaz.ir/tools): فهرست ۵ ابزار ارائه، ۱۰ ابزار PDF و ۱۰ ابزار عکس (بدون نیاز به ورود؛ پردازش در مرورگر)
+- [ابزارهای رایگان پاورپوینت](https://pptsaz.ir/tools): فهرست ۵ ابزار ارائه، ۱۰ ابزار PDF، ۱۰ ابزار عکس و ۶ ابزار فایل آفیس (بدون نیاز به ورود؛ پردازش در مرورگر)
 - [اصلاح متن فارسی برای پاورپوینت](https://pptsaz.ir/tools/persian-text-fixer): رفع حروف جداشده‌ی کپی از PDF، ی و ک عربی، نیم‌فاصله
 - [تبدیل اعداد انگلیسی به فارسی](https://pptsaz.ir/tools/persian-digits-converter): ارقام لاتین، فارسی و عربی
 - [ماشین‌حساب تعداد اسلاید](https://pptsaz.ir/tools/slide-count-calculator): تعداد اسلاید بر اساس مدت ارائه
@@ -166,4 +166,13 @@
 - [استخراج پالت رنگ از عکس](https://pptsaz.ir/tools/image/image-color-palette): رنگ‌های اصلی عکس را با کد HEX، RGB و HSL استخراج کن.
 - [ساخت فاوآیکون (favicon) آنلاین](https://pptsaz.ir/tools/image/favicon-generator): بسته‌ی کامل فاوآیکون (ICO، PNG، manifest) از عکس، حرف یا ایموجی.
 - [ساخت کلاژ عکس آنلاین](https://pptsaz.ir/tools/image/photo-collage-maker): چند عکس را با چیدمان آماده، فاصله و گوشه‌گرد در یک تصویر ترکیب کن.
+
+## ابزارهای فایل آفیس (رایگان، پردازش کامل در مرورگر؛ فایل آپلود نمی‌شود)
+- [ابزارهای فایل آفیس آنلاین رایگان](https://pptsaz.ir/tools/office): فهرست شش ابزار PPTX، DOCX و XLSX
+- [استخراج متن و یادداشت از پاورپوینت (PPTX)](https://pptsaz.ir/tools/office/extract-pptx-text): متن و یادداشت سخنران همه‌ی اسلایدهای PPTX را کپی یا دانلود کن.
+- [استخراج عکس از PPTX و DOCX](https://pptsaz.ir/tools/office/extract-office-images): عکس‌های اصلی PPTX و DOCX را با نام بر اساس شماره‌ی اسلاید بگیر.
+- [شمار کلمه‌ی هر اسلاید پاورپوینت](https://pptsaz.ir/tools/office/pptx-word-count): کلمه، نویسه و زمان تقریبی هر اسلاید PPTX؛ با هشدار اسلاید شلوغ و CSV.
+- [حذف نام نویسنده و متادیتا از PPTX](https://pptsaz.ir/tools/office/remove-pptx-metadata): نویسنده، شرکت، نام نظردهندگان و GPS عکس‌ها را از PPTX پاک کن.
+- [کم‌حجم کردن پاورپوینت (PPTX)](https://pptsaz.ir/tools/office/compress-pptx): عکس‌های سنگین PPTX را فشرده کن تا حجم فایل ارائه کم شود.
+- [تبدیل XLSX و CSV به جدول متنی](https://pptsaz.ir/tools/office/xlsx-csv-to-text-table): XLSX یا CSV را به جدول Markdown، HTML، متن یا TSV تبدیل کن.
 

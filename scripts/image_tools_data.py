@@ -4,7 +4,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from pdf_tools_data import DROP, FOOT, CANCEL, SITE
 
-MODIFIED = "2026-11-30"
+MODIFIED = "2026-12-01"
 ACCEPT = "image/*,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif,.svg"
 IMG_DROP = lambda multiple=False: DROP(("🖼️", "عکس‌ها را اینجا رها کن یا انتخاب کن" if multiple else "عکس را اینجا رها کن یا انتخاب کن", "انتخاب عکس‌ها" if multiple else "انتخاب عکس"), multiple, ACCEPT)
 LIST = '<ul class="flist" id="list" aria-label="فهرست عکس‌ها"></ul><p class="muted" id="info" aria-live="polite"></p>'

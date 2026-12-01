@@ -18,9 +18,9 @@ ROOT = os.path.join(HERE, "..", "public", "tools", "image")
 BY = {t["slug"]: t for t in TOOLS}
 E, J, ORG, WEB = G.E, G.J, G.ORG, G.WEB
 HUB = f"{SITE}/tools/image"
-FOOTER = G.FOOTER.replace('<a href="/tools/pdf">ابزارهای PDF</a>', '<a href="/tools/pdf">ابزارهای PDF</a><a href="/tools/image">ابزارهای عکس</a>')
+FOOTER = G.FOOTER  # فوتر مشترک شامل لینک ابزارهای PDF، عکس و آفیس است
 CTA = '''<div class="cta"><strong style="font-size:1.1rem">عکس‌هایت را به پاورپوینت تبدیل کن</strong><p>عکس یا موضوعت را بده و PPTX فارسی، راست‌به‌چپ و قابل‌ویرایش بگیر؛ ۱ ارائه‌ی رایگان با ثبت‌نام.</p><a class="btn" href="/image-to-pptx">✨ تبدیل عکس به پاورپوینت</a></div>'''
-OTHER = [("/tools/pdf/image-to-pdf", "🖼️ تبدیل عکس به PDF"), ("/tools/pdf/pdf-to-image", "📷 تبدیل PDF به عکس"), ("/tools/pdf/compress-scanned-pdf", "🗜️ کم‌حجم کردن PDF"), ("/tools/persian-text-fixer", "🛠️ اصلاح متن فارسی")]
+OTHER = [("/tools/pdf/image-to-pdf", "🖼️ تبدیل عکس به PDF"), ("/tools/pdf/pdf-to-image", "📷 تبدیل PDF به عکس"), ("/tools/pdf/compress-scanned-pdf", "🗜️ کم‌حجم کردن PDF"), ("/tools/office/extract-office-images", "📦 استخراج عکس از PPTX و DOCX"), ("/tools/office", "📂 ابزارهای آفیس"), ("/tools/persian-text-fixer", "🛠️ اصلاح متن فارسی")]
 GUIDES = [("/image-to-pptx", "تبدیل عکس به پاورپوینت"), ("/ppt-with-images", "پاورپوینت با تصویر خودکار"), ("/tools", "همه‌ی ابزارهای رایگان")]
 
 
@@ -94,7 +94,7 @@ def hub_page():
 <div class="grid">{cards}</div>
 <section class="card" style="margin-top:18px"><h2>کدام ابزار برای چه کاری است؟</h2><div class="tablewrap"><table><thead><tr><th>ابزار</th><th>مناسب برای</th></tr></thead><tbody>{rows}</tbody></table></div></section>
 <section class="card"><h2>چرا ابزارهای عکس ما بار سرور ندارند؟</h2><p>همه‌ی پردازش‌ها با قابلیت‌های خود مرورگر (بوم HTML، فشرده‌سازی JPG و WebP) و چند کتابخانه‌ی کوچک متن‌باز در مرورگر خودت انجام می‌شود. عکس از دستگاهت بیرون نمی‌رود، پس نیازی به صف و انتظار نیست، حریم خصوصی عکس‌هایت حفظ می‌شود و ابزارها رایگان می‌مانند. سرعت کار به دستگاه خودت بستگی دارد.</p>
-<p>برای کار با فایل‌های PDF، <a href="/tools/pdf">ابزارهای PDF</a> را ببین؛ برای ساخت ارائه از عکس‌ها، <a href="/image-to-pptx">تبدیل عکس به پاورپوینت</a> و <a href="/">پاورپوینت‌ساز فارسی</a> فایل PPTX قابل‌ویرایش می‌سازند. ابزارهای دیگر: <a href="/tools">همه‌ی ابزارهای رایگان</a>.</p></section>
+<p>برای کار با فایل‌های PDF، <a href="/tools/pdf">ابزارهای PDF</a> و برای فایل‌های PPTX، DOCX و XLSX <a href="/tools/office">ابزارهای آفیس</a> را ببین؛ برای ساخت ارائه از عکس‌ها، <a href="/image-to-pptx">تبدیل عکس به پاورپوینت</a> و <a href="/">پاورپوینت‌ساز فارسی</a> فایل PPTX قابل‌ویرایش می‌سازند. ابزارهای دیگر: <a href="/tools">همه‌ی ابزارهای رایگان</a>.</p></section>
 <section class="card"><h2>چطور از ابزارها استفاده کنم؟</h2><ol class="steps"><li>ابزار را انتخاب کن؛ ورود لازم نیست.</li><li>عکس یا متن خودت را بده.</li><li>نتیجه را دانلود کن؛ همه‌چیز در مرورگر تو انجام می‌شود.</li></ol></section>
 <section class="card"><h2>پرسش‌های متداول</h2>{G.faq_html(HUB_FAQ)}</section>
 {CTA}
