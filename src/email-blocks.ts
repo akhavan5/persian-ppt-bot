@@ -50,14 +50,13 @@ export function ghostButton(text: string, href: string, color: string): string {
 }
 
 const faPrice = (n: number) => toFa(n.toLocaleString("en-US")).replace(/,/g, "٬");
-const perDeck = (p: { price: number; credits: number }) => Math.round(p.price / p.credits);
 
-/** کارت مقایسه‌ی پلن‌ها (قیمت، تعداد ارائه، اسلاید، هزینه‌ی هر ارائه) با دکمه‌ی دیدن پلن‌ها؛ همه‌ی عددها از PLANS خوانده می‌شود */
+/** کارت مقایسه‌ی پلن‌ها (قیمت، تعداد ارائه، اسلاید، تصویر) با دکمه‌ی دیدن پلن‌ها؛ همه‌ی عددها از PLANS خوانده می‌شود */
 export function plansCard(env: Env, campaign: string, title = "پلن‌هایی که ارائه‌هایت را حرفه‌ای‌تر می‌کنند"): string {
   if (!PLANS.length) return "";
-  const best = Math.min(...PLANS.map((p) => p.price / p.credits));
+  const best = PLANS[PLANS.length - 1]; // نشان «به‌صرفه‌ترین» برای بالاترین پلن (مثل صفحه‌ی تعرفه)؛ بر اساس هزینه‌ی هر ارائه نیست
   const cell = (p: (typeof PLANS)[number]) => {
-    const isBest = PLANS.length > 1 && p.price / p.credits === best;
+    const isBest = PLANS.length > 1 && p === best;
     const badge = isBest
       ? `<div style="display:inline-block;background:${BLUE};color:#ffffff;border-radius:20px;padding:1px 12px;font:700 11px/1.9 ${FONT};margin-bottom:6px;">به‌صرفه‌ترین</div>`
       : `<div style="height:25px;line-height:25px;font-size:1px;">&nbsp;</div>`;
@@ -71,7 +70,7 @@ export function plansCard(env: Env, campaign: string, title = "پلن‌هایی
           <div style="font:400 12px/1.8 ${FONT};color:${MUTED};padding-bottom:6px;">هزار تومان برای ${toFa(String(p.days))} روز</div>
           <div style="font:700 13px/2 ${FONT};color:${INK};">${toFa(String(p.credits))} ارائه، تا ${toFa(String(p.maxSlides))} اسلاید</div>
           <div style="font:400 12px/2 ${FONT};color:${MUTED};">تا ${toFa(String(p.maxImages))} تصویر در هر ارائه</div>
-          <div style="font:400 12px/2 ${FONT};color:${MUTED};">حدود ${faPrice(perDeck(p))} هزار تومان برای هر ارائه</div>
+          <div style="font:400 12px/2 ${FONT};color:${MUTED};">بدون واترمارک و با مدل‌های ویژه‌ی هوش مصنوعی</div>
         </td>
       </tr></table></td>`;
   };
