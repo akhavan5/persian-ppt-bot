@@ -176,3 +176,13 @@
 - [کم‌حجم کردن پاورپوینت (PPTX)](https://pptsaz.ir/tools/office/compress-pptx): عکس‌های سنگین PPTX را فشرده کن تا حجم فایل ارائه کم شود.
 - [تبدیل XLSX و CSV به جدول متنی](https://pptsaz.ir/tools/office/xlsx-csv-to-text-table): XLSX یا CSV را به جدول Markdown، HTML، متن یا TSV تبدیل کن.
 
+## ابزارهای متن فارسی (رایگان، پردازش کامل در مرورگر؛ متن آپلود نمی‌شود)
+- [ابزارهای متن فارسی آنلاین رایگان](https://pptsaz.ir/tools/persian): فهرست هشت ابزار تاریخ، عدد، شمارش و ویرایش متن
+- [تبدیل تاریخ شمسی و میلادی](https://pptsaz.ir/tools/persian/shamsi-miladi-date-converter): تاریخ شمسی و میلادی را به هم تبدیل کن؛ با روز هفته، سال کبیسه و فاصله تا امروز.
+- [تبدیل عدد به حروف فارسی](https://pptsaz.ir/tools/persian/number-to-persian-words): عدد و مبلغ را به حروف فارسی بنویس؛ با تومان، ریال، اعشار، ترتیبی و چند عدد همزمان.
+- [شمارنده‌ی کلمه و نویسه‌ی فارسی](https://pptsaz.ir/tools/persian/word-character-counter): کلمه، کاراکتر، جمله و پاراگراف متن فارسی را بشمار و سقف پیامک و توییت را ببین.
+- [یافتن و جایگزینی متن (Find and Replace)](https://pptsaz.ir/tools/persian/find-and-replace-text): یافتن و جایگزینی در متن فارسی؛ با یکسان‌سازی ی/ک، regex و چند جایگزینی همزمان.
+- [حذف سطرهای تکراری متن و لیست](https://pptsaz.ir/tools/persian/remove-duplicate-lines): سطرهای تکراری لیست را حذف کن، یا فقط تکراری‌ها و تعداد تکرار را ببین.
+- [مرتب‌سازی سطرهای متن و لیست](https://pptsaz.ir/tools/persian/sort-lines): سطرها را به ترتیب الفبای فارسی، عددی، طبیعی، طول یا تصادفی مرتب کن.
+- [تبدیل Markdown به متن ساده](https://pptsaz.ir/tools/persian/markdown-to-plain-text): علامت‌های Markdown را از متن بردار و متن ساده برای ورد و پیام‌رسان بگیر.
+- [تبدیل CSV به جدول Markdown](https://pptsaz.ir/tools/persian/csv-to-markdown-table): CSV یا جدول کپی‌شده از اکسل را به جدول Markdown مرتب و هم‌تراز تبدیل کن.
