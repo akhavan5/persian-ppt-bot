@@ -23,7 +23,7 @@ import { hasBrowser } from "./browser-api";
 import { toEn, toFa } from "./util";
 import { approveReview, listPublicReviews, rejectReview, removePublicReview } from "./reviews";
 import { XLSX_MIME, buildXlsx, type XCell } from "./xlsx";
-import { AUDIENCES, isAudience, listAudience, type Audience } from "./broadcast";
+import { AUDIENCES, PLATFORM_AUDIENCES, isAudience, listAudience, type Audience } from "./broadcast";
 import {
   PUSH_BODY_MAX, PUSH_SEGMENTS, PUSH_TITLE_MAX, clearPushDraft, getPushDraft, getPushSegment, isPushSegment, launchAppPush, parsePushDraft, pushDeviceCounts,
   pushEnabled, pushPreviewText, savePushDraft, setPushSegment,
@@ -1131,8 +1131,8 @@ async function broadcastView(env: Env, chatId: number, body: string): Promise<Sc
   const n = (await listAudience(env, aud)).length;
   const chip = (a: Audience) => cb(`${a === aud ? "• " : ""}${AUDIENCES[a]}`, `ad:ba:${a}`);
   return {
-    text: `📣 <b>پیش‌نمایش پیام همگانی</b>\n\n${esc(body)}\n\n— — —\n🎯 مخاطبان: <b>${AUDIENCES[aud]}</b> — حدود ${fa(n)} کاربر از همه‌ی پیام‌رسان‌ها: تلگرام، بله، روبیکا و ایتا (مسدودها حذف می‌شوند)`,
-    kb: [[chip("all"), chip("plan")], [chip("free"), chip("nocredit")], [cb("✅ ارسال", "bc:y"), cb("❌ لغو", "bc:n")]],
+    text: `📣 <b>پیش‌نمایش پیام همگانی</b>\n\n${esc(body)}\n\n— — —\n🎯 مخاطبان: <b>${AUDIENCES[aud]}</b> — حدود ${fa(n)} کاربر ` + (PLATFORM_AUDIENCES[aud] ? "(همه‌ی کاربران این پیام‌رسان، بدون توجه به پلن؛ " : "از همه‌ی پیام‌رسان‌ها: تلگرام، بله، روبیکا، ایتا و سروش‌پلاس (") + "مسدودها حذف می‌شوند)",
+    kb: [[chip("all"), chip("plan")], [chip("free"), chip("nocredit")], [chip("tgrs")], [chip("bale"), chip("eitaa")], [cb("✅ ارسال", "bc:y"), cb("❌ لغو", "bc:n")]],
   };
 }
 async function previewBroadcast(env: Env, chatId: number, body: string) {

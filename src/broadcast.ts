@@ -8,11 +8,17 @@ import { toFa } from "./util";
 import { withStore } from "./store";
 import { sendWebPushDevices, webPushPage, type WebPushMsg } from "./webpush";
 import { PUSH_SEGMENTS, filterSegment, pushTokenPage, sendPush, type PushMsg, type PushSegment } from "./push";
-import { DAILY_FREE_CREDITS, DAILY_FREE_MSG, adminIds, claimDailyFreeMany, isAdmin, today } from "./settings";
+import { DAILY_FREE_CREDITS, DAILY_FREE_MSG, adminIds, botPlatform, claimDailyFreeMany, isAdmin, today, type Platform } from "./settings";
 
-/** مخاطبان: همه / دارندگان پلن فعال / بدون پلن فعال / بدون اعتبار (نه پلن و نه اعتبار هدیه‌ی باقی‌مانده) */
-export type Audience = "all" | "plan" | "free" | "nocredit";
-export const AUDIENCES: Record<Audience, string> = { all: "همه", plan: "👑 دارندگان پلن", free: "بدون پلن", nocredit: "بدون اعتبار" };
+/** مخاطبان: همه / دارندگان پلن فعال / بدون پلن فعال / بدون اعتبار (نه پلن و نه اعتبار هدیه‌ی باقی‌مانده)
+ *  + گروه‌های پیام‌رسان (مستقل از پلن، همه‌ی کاربران همان پلتفرم): tgrs = تلگرام+روبیکا+سروش‌پلاس، bale = بله، eitaa = ایتا */
+export type Audience = "all" | "plan" | "free" | "nocredit" | "tgrs" | "bale" | "eitaa";
+export const AUDIENCES: Record<Audience, string> = {
+  all: "همه", plan: "👑 دارندگان پلن", free: "بدون پلن", nocredit: "بدون اعتبار",
+  tgrs: "تلگرام + روبیکا + سروش", bale: "بله", eitaa: "ایتا",
+};
+/** پلتفرم‌های هر گروه پیام‌رسان */
+export const PLATFORM_AUDIENCES: Partial<Record<Audience, Platform[]>> = { tgrs: ["tg", "rubika", "splus"], bale: ["bale"], eitaa: ["eitaa"] };
 export const isAudience = (x: unknown): x is Audience => typeof x === "string" && x in AUDIENCES;
 
 /** daily: اعتبار رایگان روزانه (از cron) — به هر کاربر تلگرامِ بدون اعتبار ۱ اعتبار اضافه می‌کند و فقط به همان‌ها DAILY_FREE_MSG می‌فرستد؛ text/adminChatId نادیده گرفته می‌شود */
@@ -109,6 +115,8 @@ async function bonusHolders(env: Env): Promise<Set<number>> {
 export async function listAudience(env: Env, aud: Audience = "all"): Promise<number[]> {
   const ids = await listUserIds(env);
   if (aud === "all") return ids;
+  const plats = PLATFORM_AUDIENCES[aud];
+  if (plats) return ids.filter((id) => plats.includes(botPlatform(id))); // همه‌ی کاربران آن پیام‌رسان(ها)، بدون توجه به پلن
   const plan = await planHolders(env);
   if (aud === "plan") return ids.filter((id) => plan.has(id));
   if (aud === "free") return ids.filter((id) => !plan.has(id));
