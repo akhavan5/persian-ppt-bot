@@ -1,0 +1,21 @@
+/* ===== ابزارهای ارائه‌دهنده (/tools/presenter/*) — روی tools.css و persian.css اضافه می‌شود ===== */
+.clock{font-size:clamp(3rem,16vw,7rem);font-weight:800;line-height:1.2;text-align:center;direction:ltr;font-variant-numeric:tabular-nums;color:var(--text);margin:6px 0}
+.clockbox{border:1px solid var(--line);border-radius:16px;background:#fff;padding:14px;text-align:center;transition:background .3s}
+.clockbox.warn{background:#fff7e6}.clockbox.over{background:#fee4e2}.clockbox.over .clock{color:#b42318}.clockbox.warn .clock{color:#b54708}
+.clockbox:fullscreen{display:flex;flex-direction:column;justify-content:center;border-radius:0}
+.clockbox progress{height:12px}
+.swatches{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));margin-top:10px}
+.sw{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;cursor:pointer;padding:0;font-weight:400;box-shadow:none;display:block;text-align:center}
+.sw:hover{transform:none;border-color:var(--primary);box-shadow:none}
+.sw i{display:block;height:74px}.sw b{display:block;padding:6px 4px;font-family:ui-monospace,Consolas,monospace;direction:ltr;font-size:.85rem;color:var(--text)}
+.gradbox{height:130px;border-radius:14px;border:1px solid var(--line);margin-top:10px}
+.cprev{border-radius:14px;padding:18px;border:1px solid var(--line);margin-top:10px;text-align:center}
+.cprev .l{font-size:1.6rem;font-weight:700}.cprev .s{font-size:.95rem}
+.badge{display:inline-block;border-radius:999px;padding:0 12px;font-weight:700;font-size:.85rem}
+.badge.ok{background:#ecfdf3;color:#067647}.badge.no{background:#fef3f2;color:#b42318}
+input[type=color]{padding:2px;height:44px;min-width:64px;width:64px}
+.colrow{display:flex;gap:8px;align-items:center}.colrow input[type=text]{direction:ltr;text-align:left}
+.refbox{background:var(--soft);border-radius:12px;padding:12px 16px;margin-top:10px;direction:ltr;text-align:left;line-height:1.9}
+.refbox.fa{direction:rtl;text-align:right}
+.refbox p{margin:4px 0;padding-inline-start:2em;text-indent:-2em}
+.hidden-sec[hidden]{display:none!important}
