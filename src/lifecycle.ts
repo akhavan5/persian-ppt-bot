@@ -12,6 +12,8 @@
  *    pf   هدیه‌ی تکمیل پروفایل: یک‌بار، ۲۶ ساعت تا ۸ روز بعد از آخرین ارائه (نه در بدو ورود)، برای کسی که موبایل یا ایمیلش ثبت نیست و هدیه‌ی آن مورد را هنوز نگرفته؛ با ثبت و تایید هر مورد ۱ اعتبار (profile.ts).
  *    rfn  یادآوری نرم به دعوت‌شده‌ای که با لینک دوست آمده ولی ۳ تا ۴۸ ساعت بعد هنوز ارائه‌ای نساخته (دعوتِ دوستش به ارائه‌ی او بسته است).
  *
+ *    app  معرفی و نصب اپ اندروید (کافه‌بازار/مایکت) + اعتبار رایگان با ویدئو: یک‌بار برای هر حساب وبِ بدونِ اپ، بدون شرط تعداد ارائه/پلن/زمان (مثل buy: سقف هر اجرا و روزانه).
+ *
  *    cf   «یک قهوه مهمانم کن»: یک‌بار برای کسی که حداقل ۲ ارائه ساخته و ۲۴ ساعت یا بیشتر از آخرین ارائه‌اش گذشته (قدیمی‌ها هم، با سقف هر اجرا و روزانه)؛ لینک صفحه‌ی /support.
  *
  *  کانال: هر اعلان به «همه‌ی» کانال‌هایی که کاربر دارد می‌رسد: ربات (تلگرام/بله/روبیکا/ایتا) + اعلان وب (webpush.ts) + اپ اندروید (FCM) + ایمیل؛ موفق = حداقل یک کانال رسید. پیوست ایمیل (n.attach) فقط در کانال ایمیل می‌رود. نوت‌های only:"email" (در صورت وجود) فقط ایمیل‌اند.
@@ -28,7 +30,7 @@ import { faDate, firstName, render } from "./plan-notify";
 import { buyKbFor, miniappUrl } from "./deck-service";
 import { extraButtons } from "./extras";
 import { PLANS } from "./payment";
-import { CONTACT_CREDITS, CONTACT_REWARD_NOTE, DAILY_FREE_CREDITS, FREE_MAX_IMAGES, FREE_MAX_SLIDES } from "./settings";
+import { AD_REWARD_CREDITS, AD_REWARD_DAILY_MAX, AD_REWARD_EVERY, CONTACT_CREDITS, CONTACT_REWARD_NOTE, DAILY_FREE_CREDITS, FREE_MAX_IMAGES, FREE_MAX_SLIDES } from "./settings";
 import { botUsername, inviteBody, inviteLinkFor, inviteMarkup, invitePlatform, webInviteLink } from "./invite-msg";
 import type { RefId } from "./settings";
 import { sendWebPush, webPushEnabled, type WebPushMsg } from "./webpush";
@@ -86,7 +88,7 @@ const PROMO: Record<string, Mail["promo"]> = {
   "payment-recovery": "plans", "plan-credit-low": "plans", "buy-offer-48h": "plans",
   "extras-nudge": "features", "files-ready": "features", "next-deck": "features", "winback": "features",
   "profile-gift": "features", "referral-invitee": "features",
-  "invite-ask": false, "coffee": false,
+  "invite-ask": false, "coffee": false, "app-install": false,
 };
 /** نکته‌ی برجسته‌ی ایمیل هر اعلان (ایمیل‌هایی که خودشان tip دارند عوض نمی‌شوند) */
 const TIP: Record<string, string> = {
@@ -99,6 +101,7 @@ const TIP: Record<string, string> = {
   "winback": "موضوع ندارم؟ ایده‌ی بالا را کپی کن و بفرست؛ ۱ تا ۲ دقیقه بعد فایل آماده است.",
   "profile-gift": "فقط یک کد یک‌بارمصرف تا اعتبار هدیه‌ات.",
   "referral-invitee": "با ساخت اولین ارائه‌ات، دوستت هم یک قدم به اعتبار هدیه‌اش نزدیک‌تر می‌شود.",
+  "app-install": "دیدن ویدئو کاملاً اختیاری است؛ ساخت ارائه با اعتبار رایگان روزانه و پلن‌ها مثل قبل کار می‌کند.",
 };
 /** ایمیل یک اعلان با کمپین، بلوک تبلیغی و نکته‌ی پیش‌فرضش (فیلدهای خودِ اعلان اولویت دارند) */
 const mailOf = (n: Note) => render0(n);
@@ -768,6 +771,77 @@ LIMIT MIN(?3, MAX(0, ?6 - COALESCE((SELECT CAST(m.v AS INTEGER) FROM kv m WHERE 
   },
 };
 
+// کار ۱۰: معرفی و نصب اپ اندروید + اعتبار رایگان با ویدئو (یک‌بار برای هر حساب).
+// هدف: همه‌ی حساب‌هایی که اپ ندارند (ptu:<حساب> = توکن FCM اپ؛ نبودنش یعنی اپ نصب/باز نشده)، بدون شرط تعداد ارائه، پلن یا زمان.
+// اعداد ویدئو از settings.ts می‌آیند (AD_REWARD_*) تا متن با سرور هم‌خوان بماند؛ اگر ۰ (خاموش) باشد جمله‌ی ویدئو نمی‌آید.
+// مثل buy/cf سقف هر اجرا و سقف روزانه دارد؛ نکته: ویدئو فقط در اپ اندروید است، پس متن‌ها صراحتاً «اپ اندروید» می‌گویند (کاربر iOS گمراه نشود).
+const APP_PER_RUN = 5;
+const APP_PER_DAY = 60;
+const APP_STORES: [string, string][] = [["کافه‌بازار", "https://cafebazaar.ir/app/ir.pptsaz.app"], ["مایکت", "https://myket.ir/app/ir.pptsaz.app"]];
+const videoOn = () => AD_REWARD_EVERY > 0 && AD_REWARD_CREDITS > 0;
+/** «هر ۵ ویدئوی کوتاه = ۱ اعتبار رایگان (حداکثر ۱ اعتبار در روز)» از ثابت‌های سرور */
+const videoLine = () => {
+  const perDay = Math.max(1, Math.floor(AD_REWARD_DAILY_MAX / AD_REWARD_EVERY)) * AD_REWARD_CREDITS;
+  return `هر ${toFa(String(AD_REWARD_EVERY))} ویدئوی کوتاه = ${toFa(String(AD_REWARD_CREDITS))} اعتبار رایگان (حداکثر ${toFa(String(perDay))} اعتبار در روز)`;
+};
+const hasChannel = `(EXISTS (SELECT 1 FROM kv t WHERE t.k = 'w2tg:' || x.u)
+    OR EXISTS (SELECT 1 FROM kv p WHERE p.k = 'wps:' || x.u AND (p.exp IS NULL OR p.exp > ?1))
+    OR EXISTS (SELECT 1 FROM kv w WHERE w.k = 'wu:' || x.u AND COALESCE(json_extract(w.v,'$.email'), '') <> ''))`;
+const appJob: Job<ActRow> = {
+  name: "app", doneTtl: INV_TTL, maxRows: APP_PER_RUN,
+  // بدون شرط هدف‌گیری: همه‌ی حساب‌های وب (با هر تعداد ارائه، با یا بدون پلن، هر زمان بعد از ثبت‌نام). فقط شرط‌های فنی/ایمنی می‌مانند:
+  // اپ نصب نیست (ptu:)، مسدود نیست، حداقل یک کانال دارد، قبلاً این پیام را نگرفته (نشانگر)، و سقف «۱ اعلان در ۲۰ ساعت».
+  sql: `
+SELECT x.k AS k, x.v AS v, x.d AS d, ${CONTACT("x.u")}
+FROM (SELECT k, v, substr(k, 4) AS u, NULL AS d FROM kv WHERE ${rng("k", "wu:")} AND substr(k, 4, 2) = 'w_') x
+WHERE ${notMarked("'lc:app:' || x.u")}
+  AND NOT EXISTS (SELECT 1 FROM kv a WHERE a.k = 'ptu:' || x.u AND (a.exp IS NULL OR a.exp > ?1))
+  AND NOT EXISTS (SELECT 1 FROM kv n WHERE n.k = 'ban:' || x.u)
+  AND ${hasChannel}
+  AND ${notCapped("x.u")}
+ORDER BY x.k
+LIMIT MIN(?3, MAX(0, ?5 - COALESCE((SELECT CAST(m.v AS INTEGER) FROM kv m WHERE m.k = ?4 AND m.exp > ?1), 0)))`,
+  // ?4 = شمارنده‌ی «امروز» (lcn:app:<روز UTC>)، ?5 = سقف روزانه (بک‌لاگ همه‌ی کاربران در چند روز خالی می‌شود نه یک‌جا)
+  extra: (now) => [dayKey("app", now), APP_PER_DAY],
+  dayCounter: (now) => dayKey("app", now),
+  marker: (r) => `lc:app:${r.uid}`,
+  note: (c, r, k) => {
+    let u: WebUser | null = null;
+    try { u = r.usr ? (JSON.parse(r.usr) as WebUser) : null; } catch { /* بدون پروفایل */ }
+    const bullets = [
+      "ساخت ارائه، جزوه‌ی Word و پوستر و دانلود فایل‌ها مستقیم روی گوشی",
+      "ساخت ادامه پیدا می‌کند حتی اگر اپ را ببندی؛ آماده شد با اعلان خبرت می‌کنیم",
+      ...(videoOn() ? [`🎬 اعتبار رایگان بیشتر با دیدن ویدئوی تبلیغاتی داخل اپ: ${videoLine()}`] : []),
+    ];
+    // ورود اپ فقط با موبایل است؛ فقط وقتی موبایل در حساب ثبت است می‌گوییم همان حساب باز می‌شود (وگرنه ممکن است حساب جدید بسازد)
+    const login = u?.mobile ? "با همان شماره‌ی موبایل حسابت وارد شو؛ اعتبار و فایل‌هایت یکی است." : "";
+    const plain = (a: string[]) => a.map((b) => `• ${b}`);
+    return {
+      tag: "app-install",
+      tg: [
+        "📱 <b>اپ اندروید pptساز؛ ساخت ارائه از توی جیبت</b>",
+        "",
+        ...plain(bullets.map(tgEsc)),
+        ...(login ? ["", tgEsc(login)] : []),
+        "",
+        "نصب از کافه‌بازار یا مایکت 👇",
+      ].join("\n"),
+      kb: async () => ({ reply_markup: { inline_keyboard: [APP_STORES.map(([text, url]) => ({ text: `📥 ${text}`, url }))] } }),
+      mail: {
+        subject: videoOn() ? `📱 اپ اندروید ${BRAND} + اعتبار رایگان با دیدن ویدئو` : `📱 اپ اندروید ${BRAND}؛ ساخت ارائه از توی جیبت`,
+        m: {
+          href: APP_STORES[0][1], head: "اپ اندروید pptساز 📱", sub: `${firstName(k.name)}، ارائه‌ات را از روی گوشی هم بساز.`,
+          paras: [...bullets, ...(login ? [login] : [])],
+          rows: [["دریافت", "کافه‌بازار و مایکت"], ...(videoOn() ? [["اعتبار با ویدئو", videoLine()] as [string, string]] : [])],
+          cta: "نصب از کافه‌بازار ←", cta2: { text: "نصب از مایکت", href: APP_STORES[1][1] },
+          color: "#16a34a", foot: "این معرفی فقط یک‌بار فرستاده می‌شود. اپ iOS هم موجود است؛ لینکش در سایت است.", preview: videoOn() ? `اپ اندروید ${BRAND}؛ با دیدن ویدئو اعتبار رایگان بگیر.` : `اپ اندروید ${BRAND} را نصب کن.`,
+        },
+      },
+      push: { title: "📱 اپ اندروید pptساز", body: videoOn() ? `ساخت ارائه از روی گوشی + ${videoLine()}.` : "ساخت ارائه از روی گوشی؛ از کافه‌بازار یا مایکت نصب کن.", url: "/", tag: "app-install" },
+    };
+  },
+};
+
 /** backfill یک‌باره‌ی pbuy:<حساب> از رکوردهای پرداخت/خرید فروشگاه‌ها (pay:/bzp:/mkp:/sbp:) تا کوئری «buy» دیگر pay: را اسکن نکند.
  *  pbuy: دائمی است و noteSale از این به بعد آن را می‌نویسد. تا backfill موفق نشده کار buy اجرا نمی‌شود (وگرنه به خریدارانِ قدیمی پیشنهاد خرید می‌رفت). */
 async function ensurePbuy(c: Ctx): Promise<boolean> {
@@ -799,7 +873,7 @@ export async function runLifecycle(env: Env): Promise<Record<string, number>> {
     await env.KV.ready();
     const c: Ctx = { env, now, nowSec: Math.floor(now / 1000), left: SUBREQUEST_BUDGET, mailOn, botNames: new Map() };
     // پرداخت و هشدار اعتبار همیشه اول؛ بقیه هر ساعت با ترتیب چرخشی تا هیچ‌کدام گرسنه نماند
-    const rest: Job<any>[] = [buyJob, exJob, nxJob, wbJob(14), wbJob(30), invJob, pfJob, cfJob, rfnJob];
+    const rest: Job<any>[] = [buyJob, exJob, nxJob, wbJob(14), wbJob(30), invJob, pfJob, cfJob, rfnJob, appJob];
     const shift = Math.floor(now / HOUR) % rest.length;
     const order: Job<any>[] = [payJob, lowJob, ...rest.slice(shift), ...rest.slice(0, shift)];
     const pbuyOk = await ensurePbuy(c);
