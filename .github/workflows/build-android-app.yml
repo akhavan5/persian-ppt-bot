@@ -12,9 +12,10 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       # شبکه‌ی تبلیغاتی هر فروشگاه: GitHub → Settings → Secrets and variables → Actions → تب Variables
-      # مقدارهای مجاز: tapsell | adivery | none   (خالی = پیش‌فرض: بازار tapsell، مایکت adivery)
+      # مقدارهای مجاز: tapsell | adivery | both | none   (خالی = پیش‌فرض: بازار tapsell، مایکت adivery)
       BAZAAR_ADS: ${{ vars.BAZAAR_ADS }}
       MYKET_ADS: ${{ vars.MYKET_ADS }}
+      ADS_TAPSELL_PERCENT: ${{ vars.ADS_TAPSELL_PERCENT }}
       # نسخه‌ی SDK تپسل (اختیاری؛ خالی = 1.4.0-alpha04). مثال: 1.3.0 (آخرین پایدار)
       TAPSELL_VERSION: ${{ vars.TAPSELL_VERSION }}
     steps:
@@ -46,7 +47,7 @@ jobs:
       - name: Show ad networks
         run: |
           B="${BAZAAR_ADS:-tapsell}"; M="${MYKET_ADS:-adivery}"
-          echo "Ads: bazaar=$B  myket=$M"
+          echo "Ads: bazaar=$B  myket=$M  tapsell%=${ADS_TAPSELL_PERCENT:-50}"
           echo "### Ad networks" >> "$GITHUB_STEP_SUMMARY"
           echo "- Bazaar: \`$B\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Myket: \`$M\`" >> "$GITHUB_STEP_SUMMARY"
