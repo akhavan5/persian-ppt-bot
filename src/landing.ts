@@ -66,7 +66,9 @@ export const MEDIAAD_CONTENT_SLOT = `<div id="mediaad-X2V5O" ></div>`;
 export const MEDIAAD_STICKY_SLOT = `<div id="mediaad-3e9jx" ></div>
 <div id="mediaad-jgzw8"></div>
 <div id="mediaad-DAqEP"></div>
-<div id="mediaad-v9vV2"></div>`;
+<div id="mediaad-v9vV2"></div>
+<div id="mediaad-2vpgl" ></div>
+<div id="mediaad-y3OND" ></div>`;
 
 /** سربرگ‌های امنیتی و کش مشترک پاسخ‌های HTML ساخته‌شده در Worker. stale-while-revalidate: بازدید بعد از انقضا هم فوری جواب می‌گیرد. */
 export const HTML_HEADERS: Record<string, string> = {
