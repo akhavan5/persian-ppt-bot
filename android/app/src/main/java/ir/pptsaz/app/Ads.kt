@@ -23,7 +23,9 @@ import kotlinx.coroutines.launch
  * نقطه‌ی ورود تبلیغات اپ؛ بقیه‌ی کد فقط با این شیء (و AdsNative) کار دارد.
  * شبکه‌ی تبلیغاتی هر فروشگاه در زمان بیلد با متغیرهای گیت‌هاب BAZAAR_ADS / MYKET_ADS تعیین می‌شود (BuildConfig.ADS_NETWORK):
  * tapsell (TapsellAds) یا adivery (AdiveryAds).
- * معمولاً فقط یکی روشن است؛ اگر هر دو روشن باشند، ابتدا تپسل و در صورت آماده‌نبودنش ادیوری استفاده می‌شود.
+ * معمولاً فقط یکی روشن است. وقتی هر دو روشن باشند (مقدار both)، تقسیم «به ازای نمایش» است: برای هر نوع تبلیغ (آنی، جایزه‌ای، بنر، همسان)
+ * شمارنده‌ی نمایش‌های واقعی هر شبکه در گوشی ذخیره می‌شود و نمایش بعدی به شبکه‌ای می‌رسد که از سهم هدفش (BuildConfig.ADS_TAPSELL_PERCENT، پیش‌فرض ۵۰) عقب‌تر است.
+ * اگر شبکه‌ی انتخاب‌شده آماده نبود، دیگری نمایش می‌دهد و همان در شمارنده ثبت می‌شود؛ پس نسبت خودش اصلاح می‌شود.
  * - کاربر پولی تبلیغ بنری/آنی/همسان نمی‌بیند؛ ویدئو جایزه‌ای برای همه اختیاری است و هر ۵ ویدئو = ۱ اعتبار (سرور: /api/ad-reward).
  * - هر خطای SDK بی‌صدا نادیده گرفته می‌شود تا اپ کرش نکند.
  */
@@ -33,6 +35,36 @@ object Ads {
     val rewardedOn get() = TapsellAds.rewardedOn || AdiveryAds.rewardedOn
 
     fun adFree(): Boolean = false
+
+    /** سهم تپسل از نمایش‌ها (٪)؛ با متغیر محیطی ADS_TAPSELL_PERCENT در بیلد عوض می‌شود. */
+    private val TAPSELL_PERCENT get() = BuildConfig.ADS_TAPSELL_PERCENT
+
+    /**
+     * تقسیم به ازای نمایش: آیا نمایش بعدی از نوع [kind] باید اول از تپسل امتحان شود؟
+     * شمارنده‌ی نمایش‌های واقعی هر شبکه برای هر نوع تبلیغ در SharedPreferences نگه داشته می‌شود؛
+     * تپسل وقتی انتخاب می‌شود که سهمش از نمایش‌های تا الان کمتر از ADS_TAPSELL_PERCENT باشد (با ۵۰ ⇒ یکی‌درمیان).
+     * این تابع فقط می‌خواند؛ بعد از نمایش واقعی باید [countShown] صدا زده شود.
+     */
+    internal fun tapsellFirst(ctx: Context, kind: String): Boolean {
+        return try {
+            val p = ctx.getSharedPreferences("ads", Context.MODE_PRIVATE)
+            val t = p.getInt("shown_t_$kind", 0)
+            val a = p.getInt("shown_a_$kind", 0)
+            t.toLong() * 100 < TAPSELL_PERCENT.toLong() * (t + a + 1)
+        } catch (_: Throwable) { true }
+    }
+
+    /** ثبت یک نمایش واقعی برای شبکه‌ی [tapsell] (true = تپسل، false = ادیوری) در نوع [kind]. */
+    internal fun countShown(ctx: Context, kind: String, tapsell: Boolean) {
+        try {
+            val p = ctx.getSharedPreferences("ads", Context.MODE_PRIVATE)
+            var t = p.getInt("shown_t_$kind", 0)
+            var a = p.getInt("shown_a_$kind", 0)
+            if (tapsell) t++ else a++
+            if (t + a > 1_000_000) { t /= 2; a /= 2 } // جلوگیری از سرریز؛ نسبت حفظ می‌شود
+            p.edit().putInt("shown_t_$kind", t).putInt("shown_a_$kind", a).apply()
+        } catch (_: Throwable) {}
+    }
 
     /** در onCreate اکتیویتی صدا زده شود. */
     fun start(activity: Activity) {
@@ -50,8 +82,17 @@ object Ads {
             val now = System.currentTimeMillis()
             val last = prefs.getLong("interstitial_at", 0L)
             if (now - last in 0 until INTERSTITIAL_MIN_GAP_MS) return
-            val shown = TapsellAds.showInterstitialIfReady(activity) || AdiveryAds.showInterstitialIfReady()
-            if (shown) prefs.edit().putLong("interstitial_at", now).apply()
+            val tFirst = tapsellFirst(activity, "interstitial")
+            val byTapsell: Boolean? =
+                if (tFirst) {
+                    if (TapsellAds.showInterstitialIfReady(activity)) true else if (AdiveryAds.showInterstitialIfReady()) false else null
+                } else {
+                    if (AdiveryAds.showInterstitialIfReady()) false else if (TapsellAds.showInterstitialIfReady(activity)) true else null
+                }
+            if (byTapsell != null) {
+                countShown(activity, "interstitial", byTapsell)
+                prefs.edit().putLong("interstitial_at", now).apply()
+            }
         } catch (_: Throwable) {}
     }
 
@@ -67,9 +108,12 @@ object Ads {
      */
     fun showRewarded(activity: Activity, onReward: () -> Unit, onFail: () -> Unit, onNoReward: () -> Unit = {}) {
         try {
+            val tFirst = tapsellFirst(activity, "rewarded")
+            val tReady = TapsellAds.rewardedReady()
+            val aReady = AdiveryAds.rewardedReady()
             when {
-                TapsellAds.rewardedReady() -> TapsellAds.showRewarded(activity, onReward, onFail)
-                AdiveryAds.rewardedReady() -> AdiveryAds.showRewarded(onReward, onNoReward)
+                tReady && (tFirst || !aReady) -> { countShown(activity, "rewarded", true); TapsellAds.showRewarded(activity, onReward, onFail) }
+                aReady -> { countShown(activity, "rewarded", false); AdiveryAds.showRewarded(onReward, onNoReward) }
                 else -> {
                     TapsellAds.showRewarded(activity, onReward) {} // فقط بارگذاری را شروع می‌کند
                     AdiveryAds.showRewarded(onReward) {}           // فقط prepare دوباره (در صورت لزوم)
@@ -84,7 +128,14 @@ object Ads {
     @Composable
     fun Banner(paid: Boolean, modifier: Modifier = Modifier) {
         if (!bannerOn || paid) return
-        if (TapsellAds.bannerOn) TapsellAds.Banner(modifier) else AdiveryAds.Banner(modifier)
+        val ctx = LocalContext.current
+        // remember: هر بار که بنر در صفحه ساخته می‌شود یک «نمایش» حساب می‌شود؛ با recompose عوض نمی‌شود تا بنر از نو بارگذاری نشود
+        val useTapsell = remember {
+            val t = TapsellAds.bannerOn && (!AdiveryAds.bannerOn || tapsellFirst(ctx, "banner"))
+            if (TapsellAds.bannerOn && AdiveryAds.bannerOn) countShown(ctx, "banner", t)
+            t
+        }
+        if (useTapsell) TapsellAds.Banner(modifier) else AdiveryAds.Banner(modifier)
     }
 
     // ---------------------------------------------------------------- کارت «ویدئو ببین، اعتبار بگیر»

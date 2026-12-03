@@ -14,9 +14,12 @@ val hasKeystore = !ksFile.isNullOrEmpty() && !ksPass.isNullOrEmpty()
 
 // ---------------------------------------------------------------- شبکه‌ی تبلیغاتی هر فروشگاه
 // هر فروشگاه دقیقاً یک شبکه‌ی تبلیغاتی دارد که با «متغیر» (Variables) مخزن گیت‌هاب تعیین می‌شود:
-//   BAZAAR_ADS = tapsell | adivery | none   (خالی = tapsell)
-//   MYKET_ADS  = tapsell | adivery | none   (خالی = adivery)
-val adNetworks = listOf("tapsell", "adivery", "none")
+//   BAZAAR_ADS = tapsell | adivery | both | none   (خالی = tapsell)
+//   MYKET_ADS  = tapsell | adivery | both | none   (خالی = adivery)
+//   both = هر دو شبکه در اپ هست و کاربران بین آن‌ها تقسیم می‌شوند (سهم تپسل: ADS_TAPSELL_PERCENT، پیش‌فرض ۵۰٪)
+val adNetworks = listOf("tapsell", "adivery", "both", "none")
+fun usesTapsell(net: String) = net == "tapsell" || net == "both"
+fun usesAdivery(net: String) = net == "adivery" || net == "both"
 fun adNetworkOf(envName: String, default: String): String {
     val v = (System.getenv(envName) ?: "").trim().lowercase()
     if (v.isEmpty()) return default
@@ -68,8 +71,8 @@ android {
         applicationId = "ir.pptsaz.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.1.0"
+        versionCode = 12
+        versionName = "1.1.1"
         manifestPlaceholders["TapsellMediationAppKey"] = if (tapsellReal) tapsellKeyEnv else tapsellTestKey
         // اعلان FCM: از متغیرهای محیطی (GitHub Secrets) می‌آید؛ خالی = اعلان خاموش. فایل google-services.json لازم نیست.
         // آنالیتیکس (GA4/Firebase): SDK شناسه‌ی اپ را از منبع google_app_id می‌خواند؛ چون پلاگین google-services نداریم، از همان FIREBASE_APP_ID می‌سازیم
@@ -104,7 +107,7 @@ android {
 
     // برای هر فروشگاه فقط یکی از این دو پوشه کامپایل می‌شود: پیاده‌ی واقعی تپسل (اگر شبکه‌ی آن فروشگاه tapsell است) یا نسخه‌ی خالی هم‌API
     for ((store, net) in storeAds) {
-        sourceSets.getByName(store).java.srcDir(if (net == "tapsell") "src/tapsell/java" else "src/tapsellOff/java")
+        sourceSets.getByName(store).java.srcDir(if (usesTapsell(net)) "src/tapsell/java" else "src/tapsellOff/java")
     }
 
     signingConfigs {
@@ -157,13 +160,14 @@ androidComponents {
         fun bool(k: String, v: Boolean) { fields.put(k, BuildConfigField("boolean", v.toString(), null)) }
 
         // تپسل: در release فقط با TAPSELL_APP_KEY روشن است؛ در debug با کلیدهای تست
-        val tapsellOn = net == "tapsell" && (debug || tapsellReal)
+        val tapsellOn = usesTapsell(net) && (debug || tapsellReal)
         // ادیوری: در release فقط با ADIVERY_APP_ID روشن است؛ در debug با شناسه‌های تست
-        val adApp = if (net == "adivery") env("ADIVERY_APP_ID") else ""
-        val adiveryOn = net == "adivery" && (debug || adApp.isNotEmpty())
+        val adApp = if (usesAdivery(net)) env("ADIVERY_APP_ID") else ""
+        val adiveryOn = usesAdivery(net) && (debug || adApp.isNotEmpty())
 
         bool("ADS_ENABLED", tapsellOn || adiveryOn)
         str("ADS_NETWORK", net)
+        fields.put("ADS_TAPSELL_PERCENT", BuildConfigField("int", (System.getenv("ADS_TAPSELL_PERCENT") ?: "").trim().toIntOrNull()?.coerceIn(0, 100)?.toString() ?: "50", null))
 
         bool("TAPSELL_ENABLED", tapsellOn)
         // فقط برای عیب‌یابی: نسخه‌ی SDK و شکل کلید برنامه (طول و UUID‌بودن؛ خود کلید هرگز در اپ نمی‌آید)
@@ -171,7 +175,7 @@ androidComponents {
         str("TAPSELL_SDK", tapsellVersion)
         str("TAPSELL_KEY_INFO", "len${usedKey.length}" + if (usedKey.count { it == '-' } == 4) "-uuid" else "-notuuid")
         for ((k, test, _) in tapsellZones) {
-            str(k, if (net != "tapsell") "" else env(k).ifEmpty { if (debug) test else "" })
+            str(k, if (!usesTapsell(net)) "" else env(k).ifEmpty { if (debug) test else "" })
         }
 
         bool("ADIVERY_ENABLED", adiveryOn)
@@ -181,7 +185,7 @@ androidComponents {
         }
 
         if (net != "none" && !debug && !tapsellOn && !adiveryOn) {
-            logger.warn("⚠ ads: $store=$net ولی شناسه‌ی release ست نشده؛ تبلیغ این نسخه خاموش است (${if (net == "tapsell") "TAPSELL_APP_KEY" else "ADIVERY_APP_ID"})")
+            logger.warn("⚠ ads: $store=$net ولی شناسه‌ی release ست نشده؛ تبلیغ این نسخه خاموش است (${when (net) { "tapsell" -> "TAPSELL_APP_KEY"; "adivery" -> "ADIVERY_APP_ID"; else -> "TAPSELL_APP_KEY / ADIVERY_APP_ID" }})")
         }
     }
 }
@@ -226,7 +230,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-ads-identifier:18.0.1")
     // تبلیغات تپسل (Mediation) — فقط در فروشگاه‌هایی وارد اپ می‌شود که شبکه‌شان tapsell است (BAZAAR_ADS / MYKET_ADS)
     for ((store, net) in storeAds) {
-        if (net == "tapsell") {
+        if (usesTapsell(net)) {
             "${store}Implementation"("ir.tapsell:tapsell:$tapsellVersion")
             "${store}Implementation"("ir.tapsell.mediation.adapter:legacy:$tapsellVersion")
         }

@@ -26,16 +26,17 @@ Secrets: `ANDROID_KEYSTORE_B64` و `ANDROID_KEYSTORE_PASSWORD` (alias کلید: 
 محلی: `gradle -p android testBazaarDebugUnitTest`
 
 
-## تبلیغات (هر فروشگاه یک شبکه)
+## تبلیغات (هر فروشگاه یک شبکه، یا هر دو با تقسیم کاربران)
 
 شبکه‌ی تبلیغاتی هر فروشگاه با **Variable** مخزن گیت‌هاب تعیین می‌شود (GitHub → Settings → Secrets and variables → Actions → تب **Variables**):
 
 | متغیر | پیش‌فرض (اگر خالی باشد) | مقدارهای مجاز |
 |---|---|---|
-| `BAZAAR_ADS` | `tapsell` | `tapsell` · `adivery` · `none` |
-| `MYKET_ADS` | `adivery` | `tapsell` · `adivery` · `none` |
+| `BAZAAR_ADS` | `tapsell` | `tapsell` · `adivery` · `both` · `none` |
+| `MYKET_ADS` | `adivery` | `tapsell` · `adivery` · `both` · `none` |
+| `ADS_TAPSELL_PERCENT` | `50` | عدد ۰ تا ۱۰۰؛ فقط وقتی فروشگاهی `both` است: سهم تپسل از نمایش‌ها (٪) |
 
-برای عوض‌کردن: مقدار متغیر را عوض کنید و workflow را دوباره Run کنید. `none` تبلیغ آن فروشگاه را کاملاً خاموش می‌کند. مقدار نامعتبر بیلد را با پیام خطای واضح متوقف می‌کند.
+برای عوض‌کردن: مقدار متغیر را عوض کنید و workflow را دوباره Run کنید. `none` تبلیغ آن فروشگاه را کاملاً خاموش می‌کند. `both` هر دو SDK را وارد اپ می‌کند و تقسیم به ازای هر نمایش است: برای هر نوع تبلیغ (آنی، جایزه‌ای، بنر، همسان) شمارنده‌ی نمایش هر شبکه در گوشی ذخیره می‌شود و نمایش بعدی به شبکه‌ای می‌رسد که از سهم هدفش عقب‌تر است (با ۵۰ یکی‌درمیان). اگر شبکه‌ی انتخاب‌شده آماده نبود، دیگری نمایش می‌دهد و همان شمارش می‌شود. برای `both` باید Secretهای هر دو شبکه (`TAPSELL_*` و `ADIVERY_*`) ست باشند. متغیر `ADS_TAPSELL_PERCENT` را هم باید به بخش env مرحله‌ی Build APK در workflow اضافه کنید (در فایل workflow همراه این تغییرات اضافه شده است). مقدار نامعتبر بیلد را با پیام خطای واضح متوقف می‌کند.
 
 **Secrets لازم** (بدون APP_ID/APP_KEY در release تبلیغ آن شبکه خاموش می‌ماند؛ هر جایگاهِ خالی هم فقط همان نوع تبلیغ را خاموش می‌کند):
 - تپسل: `TAPSELL_APP_KEY`، `TAPSELL_BANNER_ZONE`، `TAPSELL_INTERSTITIAL_ZONE`، `TAPSELL_INTERSTITIAL_BANNER_ZONE`، `TAPSELL_NATIVE_BANNER_ZONE`، `TAPSELL_NATIVE_VIDEO_ZONE`، `TAPSELL_REWARDED_ZONE`
