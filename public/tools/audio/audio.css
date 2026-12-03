@@ -1,0 +1,15 @@
+/* ===== ابزارهای صدا (/tools/audio/*) — روی tools.css و persian.css اضافه می‌شود ===== */
+.wave{display:block;width:100%;height:140px;border:1px solid var(--line);border-radius:12px;background:#fff;touch-action:none;cursor:ew-resize;margin-top:10px}
+.rec{display:flex;align-items:center;gap:14px;justify-content:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:16px;background:#fff;padding:18px;text-align:center}
+.rec .time{font-size:2.4rem;font-weight:800;direction:ltr;font-variant-numeric:tabular-nums}
+.rec .dot{width:14px;height:14px;border-radius:50%;background:#98a2b3;display:inline-block}
+.rec.live .dot{background:#d92d20;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+.meter{height:10px;border-radius:99px;background:var(--line);overflow:hidden;flex:1 1 100%}
+.meter i{display:block;height:100%;width:0;background:var(--primary);transition:width .08s}
+.aout{display:grid;gap:8px}
+.aout audio{width:100%}
+.aout .row2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.fitem .nm{direction:auto}
+.inline input[type=number],.opts input[type=number]{direction:ltr}
+.range{width:100%}
