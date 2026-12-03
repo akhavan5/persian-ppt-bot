@@ -141,7 +141,7 @@
 - [محاسبه‌ی زمان سخنرانی](https://pptsaz.ir/tools/speech-time-calculator): شمار کلمه و زمان صحبت از روی متن
 - [مولد موضوع پاورپوینت](https://pptsaz.ir/tools/powerpoint-topic-generator): موضوع برای مدرسه، دانشگاه و کار
 
-## ابزارهای PDF (رایگان، پردازش کامل در مرورگر؛ فایل آپلود نمی‌شود)
+## ابزارهای PDF (رایگان و بدون نیاز به ثبت‌نام؛ نتیجه‌ی آنی در مرورگر)
 - [ابزارهای PDF آنلاین رایگان](https://pptsaz.ir/tools/pdf): فهرست ده ابزار PDF
 - [ادغام PDF آنلاین و رایگان](https://pptsaz.ir/tools/pdf/merge-pdf): چند فایل PDF را به ترتیب دلخواه در یک فایل ادغام کن.
 - [جدا کردن صفحه‌های PDF](https://pptsaz.ir/tools/pdf/split-pdf): PDF را صفحه‌به‌صفحه یا بازه‌به‌بازه به چند فایل تقسیم کن.
@@ -167,7 +167,7 @@
 - [ساخت فاوآیکون (favicon) آنلاین](https://pptsaz.ir/tools/image/favicon-generator): بسته‌ی کامل فاوآیکون (ICO، PNG، manifest) از عکس، حرف یا ایموجی.
 - [ساخت کلاژ عکس آنلاین](https://pptsaz.ir/tools/image/photo-collage-maker): چند عکس را با چیدمان آماده، فاصله و گوشه‌گرد در یک تصویر ترکیب کن.
 
-## ابزارهای فایل آفیس (رایگان، پردازش کامل در مرورگر؛ فایل آپلود نمی‌شود)
+## ابزارهای فایل آفیس (رایگان و بدون نیاز به ثبت‌نام؛ نتیجه‌ی آنی در مرورگر)
 - [ابزارهای فایل آفیس آنلاین رایگان](https://pptsaz.ir/tools/office): فهرست شش ابزار PPTX، DOCX و XLSX
 - [استخراج متن و یادداشت از پاورپوینت (PPTX)](https://pptsaz.ir/tools/office/extract-pptx-text): متن و یادداشت سخنران همه‌ی اسلایدهای PPTX را کپی یا دانلود کن.
 - [استخراج عکس از PPTX و DOCX](https://pptsaz.ir/tools/office/extract-office-images): عکس‌های اصلی PPTX و DOCX را با نام بر اساس شماره‌ی اسلاید بگیر.
@@ -176,7 +176,7 @@
 - [کم‌حجم کردن پاورپوینت (PPTX)](https://pptsaz.ir/tools/office/compress-pptx): عکس‌های سنگین PPTX را فشرده کن تا حجم فایل ارائه کم شود.
 - [تبدیل XLSX و CSV به جدول متنی](https://pptsaz.ir/tools/office/xlsx-csv-to-text-table): XLSX یا CSV را به جدول Markdown، HTML، متن یا TSV تبدیل کن.
 
-## ابزارهای متن فارسی (رایگان، پردازش کامل در مرورگر؛ متن آپلود نمی‌شود)
+## ابزارهای متن فارسی (رایگان و بدون نیاز به ثبت‌نام؛ نتیجه‌ی آنی در مرورگر)
 - [ابزارهای متن فارسی آنلاین رایگان](https://pptsaz.ir/tools/persian): فهرست هشت ابزار تاریخ، عدد، شمارش و ویرایش متن
 - [تبدیل تاریخ شمسی و میلادی](https://pptsaz.ir/tools/persian/shamsi-miladi-date-converter): تاریخ شمسی و میلادی را به هم تبدیل کن؛ با روز هفته، سال کبیسه و فاصله تا امروز.
 - [تبدیل عدد به حروف فارسی](https://pptsaz.ir/tools/persian/number-to-persian-words): عدد و مبلغ را به حروف فارسی بنویس؛ با تومان، ریال، اعشار، ترتیبی و چند عدد همزمان.
@@ -187,7 +187,7 @@
 - [تبدیل Markdown به متن ساده](https://pptsaz.ir/tools/persian/markdown-to-plain-text): علامت‌های Markdown را از متن بردار و متن ساده برای ورد و پیام‌رسان بگیر.
 - [تبدیل CSV به جدول Markdown](https://pptsaz.ir/tools/persian/csv-to-markdown-table): CSV یا جدول کپی‌شده از اکسل را به جدول Markdown مرتب و هم‌تراز تبدیل کن.
 
-## ابزارهای ارائه‌دهنده (رایگان، پردازش کامل در مرورگر؛ چیزی آپلود نمی‌شود)
+## ابزارهای ارائه‌دهنده (رایگان و بدون نیاز به ثبت‌نام؛ نتیجه‌ی آنی در مرورگر)
 - [ابزارهای ارائه‌دهنده رایگان](https://pptsaz.ir/tools/presenter): فهرست شش ابزار زمان، رنگ، اندازه و منبع ارائه
 - [زمان‌سنج ارائه (شمارش معکوس)](https://pptsaz.ir/tools/presenter/presentation-timer): شمارش معکوس بزرگ برای ارائه، با هشدار پایان، صدا، اضافه‌زمان و حالت تمام‌صفحه.
 - [بررسی کنتراست رنگ متن و پس‌زمینه](https://pptsaz.ir/tools/presenter/text-background-contrast-checker): نسبت کنتراست متن و پس‌زمینه را با استاندارد WCAG بسنج و رنگ خواناتر بگیر.
@@ -196,7 +196,7 @@
 - [ساخت فهرست ارجاع APA](https://pptsaz.ir/tools/presenter/apa-reference-generator): ارجاع APA ویرایش ۷ و ارجاع درون‌متنی را از فرم بساز؛ فارسی و انگلیسی، با فهرست الفبایی.
 - [ساخت جدول زمانی (Timeline) متنی](https://pptsaz.ir/tools/presenter/timeline-text-generator): فهرست تاریخ و رویداد را به خط زمانی متنی، جدول Markdown یا Mermaid تبدیل کن.
 
-## ابزارهای صدا (رایگان، پردازش کامل در مرورگر؛ فایل آپلود نمی‌شود)
+## ابزارهای صدا (رایگان و بدون نیاز به ثبت‌نام؛ نتیجه‌ی آنی در مرورگر)
 - [ابزارهای صدای آنلاین رایگان](https://pptsaz.ir/tools/audio): فهرست پنج ابزار ضبط، تبدیل و ویرایش صدا
 - [ضبط ویس و صدا در مرورگر](https://pptsaz.ir/tools/audio/voice-recorder): با میکروفون در مرورگر ویس ضبط کن؛ توقف و ادامه، پخش، دانلود و تبدیل به WAV یا MP3.
 - [تبدیل WAV به MP3](https://pptsaz.ir/tools/audio/wav-to-mp3): WAV را با موتور LAME به MP3 کم‌حجم تبدیل کن؛ چند فایل، انتخاب کیفیت و دانلود ZIP.
