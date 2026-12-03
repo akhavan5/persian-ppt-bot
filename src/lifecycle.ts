@@ -30,7 +30,7 @@ import { faDate, firstName, render } from "./plan-notify";
 import { buyKbFor, miniappUrl } from "./deck-service";
 import { extraButtons } from "./extras";
 import { PLANS } from "./payment";
-import { AD_REWARD_CREDITS, AD_REWARD_DAILY_MAX, AD_REWARD_EVERY, CONTACT_CREDITS, CONTACT_REWARD_NOTE, DAILY_FREE_CREDITS, FREE_MAX_IMAGES, FREE_MAX_SLIDES } from "./settings";
+import { AD_REWARD_CREDITS, AD_REWARD_EVERY, CONTACT_CREDITS, CONTACT_REWARD_NOTE, DAILY_FREE_CREDITS, FREE_MAX_IMAGES, FREE_MAX_SLIDES } from "./settings";
 import { botUsername, inviteBody, inviteLinkFor, inviteMarkup, invitePlatform, webInviteLink } from "./invite-msg";
 import type { RefId } from "./settings";
 import { sendWebPush, webPushEnabled, type WebPushMsg } from "./webpush";
@@ -101,7 +101,6 @@ const TIP: Record<string, string> = {
   "winback": "موضوع ندارم؟ ایده‌ی بالا را کپی کن و بفرست؛ ۱ تا ۲ دقیقه بعد فایل آماده است.",
   "profile-gift": "فقط یک کد یک‌بارمصرف تا اعتبار هدیه‌ات.",
   "referral-invitee": "با ساخت اولین ارائه‌ات، دوستت هم یک قدم به اعتبار هدیه‌اش نزدیک‌تر می‌شود.",
-  "app-install": "دیدن ویدئو کاملاً اختیاری است؛ ساخت ارائه با اعتبار رایگان روزانه و پلن‌ها مثل قبل کار می‌کند.",
 };
 /** ایمیل یک اعلان با کمپین، بلوک تبلیغی و نکته‌ی پیش‌فرضش (فیلدهای خودِ اعلان اولویت دارند) */
 const mailOf = (n: Note) => render0(n);
@@ -779,11 +778,8 @@ const APP_PER_RUN = 5;
 const APP_PER_DAY = 60;
 const APP_STORES: [string, string][] = [["کافه‌بازار", "https://cafebazaar.ir/app/ir.pptsaz.app"], ["مایکت", "https://myket.ir/app/ir.pptsaz.app"]];
 const videoOn = () => AD_REWARD_EVERY > 0 && AD_REWARD_CREDITS > 0;
-/** «هر ۵ ویدئوی کوتاه = ۱ اعتبار رایگان (حداکثر ۱ اعتبار در روز)» از ثابت‌های سرور */
-const videoLine = () => {
-  const perDay = Math.max(1, Math.floor(AD_REWARD_DAILY_MAX / AD_REWARD_EVERY)) * AD_REWARD_CREDITS;
-  return `هر ${toFa(String(AD_REWARD_EVERY))} ویدئوی کوتاه = ${toFa(String(AD_REWARD_CREDITS))} اعتبار رایگان (حداکثر ${toFa(String(perDay))} اعتبار در روز)`;
-};
+/** «هر ۵ ویدئوی کوتاه = ۱ اعتبار رایگان» از ثابت‌های سرور */
+const videoLine = () => `هر ${toFa(String(AD_REWARD_EVERY))} ویدئوی کوتاه = ${toFa(String(AD_REWARD_CREDITS))} اعتبار رایگان`;
 const hasChannel = `(EXISTS (SELECT 1 FROM kv t WHERE t.k = 'w2tg:' || x.u)
     OR EXISTS (SELECT 1 FROM kv p WHERE p.k = 'wps:' || x.u AND (p.exp IS NULL OR p.exp > ?1))
     OR EXISTS (SELECT 1 FROM kv w WHERE w.k = 'wu:' || x.u AND COALESCE(json_extract(w.v,'$.email'), '') <> ''))`;
@@ -833,6 +829,7 @@ LIMIT MIN(?3, MAX(0, ?5 - COALESCE((SELECT CAST(m.v AS INTEGER) FROM kv m WHERE 
           href: APP_STORES[0][1], head: "اپ اندروید pptساز 📱", sub: `${firstName(k.name)}، ارائه‌ات را از روی گوشی هم بساز.`,
           paras: [...bullets, ...(login ? [login] : [])],
           rows: [["دریافت", "کافه‌بازار و مایکت"], ...(videoOn() ? [["اعتبار با ویدئو", videoLine()] as [string, string]] : [])],
+          tip: videoOn() ? "ویدئوی کوتاه ببین، اعتبار رایگان بگیر و ارائه‌ی بعدی‌ات را همین امروز بساز." : "فایل PPTX را همان‌جا دانلود کن و هر وقت خواستی در پاورپوینت ویرایش کن.",
           cta: "نصب از کافه‌بازار ←", cta2: { text: "نصب از مایکت", href: APP_STORES[1][1] },
           color: "#16a34a", foot: "این معرفی فقط یک‌بار فرستاده می‌شود. اپ iOS هم موجود است؛ لینکش در سایت است.", preview: videoOn() ? `اپ اندروید ${BRAND}؛ با دیدن ویدئو اعتبار رایگان بگیر.` : `اپ اندروید ${BRAND} را نصب کن.`,
         },
