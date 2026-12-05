@@ -281,6 +281,15 @@ struct ToolsView: View {
     @State private var editScanning = false
     @State private var ocrImporting = false
     @State private var ocrScanning = false
+    /// فایلی که برای «ذخیره در Files» به DocumentExporter داده می‌شود
+    @State private var exportItem: ToolsExportItem?
+
+    /// ShareLink فقط برگه‌ی اشتراک‌گذاری را نشان می‌دهد؛ این تابع فایل را واقعاً در Files ذخیره می‌کند.
+    private func saveToFiles(_ u: URL) { exportItem = ToolsExportItem(url: u) }
+    private func saveText(_ text: String, name: String) {
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do { try text.write(to: u, atomically: true, encoding: .utf8); saveToFiles(u) } catch { m.toast("ذخیره‌ی فایل انجام نشد") }
+    }
 
     private let kinds = [("stt", "ویس و فایل صوتی به متن"), ("meeting", "پیاده‌سازی جلسه (با تفکیک گوینده)")]
     private let langs = [("fa", "فارسی"), ("en", "English"), ("auto", "تشخیص خودکار")]
@@ -304,6 +313,7 @@ struct ToolsView: View {
             .navigationTitle("ابزارها")
         }
         .task { await t.loadInfo() }
+        .sheet(item: $exportItem) { DocumentExporter(url: $0.url) }
         .fileImporter(isPresented: $importing, allowedContentTypes: audioTypes) { res in
             guard case .success(let url) = res else { return }
             if let e = t.importFile(url) { m.toast(e) }
@@ -454,8 +464,12 @@ struct ToolsView: View {
                     .buttonStyle(SoftButtonStyle())
             }
             if !r.segments.isEmpty {
-                ShareLink(item: srt(r.segments)) { Label("🎬 زیرنویس SRT", systemImage: "captions.bubble") }
-                    .buttonStyle(SoftButtonStyle())
+HStack(spacing: 10) {
+                    Button { saveText(srt(r.segments), name: "subtitle.srt") } label: { Label("ذخیره‌ی SRT در Files", systemImage: "folder.badge.plus") }
+                        .buttonStyle(SoftButtonStyle())
+                    ShareLink(item: srt(r.segments)) { Label("🎬 اشتراک‌گذاری SRT", systemImage: "captions.bubble") }
+                        .buttonStyle(SoftButtonStyle())
+                }
             }
             if !r.note.isEmpty { Text(r.note).font(.caption).foregroundColor(.secondary) }
         }
@@ -562,7 +576,7 @@ struct ToolsView: View {
                 Text("✅ عکس آماده است").font(.headline)
                 if let ui = t.imgImage { Image(uiImage: ui).resizable().scaledToFit().cornerRadius(12) }
                 HStack(spacing: 10) {
-                    if let u = t.imgFile { ShareLink(item: u) { Label("ارسال/ذخیره", systemImage: "square.and.arrow.up") }.buttonStyle(SoftButtonStyle()) }
+                    if let u = t.imgFile { ShareLink(item: u) { Label("اشتراک‌گذاری", systemImage: "square.and.arrow.up") }.buttonStyle(SoftButtonStyle()) }
                     Button {
                         if let ui = t.imgImage { UIImageWriteToSavedPhotosAlbum(ui, nil, nil, nil); m.toast("در گالری ذخیره شد") }
                     } label: { Label("ذخیره در گالری", systemImage: "photo.badge.plus") }.buttonStyle(SoftButtonStyle())
@@ -641,7 +655,10 @@ struct ToolsView: View {
                         }
                     }
                     HStack(spacing: 10) {
-                        if let u = t.ocrFile { ShareLink(item: u) { Label("ارسال/ذخیره‌ی اکسل", systemImage: "square.and.arrow.up") }.buttonStyle(SoftButtonStyle()) }
+                        if let u = t.ocrFile {
+                            Button { saveToFiles(u) } label: { Label("ذخیره‌ی اکسل در Files", systemImage: "folder.badge.plus") }.buttonStyle(SoftButtonStyle())
+                            ShareLink(item: u) { Label("اشتراک‌گذاری اکسل", systemImage: "square.and.arrow.up") }.buttonStyle(SoftButtonStyle())
+                        }
                         Button { UIPasteboard.general.string = r.text.split(separator: "\n", omittingEmptySubsequences: false).map { $0.replacingOccurrences(of: " | ", with: "\t") }.joined(separator: "\n"); m.toast("کپی شد") } label: { Label("کپی جدول", systemImage: "doc.on.doc") }
                             .buttonStyle(SoftButtonStyle())
                     }
@@ -717,7 +734,10 @@ struct ToolsView: View {
                 HStack(spacing: 10) {
                     Button { t.togglePlay() } label: { Label(t.playing ? "توقف" : "پخش", systemImage: t.playing ? "pause.fill" : "play.fill") }
                         .buttonStyle(SoftButtonStyle())
-                    if let u = t.ttsFile { ShareLink(item: u) { Label("اشتراک‌گذاری فایل", systemImage: "square.and.arrow.up") }.buttonStyle(SoftButtonStyle()) }
+                    if let u = t.ttsFile {
+                        Button { saveToFiles(u) } label: { Label("ذخیره در Files", systemImage: "folder.badge.plus") }.buttonStyle(SoftButtonStyle())
+                        ShareLink(item: u) { Label("اشتراک‌گذاری فایل", systemImage: "square.and.arrow.up") }.buttonStyle(SoftButtonStyle())
+                    }
                 }
                 if !r.note.isEmpty { Text(r.note).font(.caption).foregroundColor(.secondary) }
             }
@@ -734,4 +754,10 @@ struct ToolsView: View {
     }
 
     private func clock(_ s: Int) -> String { Fa.digits(String(format: "%d:%02d", s / 60, s % 60)) }
+}
+
+/// برای `.sheet(item:)`؛ URL به‌تنهایی Identifiable نیست.
+struct ToolsExportItem: Identifiable {
+    let id = UUID()
+    let url: URL
 }

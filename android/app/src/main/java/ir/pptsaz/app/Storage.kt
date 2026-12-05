@@ -70,6 +70,39 @@ object Storage {
         return Saved(uri, mime, name, isPublic = Build.VERSION.SDK_INT >= 29)
     }
 
+
+    /**
+     * ذخیره‌ی عکس در گالری (Pictures/PptSaz) با MediaStore؛ بدون نیاز به مجوز، اندروید ۱۰+.
+     * اندروید ۷ تا ۹ نوشتن در پوشه‌ی عمومی بدون مجوز حافظه ممکن نیست؛ مثل بقیه‌ی فایل‌ها [save] صدا زده می‌شود
+     * و isPublic = false برمی‌گردد تا اپ «ذخیره در گوشی» را پیشنهاد دهد.
+     */
+    fun saveImage(ctx: Context, rawName: String, rawMime: String, bytes: ByteArray): Saved {
+        if (Build.VERSION.SDK_INT < 29) return save(ctx, rawName, rawMime, bytes)
+        val name = cleanName(rawName, rawMime)
+        val mime = rawMime.ifEmpty {
+            MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+        } ?: "image/png"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, mime)
+            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/PptSaz")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val resolver = ctx.contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IOException("insert failed")
+        try {
+            val out = resolver.openOutputStream(uri) ?: throw IOException("open failed")
+            out.use { it.write(bytes) }
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (e: Exception) {
+            try { resolver.delete(uri, null, null) } catch (_: Exception) {}
+            throw e
+        }
+        return Saved(uri, mime, name, isPublic = true)
+    }
+
     /**
      * کپی موقتی فایل در کش اپ با آدرس FileProvider؛ وقتی startActivity با آدرس MediaStore به SecurityException می‌خورد
      * (در اندروید ۱۱+ و به‌ویژه MIUI/HyperOS گاهی مالکیت ردیف Downloads عوض می‌شود) از این استفاده می‌شود.

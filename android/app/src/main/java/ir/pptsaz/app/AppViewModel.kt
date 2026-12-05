@@ -761,6 +761,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** ذخیره‌ی عکسِ ساخته‌شده در ابزارها در گالری گوشی (Pictures/PptSaz)؛ نتیجه با Event.FileReady به MainActivity می‌رسد. */
+    fun saveImage(name: String, mime: String, bytes: ByteArray) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) { Storage.saveImage(app, name, mime, bytes) }
+                _events.trySend(Event.FileReady(saved, share = false))
+            } catch (e: Exception) {
+                toast("ذخیره‌ی عکس انجام نشد")
+            }
+        }
+    }
+
+    /** ذخیره‌ی هر فایلِ ساخته‌شده در ابزارها (اکسل، صدا، زیرنویس …) در پوشه‌ی Downloads؛ نتیجه با Event.FileReady به MainActivity می‌رسد. */
+    fun saveBytes(name: String, mime: String, bytes: ByteArray) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) { Storage.save(app, name, mime, bytes) }
+                _events.trySend(Event.FileReady(saved, share = false))
+            } catch (e: Exception) {
+                toast("ذخیره‌ی فایل انجام نشد")
+            }
+        }
+    }
+
     fun download(fileId: String, share: Boolean = false, pkg: String? = null, caption: String = "") {
         viewModelScope.launch {
             // اگر نسخه‌ی محلی داریم، بدون اینترنت (و حتی بعد از ۲۴ ساعت) همان را در Downloads می‌گذاریم

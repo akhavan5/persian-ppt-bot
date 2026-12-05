@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -281,6 +282,8 @@ private fun srtStamp(x: Double): String {
     val ms = Math.round(x * 1000); val h = ms / 3_600_000; val m = (ms % 3_600_000) / 60_000; val s = (ms % 60_000) / 1000
     return "%02d:%02d:%02d,%03d".format(h, m, s, ms % 1000)
 }
+private const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
 private fun toSrt(segs: List<Api.Seg>): String =
     segs.mapIndexed { i, g -> "${i + 1}\n${srtStamp(g.s)} --> ${srtStamp(maxOf(g.e, g.s + 0.5))}\n${g.t}\n" }.joinToString("\n")
 
@@ -542,12 +545,13 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
                         Text("✅ صدا آماده است" + if (r.seconds > 0) " (${(r.seconds / 60).fa()}:${(r.seconds % 60).toString().padStart(2, '0').map { '۰' + (it - '0') }.joinToString("")})" else "", style = MaterialTheme.typography.titleMedium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { m.togglePlay() }) { Text(if (m.playing) "⏸ توقف" else "▶ پخش") }
+                            Button(onClick = { vm.saveBytes(r.name.ifBlank { "speech.mp3" }, r.mime, r.bytes) }) { Text("💾 ذخیره در گوشی") }
                             OutlinedButton(onClick = {
                                 m.ttsFile?.let { f ->
                                     val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
                                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = r.mime; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, null))
                                 }
-                            }) { Text("اشتراک‌گذاری فایل") }
+                            }) { Text("📤 اشتراک‌گذاری فایل") }
                         }
                         if (r.note.isNotBlank()) Text(r.note, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
@@ -615,12 +619,15 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
                                 }
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                r.xlsx?.let { xb ->
+                                    Button(onClick = { vm.saveBytes("table.xlsx", XLSX_MIME, xb) }) { Text("💾 ذخیره‌ی اکسل در گوشی") }
+                                }
                                 OutlinedButton(onClick = {
                                     m.ocrFile?.let { f ->
                                         val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
-                                        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, null))
+                                        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = XLSX_MIME; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, null))
                                     }
-                                }) { Text("📊 ارسال/ذخیره‌ی اکسل") }
+                                }) { Text("📤 اشتراک‌گذاری اکسل") }
                                 OutlinedButton(onClick = { clip.setText(AnnotatedString(r.text.lines().joinToString("\n") { it.replace(" | ", "\t") })); vm.toast("کپی شد") }) { Text("📋 کپی جدول") }
                             }
                         } else {
@@ -727,12 +734,14 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
                         Text("✅ عکس آماده است", style = MaterialTheme.typography.titleMedium)
                         m.imgBitmap?.let { Image(bitmap = it, contentDescription = "عکس ساخته‌شده", modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth) }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // ذخیره‌ی واقعی در گالری/دانلودهای گوشی (قبلاً فقط پنجره‌ی اشتراک‌گذاری باز می‌شد)
+                            Button(onClick = { vm.saveImage(r.name.ifBlank { "image.png" }, r.mime, r.bytes) }) { Text("💾 ذخیره در گوشی") }
                             OutlinedButton(onClick = {
                                 m.imgFile?.let { f ->
                                     val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
                                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = r.mime; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, null))
                                 }
-                            }) { Text("ارسال / ذخیره‌ی عکس") }
+                            }) { Text("📤 اشتراک‌گذاری") }
                             OutlinedButton(onClick = { clip.setText(AnnotatedString(r.prompt)); vm.toast("پرامپت کپی شد") }) { Text("📋 کپی پرامپت نهایی") }
                         }
                         if (r.note.isNotBlank()) Text(r.note, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
@@ -761,7 +770,8 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { clip.setText(AnnotatedString(cur)); vm.toast("کپی شد") }) { Text("📋 کپی") }
                             OutlinedButton(onClick = { share(cur) }) { Text("اشتراک‌گذاری") }
-                            if (r.segments.isNotEmpty()) OutlinedButton(onClick = { share(toSrt(r.segments)) }) { Text("🎬 زیرنویس SRT") }
+                            if (r.segments.isNotEmpty()) OutlinedButton(onClick = { share(toSrt(r.segments)) }) { Text("🎬 اشتراک‌گذاری SRT") }
+                            if (r.segments.isNotEmpty()) OutlinedButton(onClick = { vm.saveBytes("subtitle.srt", "application/x-subrip", toSrt(r.segments).toByteArray(Charsets.UTF_8)) }) { Text("💾 ذخیره‌ی SRT") }
                         }
                         if (r.note.isNotBlank()) Text(r.note, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
