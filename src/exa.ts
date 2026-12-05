@@ -54,12 +54,14 @@ export async function exaFetch(env: Env, path: "search" | "contents", payload: u
   const idx = keys.map((_, i) => i);
   const order = [...idx.filter((i) => !cooled[i]), ...idx.filter((i) => cooled[i])]; // کولدان‌ها آخرین فرصت
   const body = JSON.stringify(payload);
+  const base = String(env.EXA_BASE_URL ?? "").trim().replace(/\/+$/, "") || "https://api.exa.ai"; // اختیاری: آدرس رله اگر فایروال Exa مستقیم را بلاک کند
+  const relay = String(env.EXA_RELAY_TOKEN ?? "").trim();
 
   let last: Response | null = null;
   for (const i of order) {
-    const r = await fetch(`https://api.exa.ai/${path}`, {
+    const r = await fetch(`${base}/${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json", "user-agent": UA, "x-api-key": keys[i] }, // user-agent صریح: بدون آن فایروال Exa (کلودفلر) درخواست Worker را گاهی با ۴۰۳ HTML رد می‌کند
+      headers: { "content-type": "application/json", accept: "application/json", "user-agent": UA, "x-api-key": keys[i], ...(relay ? { "x-relay-token": relay } : {}) }, // user-agent صریح: بدون آن فایروال Exa (کلودفلر) درخواست Worker را گاهی با ۴۰۳ HTML رد می‌کند
       body,
       signal: AbortSignal.timeout(timeoutMs),
     });

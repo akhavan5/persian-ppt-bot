@@ -196,7 +196,9 @@ async function exa(env: Env, query: string, limit: number): Promise<Hit[]> {
   const base = { query: query.slice(0, 380), numResults: limit, excludeDomains: EXA_EXCLUDE, moderation: true, contents: { highlights: { maxCharacters: 1200 } } };
   let r = await exaFetch(env, "search", { ...base, type, systemPrompt: EXA_SYSTEM, outputSchema: EXA_OUTPUT }, EXA_TIMEOUT_MS);
   if (r.status === 400 || r.status === 403 || r.status === 422) { // پارامتری رد شد یا برای این حساب مجاز نیست (Deep، systemPrompt، outputSchema، moderation…): یک بار با کمترین پارامتر تا تحقیق از دست نرود
-    console.error("exa rich request rejected", r.status, "type:", type, exaErrBrief(await r.clone().text().catch(() => "")));
+    const why = exaErrBrief(await r.clone().text().catch(() => ""));
+    console.error("exa rich request rejected", r.status, "type:", type, why);
+    if (why.startsWith("[html-block]")) throw new Error(`exa ${r.status} blocked by firewall`); // بلاک شبکه است نه پارامتر؛ تکرار بی‌فایده است
     r = await exaFetch(env, "search", { query: base.query, numResults: limit, contents: { highlights: { maxCharacters: 1200 } } }, 20_000);
   }
   if (!r.ok) throw new Error(`exa ${r.status}`);

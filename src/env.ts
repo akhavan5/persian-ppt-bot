@@ -237,6 +237,9 @@ export interface Env {
   EXA_API_KEY?: string;
   /** نوع جستجوی Exa: deep (پیش‌فرض، عمیق‌تر؛ ۴ تا ۱۵ ثانیه، حدود ۰٫۰۱۲ دلار) | deep-lite (سبک‌تر، ~۴ ثانیه) | auto | lite (ارزان‌ترین) */
   EXA_SEARCH_TYPE?: string;
+  /** اختیاری: اگر فایروال Exa درخواست مستقیم Worker را بلاک کرد (۴۰۳ «Attention Required | Cloudflare»)، آدرس یک رله‌ی ساده (مثلاً Deno Deploy) که به api.exa.ai می‌فرستد؛ پیش‌فرض https://api.exa.ai. EXA_RELAY_TOKEN: رمز مشترک با رله (هدر x-relay-token) */
+  EXA_BASE_URL?: string;
+  EXA_RELAY_TOKEN?: string;
   /** ساخت ارائه از روی لینک (Tavily Extract): با داشتن TAVILY_API_KEY فعال است؛ LINK_SOURCE=off خاموش می‌کند.
    *  LINK_DAILY_LIMIT: سقف لینک در روز برای هر کاربر (پیش‌فرض ۱۰)؛ LINK_GLOBAL_DAILY: سقف کل سایت در روز (اختیاری، خالی = بدون سقف) */
   LINK_SOURCE?: string;
