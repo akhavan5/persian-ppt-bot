@@ -486,13 +486,15 @@ private fun VerticalDividerLine() {
     Box(Modifier.fillMaxHeight().width(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
 }
 
-private data class NavItem(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+private data class NavItem(val id: Int, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
 private val NAV = listOf(
-    NavItem("ساخت", AppIcons.Sparkles),
-    NavItem("فایل‌ها", AppIcons.Folder),
-    NavItem("تنظیمات", AppIcons.Tune),
-    NavItem("حساب", AppIcons.Person),
+    // شناسه‌ی تب‌ها ثابت می‌ماند (۳ = حساب در جاهای دیگر کد و اعلان‌ها استفاده شده)؛ «ابزارها» شناسه‌ی ۴ دارد ولی بعد از «تنظیمات» نمایش داده می‌شود
+    NavItem(0, "ساخت", AppIcons.Sparkles),
+    NavItem(1, "فایل‌ها", AppIcons.Folder),
+    NavItem(2, "تنظیمات", AppIcons.Tune),
+    NavItem(4, "ابزارها", AppIcons.Mic),
+    NavItem(3, "حساب", AppIcons.Person),
 )
 
 @Composable
@@ -538,10 +540,10 @@ fun MainScreen(st: UiState, vm: AppViewModel) {
                     }
                     HorizontalDivider(color = cs.outlineVariant)
                     NavigationBar(containerColor = cs.surface, tonalElevation = 0.dp) {
-                        NAV.forEachIndexed { i, item ->
+                        NAV.forEach { item ->
                             NavigationBarItem(
-                                selected = st.tab == i,
-                                onClick = { vm.setTab(i) },
+                                selected = st.tab == item.id,
+                                onClick = { vm.setTab(item.id) },
                                 icon = { AppIcon(item.icon, size = 24.dp) },
                                 label = { Text(item.label, style = MaterialTheme.typography.labelMedium) },
                                 colors = navColors,
@@ -556,10 +558,10 @@ fun MainScreen(st: UiState, vm: AppViewModel) {
             if (wide) {
                 NavigationRail(containerColor = cs.surface) {
                     Spacer(Modifier.height(8.dp))
-                    NAV.forEachIndexed { i, item ->
+                    NAV.forEach { item ->
                         NavigationRailItem(
-                            selected = st.tab == i,
-                            onClick = { vm.setTab(i) },
+                            selected = st.tab == item.id,
+                            onClick = { vm.setTab(item.id) },
                             icon = { AppIcon(item.icon, size = 24.dp) },
                             label = { Text(item.label, style = MaterialTheme.typography.labelMedium) },
                             colors = railColors,
@@ -580,6 +582,7 @@ fun MainScreen(st: UiState, vm: AppViewModel) {
                             0 -> CreateTab(st, me, vm, form)
                             1 -> FilesTab(st, vm)
                             2 -> SettingsTab(st, me, vm)
+                            4 -> ToolsTab(st, me, vm)
                             else -> AccountTab(st, me, vm)
                         }
                     }

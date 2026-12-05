@@ -215,7 +215,7 @@ const DOWNLOAD_ATTEMPTS = 3;
  * getFile + دانلود فایل با تلاش مجدد؛ timeout یا قطعی گذرای تلگرام دیگر مستقیم به کاربر خطا نمی‌دهد.
  * (extractTelegramFile خطا را برمی‌گرداند، نه پرتاب می‌کند؛ پس retry خودِ step.do در Workflow هیچ‌وقت فعال نمی‌شد.)
  */
-async function downloadWithRetry(env: Env, ref: TgFileRef): Promise<{ ok: true; bytes: ArrayBuffer } | { ok: false; error: string }> {
+export async function downloadWithRetry(env: Env, ref: TgFileRef): Promise<{ ok: true; bytes: ArrayBuffer } | { ok: false; error: string }> {
   const generic = "دریافت فایل از تلگرام ممکن نشد؛ دوباره بفرست.";
   let lastMsg = "";
   for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt++) {

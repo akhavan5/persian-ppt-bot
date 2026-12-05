@@ -204,6 +204,7 @@ export const BOT_COMMANDS = [
   { command: "menu", description: "منوی دکمه‌ای (اعتبار، تنظیمات، فایل‌ها و …)" },
   { command: "settings", description: "تنظیمات (تم، لحن، فونت، تعداد اسلاید)" },
   { command: "credit", description: "اعتبار باقی‌مانده و شارژ" },
+  { command: "tools", description: "ابزارها: صدا به متن و پیاده‌سازی جلسه (هر ۲ پردازش = ۱ اعتبار)" },
   { command: "profile", description: "پروفایل: ثبت موبایل/ایمیل با کد تایید (۱ اعتبار هدیه)" },
   { command: "link", description: "وضعیت اتصال پلتفرم‌ها (با تایید شماره‌ی موبایل)" },
   { command: "files", description: "فایل‌های ۲۴ ساعت اخیر من" },

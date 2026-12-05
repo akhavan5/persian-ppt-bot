@@ -35,6 +35,8 @@ import { SUPPORT_MAX_TEXT, supportBotAsk } from "./support-chat";
 import { hasBrowser } from "./browser-api";
 import { parseRequest } from "./parse";
 import { deepgramEnabled } from "./deepgram";
+import type { OcrMode } from "./tools";
+import { activeToolKind, clearToolState, handleToolsCallback, maybeSaveTerms, offerForwardedAudio, showTools, startImgEditFromBot, startImgFromBot, startOcrFromBot, startPosterFromBot, startToolFromBot, startTtsFromBot } from "./bot-tools";
 import { SUPPORTED_NOTE, extractTelegramFile, fileRefOf, type Extracted, type TgFileRef } from "./tg-file";
 import { fetchLinkSource, findLinkInText, linkCapNote, linkEnabled, linkLimitHit } from "./link-source";
 import { savePendingReview } from "./reviews";
@@ -435,6 +437,7 @@ async function handleCallback(env: Env, cq: any) {
     await tg(env, "answerCallbackQuery", { callback_query_id: cq.id }).catch(() => {});
     if (a === "credit") return await showCredit(env, chatId, uid, userId);
     if (a === "set") return await showSettings(env, chatId, uid);
+    if (a === "tools") return await showTools(env, chatId, uid, userId);
     if (a === "files") return await showFiles(env, chatId, uid);
     if (a === "inv") return await showInvite(env, chatId, userId);
     if (a === "pf") return await showProfile(env, chatId, userId, uid);
@@ -449,6 +452,7 @@ async function handleCallback(env: Env, cq: any) {
     await env.KV.delete(supKey(userId)).catch(() => {});
     return await sendMessage(env, chatId, "✅ گفتگو با دستیار تمام شد. هر وقت خواستی موضوع ارائه‌ات را بفرست.", kb([[{ text: "🏠 منوی اصلی", callback_data: "h:menu" }]]));
   }
+  if (act === "tl") return await handleToolsCallback(env, cq, uid, userId, chatId, a, b); // ابزارها: صدا به متن / جلسه (bot-tools.ts)
   if (act === "pf") return await handleProfileCallback(env, cq, userId, chatId, a, b); // ثبت موبایل/ایمیل با OTP (bot-profile.ts)
   if (act === "bc") return await handleBroadcastCallback(env, cq);
   if (act === "af") return await handleAdminFileCallback(env, cq);
@@ -642,6 +646,7 @@ function homeKb(env: Env, tgId: number, admin: boolean) {
   const rows: Btn[][] = [
     [{ text: "📱 ساخت ارائه (اپ)", web_app: { url: `${miniappUrl(env)}/app` } } as Btn],
     [{ text: "💳 اعتبار و پلن", callback_data: "h:credit" }, { text: "⚙️ تنظیمات", callback_data: "h:set" }],
+    [{ text: "🛠 ابزارها (صدا به متن، جلسه)", callback_data: "h:tools" }],
     [{ text: "📁 فایل‌های من", callback_data: "h:files" }, { text: "🎁 دعوت دوستان", callback_data: "h:inv" }],
     [{ text: "👤 پروفایل", callback_data: "h:pf" }, { text: "🌐 سایت و خرید پلن", callback_data: "h:site" }],
     [{ text: "🤖 پشتیبانی هوشمند", callback_data: "h:sup" }],
@@ -758,6 +763,16 @@ export async function handleUpdate(env: Env, update: any): Promise<unknown> {
   // حالت گفتگوی پشتیبانی هوشمند: پیام متنی سؤال از دستیار است؛ دستور/فایل از حالت خارج می‌کند و ادامه می‌یابد
   if (await handleSupportInput(env, chatId, userId, uid, text, !!cmd).catch((e) => { console.error("support input", e); return false; })) return;
 
+  // حالت «ابزار فعال» (بعد از انتخاب ابزار در /tools): هر دستور یا متن دیگر آن را خاموش می‌کند؛ فقط ویس/فایل صوتی بعدی به ابزار می‌رود
+  if (cmd === "/tools") return await showTools(env, chatId, uid, userId);
+  if (text && !cmd && (await maybeSaveTerms(env, chatId, userId, text))) return;
+  if (text && !cmd) { // ابزار «متن به صدا» یا «تولید عکس» فعال است: متن بعدی به آن می‌رود
+    const tk = await activeToolKind(env, userId);
+    if (tk === "tts") return await startTtsFromBot(env, chatId, uid, userId, text);
+    if (tk === "img") return await startImgFromBot(env, chatId, uid, userId, text);
+    if (tk?.startsWith("poster:")) return await startPosterFromBot(env, chatId, uid, userId, tk.slice(7), text);
+  }
+  if ((cmd || text) && !msg.voice && !msg.audio && !msg.document && !msg.photo) await clearToolState(env, userId);
   if (cmd === "/profile") return await showProfile(env, chatId, userId, uid);
   if (cmd === "/link" || cmd === "/channels") return await showChannels(env, chatId, userId, uid); // وضعیت اتصال پلتفرم‌ها (اتصال فقط با تایید شماره؛ bot-profile.ts)
   if (cmd === "/app") return await showApp(env, chatId);
@@ -783,6 +798,17 @@ export async function handleUpdate(env: Env, update: any): Promise<unknown> {
   // آپلود فایل (سند یا عکس): متن فایل منبع ارائه می‌شود؛ کپشن (اگر باشد) موضوع است، وگرنه نام فایل
   const ref = fileRefOf(msg);
   if (ref) {
+    // ابزار صدا به متن (پولی؛ هر ۲ پردازش = ۱ اعتبار): حالت ابزار روشن ⇒ مستقیم؛ صدای فوروارد‌شده ⇒ اول می‌پرسد. وگرنه همان ورودی صوتی «موضوع ارائه» است.
+    if (!ref.isAudio) { // OCR فعال است (بعد از انتخاب حالت در /tools): عکس یا PDF بعدی به ابزار می‌رود، نه منبع ارائه
+      const ot = await activeToolKind(env, userId);
+      if (ot?.startsWith("ocr:")) return await startOcrFromBot(env, chatId, uid, userId, ref, ot.slice(4) as OcrMode);
+      if (ot?.startsWith("imgedit:")) return await startImgEditFromBot(env, chatId, uid, userId, ref, ot.slice(8), String(msg.caption ?? ""));
+    }
+    if (ref.isAudio) {
+      const tk = await activeToolKind(env, userId);
+      if (tk === "stt" || tk === "meeting") return await startToolFromBot(env, chatId, uid, userId, ref, tk);
+      if (msg.forward_origin || msg.forward_from || msg.forward_from_chat || msg.forward_date) return await offerForwardedAudio(env, chatId, userId, msg.message_id, ref);
+    }
     const caption = String(msg.caption ?? "").replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").trim();
     const { topic: capTopic } = extractSlideCount(caption);
     if (capTopic.length > 600) return await sendMessage(env, chatId, "موضوع بیش از حد طولانی است (حداکثر ۶۰۰ کاراکتر).");

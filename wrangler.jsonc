@@ -62,6 +62,8 @@
     { "name": "persian-ppt-web-ocr", "binding": "WEB_OCR_WORKFLOW", "class_name": "WebOcrWorkflow" },
     // اسلاید صوتی و پادکست دو‌گوینده (Gemini TTS؛ همراه ارائه یا با دکمه‌ی زیر ارائه)
     { "name": "persian-ppt-audio", "binding": "AUDIO_WORKFLOW", "class_name": "AudioWorkflow" },
+    // ابزارهای پولی (تب «ابزارها»): صدا به متن و پیاده‌سازی جلسه با Deepgram؛ هر ۲ پردازش = ۱ اعتبار (src/tools.ts)
+    { "name": "persian-ppt-tools", "binding": "TOOLS_WORKFLOW", "class_name": "ToolsWorkflow" },
     // پوستر و جزوه‌ی Word که بعد از ساخت ارائه با دکمه‌ی زیر ارائه (تلگرام، سایت، Mini App) خواسته می‌شوند
     { "name": "persian-ppt-extra", "binding": "EXTRA_WORKFLOW", "class_name": "ExtraWorkflow" },
     // خروجی‌های Gamma زیر ارائه: پست، کاروسل، استوری، بنر، تصویر بازاریابی، اینفوگرافیک، اسلاید تک‌کارتی، سند (فعلاً فقط مدیر در تلگرام؛ نیاز به secret با نام GAMMA_API_KEY)

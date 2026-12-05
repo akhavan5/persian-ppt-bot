@@ -14,6 +14,8 @@ import { ocrSpace, OCR_MAX_BYTES } from "./extract";
 import { extractPdfImages, type PdfImage } from "./pdf-images";
 import { renderPdfPages } from "./pdf-render";
 
+/** جداکننده‌ی صفحه‌ها در خروجی حالت plain (فقط برای کدی که خودش تکه‌ها را جدا می‌پردازد) */
+export const OCR_PAGE_SEP = "\n\u0001\n";
 export type OcrResult = { ok: true; text: string } | { ok: false; error: string };
 
 const DEFAULT_MODELS = "@cf/google/gemma-4-26b-a4b-it,@cf/qwen/qwen3.8-27b,@cf/mistralai/mistral-small-3.1-24b-instruct";
@@ -46,13 +48,13 @@ const normFa = (s: string) => s.replace(/ي/g, "ی").replace(/ى/g, "ی").replac
 /** مدل‌هایی که پیش‌فرض «فکر» می‌کنند و تمام توکن‌ها را صرف reasoning می‌کنند (content=null, finish_reason=length)؛ فکر کردن خاموش می‌شود. هم‌راستا با THINKERS در llm.ts */
 const THINKERS = /qwen3|qwen-3|qwen|glm|gemma-?4|kimi/i;
 
-async function readOne(env: Env, img: { bytes: Uint8Array; mime: string }, models: string[]): Promise<string> {
+async function readOne(env: Env, img: { bytes: Uint8Array; mime: string }, models: string[], prompt: string = PROMPT): Promise<string> {
   const url = `data:${img.mime};base64,${toB64(img.bytes)}`;
   for (const model of models) {
     const t0 = Date.now();
     const body: Record<string, unknown> = {
       model,
-      messages: [{ role: "user", content: [{ type: "text", text: PROMPT }, { type: "image_url", image_url: { url } }] }],
+      messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url } }] }],
       max_tokens: 6000,
       temperature: 0,
     };
@@ -90,17 +92,21 @@ async function readOne(env: Env, img: { bytes: Uint8Array; mime: string }, model
   return "";
 }
 
-async function readEach(env: Env, imgs: { bytes: Uint8Array; mime: string }[]): Promise<string[]> {
+async function readEach(env: Env, imgs: { bytes: Uint8Array; mime: string }[], prompt: string = PROMPT): Promise<string[]> {
   const models = (env.OCR_VISION_MODELS || DEFAULT_MODELS).split(/[,\n;]+/).map((s) => s.trim()).filter(Boolean);
   const out: string[] = new Array(imgs.length).fill("");
   let next = 0;
-  const worker = async () => { for (let i = next++; i < imgs.length; i = next++) out[i] = await readOne(env, imgs[i], models); };
+  const worker = async () => { for (let i = next++; i < imgs.length; i = next++) out[i] = await readOne(env, imgs[i], models, prompt); };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, imgs.length) }, worker));
   return out;
 }
 
-async function readMany(env: Env, imgs: { bytes: Uint8Array; mime: string }[]): Promise<OcrResult> {
-  const out = await readEach(env, imgs);
+async function readMany(env: Env, imgs: { bytes: Uint8Array; mime: string }[], prompt: string = PROMPT, plain = false): Promise<OcrResult> {
+  const out = await readEach(env, imgs, prompt);
+  if (plain) { // خروجی ساخت‌یافته (مثل JSON جدول): صفحه‌ها بدون سرتیتر «# صفحه n» به هم نمی‌چسبند؛ فراخواننده خودش تکه‌ها را می‌خواهد
+    const parts = out.filter(Boolean);
+    return parts.length ? { ok: true, text: parts.join(OCR_PAGE_SEP) } : { ok: false, error: "متن یا جدول قابل‌خواندنی در تصویر پیدا نشد؛ عکس واضح‌تر (بدون سایه و کج‌شدگی) بفرست." };
+  }
   const text = out.map((t, i) => (t && imgs.length > 1 ? `# صفحه ${i + 1}\n${t}` : t)).filter(Boolean).join("\n\n").trim();
   return text.length < 20 ? { ok: false, error: "متن قابل‌خواندنی در تصویر پیدا نشد؛ اسکن واضح‌تر (بدون سایه و کج‌شدگی) یا فایل متنی را بفرست." } : { ok: true, text };
 }
@@ -108,7 +114,8 @@ async function readMany(env: Env, imgs: { bytes: Uint8Array; mime: string }[]): 
 /**
  * ورودی هوشمند: تصویر یا PDF اسکن‌شده ← متن (حداکثر VISION_MAX_PAGES صفحه‌ی اول).
  */
-export async function ocrSmart(env: Env, bytes: ArrayBuffer, mime: string): Promise<OcrResult> {
+export async function ocrSmart(env: Env, bytes: ArrayBuffer, mime: string, o: { prompt?: string; plain?: boolean } = {}): Promise<OcrResult> {
+  const prompt = o.prompt ?? PROMPT;
   const u8 = new Uint8Array(bytes);
   let imgs: { bytes: Uint8Array; mime: string }[];
   if (mime === "application/pdf") {
@@ -117,7 +124,7 @@ export async function ocrSmart(env: Env, bytes: ArrayBuffer, mime: string): Prom
     if (!usable.length) {
       // استخراج مستقیم چیزی نداد (JBIG2/CCITT/JPX/CMYK/... یا تصویر خیلی بزرگ) ⇒ صفحه‌ها با مرورگر (pdf.js) رندر می‌شوند
       const rendered = await renderPdfPages(env, u8, VISION_MAX_PAGES, VISION_MAX_IMAGE_BYTES);
-      if (rendered) return readMany(env, rendered);
+      if (rendered) return readMany(env, rendered, prompt, o.plain);
       if (!found.images.length) {
         if (u8.byteLength <= OCR_MAX_BYTES) return ocrSpace(env, bytes, mime);
         return { ok: false, error: "این PDF اسکن است ولی تصاویر صفحه‌هایش در قالب قابل‌خواندن نیست؛ صفحه‌ها را به‌صورت عکس (JPG) بفرست." };
@@ -132,7 +139,7 @@ export async function ocrSmart(env: Env, bytes: ArrayBuffer, mime: string): Prom
 
   let r: OcrResult;
   try {
-    r = await readMany(env, imgs);
+    r = await readMany(env, imgs, prompt, o.plain);
   } catch (e) {
     console.error("vision ocr pool", e instanceof Error ? e.message.slice(0, 200) : e);
     r = { ok: false, error: "سرویس تبدیل تصویر به متن موقتاً در دسترس نیست؛ کمی بعد دوباره امتحان کن." };

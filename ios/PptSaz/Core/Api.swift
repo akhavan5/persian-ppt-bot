@@ -255,6 +255,207 @@ final class Api {
         try await call("POST", "/api/link", ["url": url])["text"].str
     }
 
+    // MARK: ابزارها (پولی؛ هر ۲ پردازش = ۱ اعتبار)
+
+    struct ToolsInfo {
+        var enabled = false
+        var perCredit = 3
+        var runsLeft = 0
+        var credits = 0
+        var unlimited = false
+        var maxBytes = 24 * 1024 * 1024
+        var ttsEnabled = false
+        var ttsMax = 3000
+        var ocrEnabled = false
+        var imgEnabled = false
+        var imgMax = 600
+        var imgEdit = false
+        var imgPoster = false
+        var posterTextMax = 60
+        var editPresets: [(id: String, title: String)] = []
+        var posters: [Poster] = []
+    }
+    struct PosterField { var key: String; var label: String; var def: String }
+    struct Poster { var id: String; var title: String; var w: Int; var h: Int; var fields: [PosterField] }
+    /// گزینه‌های کاربر: زمان‌بندی، تفکیک گوینده، خلاصه‌ی هوشمند، واژگان تخصصی (با کاما جدا)
+    struct SttOpts {
+        var timestamps = false
+        var speakers = false
+        var summary = false
+        var terms = ""
+    }
+    /// بند زمان‌بندی‌شده (ثانیه) برای ساخت زیرنویس SRT
+    struct Seg { var s: Double; var e: Double; var t: String }
+    struct SttResult {
+        var text = ""
+        var summary = ""
+        var segments: [Seg] = []
+        var seconds = 0
+        var speakers = 0
+        var note = ""
+    }
+
+    func toolsInfo() async throws -> ToolsInfo {
+        let j = try await call("GET", "/api/tools")
+        var i = ToolsInfo()
+        let tools = j["tools"].arr
+        i.enabled = tools.first(where: { $0["id"].str == "stt" })?["enabled"].bool ?? false
+        let tts = tools.first(where: { $0["id"].str == "tts" })
+        i.ttsEnabled = tts?["enabled"].bool ?? false
+        if let m = tts?["maxChars"].int, m > 0 { i.ttsMax = m }
+        i.ocrEnabled = tools.first(where: { $0["id"].str == "ocr" })?["enabled"].bool ?? false
+        let img = tools.first(where: { $0["id"].str == "img" })
+        i.imgEnabled = img?["enabled"].bool ?? false
+        if let m = img?["maxChars"].int, m > 0 { i.imgMax = m }
+        i.imgEdit = img?["editEnabled"].bool ?? false
+        i.imgPoster = img?["posterEnabled"].bool ?? false
+        if let m = img?["posterTextMax"].int, m > 0 { i.posterTextMax = m }
+        i.editPresets = (img?["editPresets"].arr ?? []).map { (id: $0["id"].str, title: $0["title"].str) }
+        i.posters = (img?["posters"].arr ?? []).map { p in
+            Poster(id: p["id"].str, title: p["title"].str, w: p["w"].int, h: p["h"].int,
+                   fields: p["fields"].arr.map { PosterField(key: $0["key"].str, label: $0["label"].str, def: $0["def"].str) })
+        }
+        i.perCredit = max(1, j["perCredit"].int)
+        i.runsLeft = j["runsLeft"].int
+        i.credits = j["credits"].int
+        i.unlimited = j["unlimited"].bool
+        if j["maxBytes"].int > 0 { i.maxBytes = j["maxBytes"].int }
+        return i
+    }
+
+    /// صدا ← متن. kind: "stt" (ویس/فایل) یا "meeting" (پیاده‌سازی جلسه)؛ lang: fa | en | auto.
+    /// سرور کار را در پس‌زمینه انجام می‌دهد و اینجا وضعیتش پیگیری می‌شود.
+    func sttRun(_ data: Data, mime: String, kind: String, lang: String, opts: SttOpts) async throws -> SttResult {
+        var q = "?kind=\(kind)&lang=\(lang)&timestamps=\(opts.timestamps ? 1 : 0)&speakers=\(opts.speakers ? 1 : 0)&summary=\(opts.summary ? 1 : 0)"
+        let terms = opts.terms.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !terms.isEmpty, let enc = String(terms.prefix(600)).addingPercentEncoding(withAllowedCharacters: .alphanumerics) { q += "&terms=\(enc)" }
+        let j = try await send("POST", "/api/tools/stt\(q)", body: data, contentType: mime)
+        func result(_ x: J) -> SttResult {
+            SttResult(text: x["text"].str, summary: x["summary"].str,
+                      segments: x["segments"].arr.map { Seg(s: $0["s"].double, e: $0["e"].double, t: $0["t"].str) },
+                      seconds: x["seconds"].int, speakers: x["speakers"].int, note: x["note"].str)
+        }
+        if j["done"].bool { return result(j) }
+        let id = j["jobId"].str
+        if id.isEmpty { throw ApiError(message: "تبدیل صدا به متن انجام نشد.") }
+        let t0 = Date()
+        for _ in 0..<300 {
+            try await Task.sleep(nanoseconds: Poll.delayNs(elapsed: Date().timeIntervalSince(t0)))
+            let s = try await call("GET", "/api/tools/job/\(enc(id))")
+            switch s["state"].str {
+            case "done": return result(s)
+            case "error": throw ApiError(message: s["message"].str.isEmpty ? "تبدیل صدا به متن انجام نشد." : s["message"].str)
+            default: break
+            }
+        }
+        throw ApiError(message: "پردازش بیش از حد طول کشید. اگر متنی نرسید، اعتبارت برمی‌گردد؛ دوباره تلاش کن.")
+    }
+
+    /// گزینه‌های ساخت صدا: voice (مثل Kore)، style (natural|formal|warm|story|energetic)، pace (slow|normal|fast)، lang (fa|en)
+    struct TtsOpts { var voice = "Kore"; var style = "natural"; var pace = "normal"; var lang = "fa" }
+    struct TtsResult { var data = Data(); var name = "speech.mp3"; var mime = "audio/mpeg"; var seconds = 0; var note = "" }
+
+    /// متن ← صدا (Gemini). سرور کار را در پس‌زمینه انجام می‌دهد؛ اینجا پیگیری و فایل صدا دریافت می‌شود.
+    func ttsRun(_ text: String, opts: TtsOpts) async throws -> TtsResult {
+        let body = try JSONSerialization.data(withJSONObject: ["text": text, "voice": opts.voice, "style": opts.style, "pace": opts.pace, "lang": opts.lang])
+        let j = try await send("POST", "/api/tools/tts", body: body)
+        var fin: J? = j["done"].bool ? j : nil
+        if fin == nil {
+            let id = j["jobId"].str
+            if id.isEmpty { throw ApiError(message: "ساخت صدا انجام نشد.") }
+            let t0 = Date()
+            for _ in 0..<200 {
+                try await Task.sleep(nanoseconds: Poll.delayNs(elapsed: Date().timeIntervalSince(t0)))
+                let s = try await call("GET", "/api/tools/job/\(enc(id))")
+                if s["state"].str == "done" { fin = s; break }
+                if s["state"].str == "error" { throw ApiError(message: s["message"].str.isEmpty ? "ساخت صدا انجام نشد." : s["message"].str) }
+            }
+        }
+        guard let f = fin else { throw ApiError(message: "ساخت صدا بیش از حد طول کشید. اگر صدایی نرسید، اعتبارت برمی‌گردد؛ دوباره تلاش کن.") }
+        let req = try makeRequest("GET", f["audioUrl"].str, body: nil)
+        let (data, http) = try await perform(req)
+        if !(200..<300).contains(http.statusCode) { throw ApiError(message: "دریافت فایل صدا ناموفق بود؛ دوباره امتحان کن.", status: http.statusCode) }
+        return TtsResult(data: data, name: f["name"].str.isEmpty ? "speech.mp3" : f["name"].str, mime: f["mime"].str, seconds: f["seconds"].int, note: f["note"].str)
+    }
+
+    /// گزینه‌های OCR: digits (keep|fa|en)، reflow (یکپارچه‌سازی خط‌ها)، numbers (سلول عددی جدول ← عدد اکسل)
+    struct OcrOpts { var digits = "keep"; var reflow = false; var numbers = true }
+    /// headers/rows فقط در حالت جدول پر است (پیش‌نمایش ≤۳۰ سطر)؛ xlsx فایل اکسل کامل
+    struct OcrResult { var text = ""; var pages = 1; var headers: [String] = []; var rows: [[String]] = []; var count = 0; var xlsx: Data?; var note = "" }
+
+    /// عکس/PDF ← متن یا جدول اکسل. mode: text | notes | handwriting | table. سرور در پس‌زمینه کار می‌کند؛ اینجا پیگیری می‌شود.
+    func ocrRun(_ data: Data, mime: String, mode: String, opts: OcrOpts) async throws -> OcrResult {
+        let q = "?mode=\(mode)&digits=\(opts.digits)&reflow=\(opts.reflow ? 1 : 0)&numbers=\(opts.numbers ? 1 : 0)"
+        let j = try await send("POST", "/api/tools/ocr\(q)", body: data, contentType: mime)
+        let id = j["jobId"].str
+        if id.isEmpty { throw ApiError(message: "تبدیل انجام نشد.") }
+        let t0 = Date()
+        var fin: J?
+        for _ in 0..<200 {
+            try await Task.sleep(nanoseconds: Poll.delayNs(elapsed: Date().timeIntervalSince(t0)))
+            let s = try await call("GET", "/api/tools/job/\(enc(id))")
+            if s["state"].str == "done" { fin = s; break }
+            if s["state"].str == "error" { throw ApiError(message: s["message"].str.isEmpty ? "تبدیل انجام نشد." : s["message"].str) }
+        }
+        guard let f = fin else { throw ApiError(message: "پردازش بیش از حد طول کشید. اگر نتیجه‌ای نرسید، اعتبارت برمی‌گردد؛ دوباره تلاش کن.") }
+        var r = OcrResult(text: f["text"].str, pages: max(1, f["pages"].int), note: f["note"].str)
+        let tb = f["table"]
+        let headers = tb["headers"].arr.map { $0.str }
+        if !headers.isEmpty {
+            r.headers = headers
+            r.rows = tb["rows"].arr.map { $0.arr.map { $0.str } }
+            r.count = tb["count"].int
+            let req = try makeRequest("GET", f["fileUrl"].str, body: nil)
+            let (data, http) = try await perform(req)
+            if !(200..<300).contains(http.statusCode) { throw ApiError(message: "دریافت فایل اکسل ناموفق بود؛ دوباره امتحان کن.", status: http.statusCode) }
+            r.xlsx = data
+        }
+        return r
+    }
+
+    /// گزینه‌های تولید عکس: style (auto|photo|illustration|anime|watercolor|render3d|flat|slide)، aspect (1:1|16:9|9:16|4:3|3:4)، enhance (بهبود خودکار توضیح)
+    struct ImgOpts { var style = "auto"; var aspect = "1:1"; var enhance = true }
+    struct ImgResult { var data = Data(); var name = "image.png"; var mime = "image/png"; var prompt = ""; var note = "" }
+
+    /// پیگیری کار تولید/ویرایش/پوستر تا آماده‌شدن و دریافت فایل عکس
+    private func awaitImg(_ j: J) async throws -> ImgResult {
+        let id = j["jobId"].str
+        if id.isEmpty { throw ApiError(message: "ساخت عکس انجام نشد.") }
+        let t0 = Date()
+        var fin: J?
+        for _ in 0..<120 {
+            try await Task.sleep(nanoseconds: Poll.delayNs(elapsed: Date().timeIntervalSince(t0)))
+            let s = try await call("GET", "/api/tools/job/\(enc(id))")
+            if s["state"].str == "done" { fin = s; break }
+            if s["state"].str == "error" { throw ApiError(message: s["message"].str.isEmpty ? "ساخت عکس انجام نشد." : s["message"].str) }
+        }
+        guard let f = fin else { throw ApiError(message: "پردازش بیش از حد طول کشید. اگر عکسی نرسید، اعتبارت برمی‌گردد؛ دوباره تلاش کن.") }
+        let req = try makeRequest("GET", f["fileUrl"].str + "?dl=0", body: nil)
+        let (data, http) = try await perform(req)
+        if !(200..<300).contains(http.statusCode) { throw ApiError(message: "دریافت عکس ناموفق بود؛ دوباره امتحان کن.", status: http.statusCode) }
+        return ImgResult(data: data, name: f["name"].str.isEmpty ? "image.png" : f["name"].str, mime: f["mime"].str, prompt: f["prompt"].str, note: f["note"].str)
+    }
+
+    /// توضیح ← عکس. سرور در پس‌زمینه کار می‌کند؛ اینجا پیگیری و فایل عکس دریافت می‌شود.
+    func imgRun(_ prompt: String, opts: ImgOpts) async throws -> ImgResult {
+        let body = try JSONSerialization.data(withJSONObject: ["prompt": prompt, "style": opts.style, "aspect": opts.aspect, "enhance": opts.enhance])
+        return try await awaitImg(try await send("POST", "/api/tools/img", body: body))
+    }
+
+    /// ویرایش عکس (FLUX.2): preset = bg_studio | bg_white | bg_lifestyle | stage_room | custom (با prompt)
+    func imgEditRun(_ data: Data, preset: String, prompt: String) async throws -> ImgResult {
+        var q = "?preset=\(preset)"
+        if preset == "custom", let enc = String(prompt.trimmingCharacters(in: .whitespacesAndNewlines).prefix(600)).addingPercentEncoding(withAllowedCharacters: .alphanumerics) { q += "&prompt=\(enc)" }
+        return try await awaitImg(try await send("POST", "/api/tools/img-edit\(q)", body: data, contentType: "image/jpeg"))
+    }
+
+    /// پوستر: پس‌زمینه‌ی AI + متن فارسی درست؛ values = متن هر فیلد قالب (خالی = پیش‌فرض)
+    func imgPosterRun(template: String, values: [String: String], extra: String) async throws -> ImgResult {
+        let v = values.filter { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty }
+        let body = try JSONSerialization.data(withJSONObject: ["kind": "poster", "template": template, "values": v, "extra": extra.trimmingCharacters(in: .whitespacesAndNewlines)] as [String: Any])
+        return try await awaitImg(try await send("POST", "/api/tools/img", body: body))
+    }
+
     // MARK: پرداخت
 
     /// نشانی صفحه‌ی پرداخت (درگاه) برای پلن

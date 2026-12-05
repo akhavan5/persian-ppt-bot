@@ -4,6 +4,7 @@ import type { Store } from "./store";
 import type { OcrParams } from "./ocr-workflow";
 import type { WebOcrParams } from "./web-ocr-workflow";
 import type { AudioParams } from "./audio-workflow";
+import type { ToolsParams } from "./tools-workflow";
 import type { ExtraParams } from "./extra-workflow";
 import type { GammaParams } from "./gamma-workflow";
 
@@ -43,6 +44,8 @@ export interface Env {
 
   /** اسلاید صوتی و پادکست (فقط مدیر، فقط تلگرام): خواندن متن سخنرانی/گفت‌وگو با Gemini؛ اختیاری: اگر تعریف نشود، دکمه‌های صوتی نمایش داده نمی‌شوند */
   AUDIO_WORKFLOW?: Workflow<AudioParams>;
+  /** ابزارهای پولی (صدا به متن و جلسه؛ tools.ts) */
+  TOOLS_WORKFLOW?: Workflow<ToolsParams>;
   /** پوستر و جزوه‌ی Word که بعد از ساخت ارائه با دکمه‌ی زیر ارائه خواسته می‌شوند (Workflow «persian-ppt-extra»)؛ بدون آن این دو دکمه نمایش داده نمی‌شوند */
   EXTRA_WORKFLOW?: Workflow<ExtraParams>;
   /** خروجی‌های Gamma زیر ارائه (پست، کاروسل، استوری، بنر، تصویر بازاریابی، اینفوگرافیک، اسلاید تک‌کارتی، سند؛ فعلاً فقط مدیر در تلگرام؛ Workflow «persian-ppt-gamma»)؛ بدون آن دکمه‌های Gamma نمایش داده نمی‌شوند */

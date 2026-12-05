@@ -338,6 +338,12 @@ table.plans tr.cur td{font-weight:700;color:var(--btn)}
         <label class="sw"><span>یادداشت سخنرانی<small>متن پیشنهادی برای ارائه‌ی هر اسلاید</small></span><input type="checkbox" id="notes"></label>
       </div>
     </section>
+
+    <!-- ابزارها (پولی؛ هر ۲ پردازش = ۱ اعتبار): رابط مشترک public/tools-ui.js -->
+    <section id="t-tools" role="tabpanel" aria-labelledby="tb-tools" hidden>
+      <div class="scrH"><h1>ابزارها</h1><p>صدا به متن و ابزارهای هوشمند دیگر</p></div>
+      <div id="toolsRoot"></div>
+    </section>
     <section id="t-acc" role="tabpanel" aria-labelledby="tb-acc" hidden>
       <div class="scrH"><h1>حساب من</h1><p>پروفایل، اعتبار و دعوت دوستان</p></div>
       <div class="card" id="pfCard">
@@ -389,6 +395,7 @@ table.plans tr.cur td{font-weight:700;color:var(--btn)}
   <button id="tb-make" role="tab" aria-controls="t-make" aria-selected="true" data-t="make" class="on"><b aria-hidden="true">✨</b>ساخت</button>
   <button id="tb-files" role="tab" aria-controls="t-files" aria-selected="false" data-t="files"><b aria-hidden="true">📁</b>فایل‌ها</button>
   <button id="tb-set" role="tab" aria-controls="t-set" aria-selected="false" data-t="set"><b aria-hidden="true">⚙️</b>تنظیمات</button>
+  <button id="tb-tools" role="tab" aria-controls="t-tools" aria-selected="false" data-t="tools"><b aria-hidden="true">🛠</b>ابزارها</button>
   <button id="tb-acc" role="tab" aria-controls="t-acc" aria-selected="false" data-t="acc"><b aria-hidden="true">👤</b>حساب</button>
 </nav>
 <div class="modal" id="plansModal" role="dialog" aria-modal="true" aria-labelledby="plansTitle" hidden>
@@ -1082,6 +1089,7 @@ async function boot() {
   renderAll();
   claimStartRef().then(loadInvite);
   if (!applyStart()) restoreDraft();
+  if (new URLSearchParams(location.search).get("tab") === "tools") setTab("tools"); // دکمه‌ی «باز کردن در اپ» در منوی ابزارهای ربات
   if (!syncT) syncT = setInterval(syncUI, 500);
   syncUI();
   if (me.dailyFree) toast("🎁 اعتبار رایگان امروزت اضافه شد.");
@@ -1116,12 +1124,22 @@ async function refreshMe() {
   } catch {}
 }
 
+// ---------- تب «ابزارها» (پولی؛ رابط مشترک tools-ui.js؛ فقط بار اول که تب باز شد ساخته می‌شود) ----------
+let toolsMounted = false, toolsBal = null;
+function mountTools() {
+  if (toolsMounted) return;
+  if (!window.PPTools) { $("#toolsRoot").textContent = "در حال بارگذاری…"; setTimeout(mountTools, 400); return; }
+  toolsMounted = true; $("#toolsRoot").textContent = "";
+  PPTools.mount($("#toolsRoot"), { request: authFetch, toast, record: true, onNeedCredit: () => openPlans(), onBalance: (i) => { const v = i.credits + ":" + i.runsLeft; if (toolsBal !== null && toolsBal !== v) refreshMe(); toolsBal = v; } }); // موجودی عوض شد (پردازشی انجام شد) ⇒ اعتبار سربرگ هم تازه شود
+}
+
 // ---------- تب‌ها ----------
 function setTab(t) {
   tab = t;
   document.querySelectorAll("#nav button").forEach((x) => { const on = x.dataset.t === t; x.classList.toggle("on", on); x.setAttribute("aria-selected", String(on)); });
-  for (const k of ["make", "files", "set", "acc"]) show($("#t-" + k), k === t);
+  for (const k of ["make", "files", "set", "tools", "acc"]) show($("#t-" + k), k === t);
   if (t === "files") loadFiles();
+  if (t === "tools") mountTools();
   scrollTo(0, 0); syncUI();
 }
 document.querySelectorAll("#nav button").forEach((b) => b.onclick = () => { if (b.dataset.t !== tab) TG.haptic("select"); setTab(b.dataset.t); });
@@ -2238,5 +2256,6 @@ boot();
 })();
 </script>
 <script src="/support.js" defer></script>
+<script src="/tools-ui.js" defer></script>
 </body>
 </html>

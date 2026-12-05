@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="light dark">
+<title>ابزارها | pptساز</title>
+<style>
+:root{--bg:#fff;--fg:#17212b;--hint:#6b7a8a;--btn:#2481cc;--btn-fg:#fff;--sec:#f1f3f6;--card:#fff;--line:#e3e8ee;--danger:#d14343;--ok:#1f9d55;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#18222d;--fg:#f5f5f5;--hint:#8a9aab;--btn:#2ea6ff;--sec:#101921;--card:#1f2c39;--line:#2b3a49;--danger:#ff6b6b;--ok:#4cc38a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:Vazirmatn,Tahoma,sans-serif;padding:calc(var(--sat) + 12px) 12px calc(20px + var(--sab));min-height:100dvh}
+main{max-width:720px;margin:0 auto}
+a{color:var(--btn)}
+.top{display:flex;align-items:center;justify-content:space-between;margin:0 2px 10px}.top a{font-size:.85rem;text-decoration:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px}
+.btn{font:700 .95rem Vazirmatn,Tahoma,sans-serif;border:0;border-radius:12px;padding:11px 16px;background:var(--btn);color:var(--btn-fg);cursor:pointer;text-decoration:none;display:inline-block}
+</style>
+</head>
+<body>
+<main>
+  <div class="top" id="top"><b>pptساز</b><a href="/">← بازگشت به سایت</a></div>
+  <div id="root"><div class="card" style="text-align:center;color:var(--hint)">در حال بارگذاری…</div></div>
+</main>
+<script src="/tools-ui.js"></script>
+<script>
+(function () {
+  "use strict";
+  var q = new URLSearchParams(location.search);
+  var inApp = q.get("app") === "android" || q.get("app") === "ios"; // WebView اپ‌های اندروید/iOS: بدون سربرگ سایت، بدون ضبط در اندروید
+  if (inApp) document.getElementById("top").hidden = true;
+  var root = document.getElementById("root");
+  function request(path, init) { return fetch(path, Object.assign({ credentials: "same-origin" }, init || {})); }
+  function note(msg, link) {
+    root.textContent = "";
+    var c = document.createElement("div"); c.className = "card"; c.style.textAlign = "center";
+    var p = document.createElement("p"); p.textContent = msg; c.appendChild(p);
+    if (link) { var a = document.createElement("a"); a.className = "btn"; a.href = link.href; a.textContent = link.text; c.appendChild(a); }
+    root.appendChild(c);
+  }
+  function toast(m) { alert(m); }
+  request("/api/me", { headers: { accept: "application/json" } }).then(function (r) { return r.json(); }).then(function (d) {
+    if (!d || !d.user) { note("برای استفاده از ابزارها اول وارد حساب خودت شو.", inApp ? null : { href: "/", text: "ورود به سایت" }); return; }
+    root.textContent = "";
+    PPTools.mount(root, {
+      request: request,
+      record: q.get("app") !== "android", // ضبط داخل WebView اندروید نیاز به مجوز میکروفون جدا دارد؛ فعلاً فقط انتخاب فایل
+      toast: toast,
+      onNeedCredit: function () { if (inApp) toast("برای افزایش اعتبار به تب «حساب» برو."); else location.href = "/#pricing"; },
+    });
+  }).catch(function () { note("ارتباط با سرور برقرار نشد؛ اینترنتت را بررسی کن و دوباره امتحان کن."); });
+})();
+</script>
+</body>
+</html>

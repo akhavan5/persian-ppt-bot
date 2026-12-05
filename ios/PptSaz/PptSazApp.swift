@@ -185,6 +185,11 @@ struct MainTabs: View {
                 .readableColumn()
                 .tabItem { Label("تنظیمات", systemImage: "slider.horizontal.3") }
                 .tag(2)
+            // «ابزارها» (پولی؛ هر ۲ پردازش = ۱ اعتبار): بعد از «تنظیمات» نمایش داده می‌شود ولی شناسه‌ی ۴ دارد تا «حساب» همان ۳ بماند (selectedTab = 3 در جاهای دیگر)
+            ToolsView()
+                .readableColumn()
+                .tabItem { Label("ابزارها", systemImage: "waveform") }
+                .tag(4)
             AccountView()
                 .readableColumn()
                 .tabItem { Label("حساب", systemImage: "person.crop.circle.fill") }

@@ -36,6 +36,7 @@ import {
 import { audioEnabled, beginDeck, fileNameWithSite, launchDeck, posterEnabled, runningJob, siteHost, siteUrl, slidesLimitMsg } from "./deck-service";
 import { OCR_TYPES } from "./extract";
 import { AUDIO_TYPES, deepgramEnabled } from "./deepgram";
+import { toolsAudio, toolsFile, toolsImgEditStart, toolsImgStart, toolsInfo, toolsJob, toolsOcrStart, toolsStart, toolsTtsStart } from "./tools-web";
 import { VISION_MAX_IMAGE_BYTES } from "./vision-ocr";
 import { WEB_MAX_FILE, extractFileBytes } from "./tg-file";
 import { webOcrKey, type WebOcrOut } from "./web-ocr-workflow";
@@ -257,6 +258,16 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (ex) return startExtraJob(req, env, user, ex[1]);
   if (path === "/api/extract" && method === "POST") return extract(req, env, user);
   if (path === "/api/link" && method === "POST") return linkSource(req, env, user);
+  // ابزارهای پولی (تب «ابزارها»؛ هر ۲ پردازش = ۱ اعتبار): کاتالوگ، شروع صدا به متن/جلسه، وضعیت کار
+  if (path === "/api/tools" && method === "GET") return toolsInfo(env, user);
+  if (path === "/api/tools/stt" && method === "POST") return toolsStart(req, env, user, url);
+  if (path === "/api/tools/tts" && method === "POST") return toolsTtsStart(req, env, user);
+  if (path === "/api/tools/ocr" && method === "POST") return toolsOcrStart(req, env, user, url);
+  if (path === "/api/tools/img" && method === "POST") return toolsImgStart(req, env, user);
+  if (path === "/api/tools/img-edit" && method === "POST") return toolsImgEditStart(req, env, user, url);
+  if (path.startsWith("/api/tools/file/") && method === "GET") return toolsFile(env, user, path.slice("/api/tools/file/".length), url);
+  if (path.startsWith("/api/tools/audio/") && method === "GET") return toolsAudio(env, user, path.slice("/api/tools/audio/".length), url);
+  if (path.startsWith("/api/tools/job/") && method === "GET") return toolsJob(env, user, path.slice("/api/tools/job/".length));
   if (path.startsWith("/api/extract/") && method === "GET") return ocrStatus(env, user, path.slice("/api/extract/".length));
   if (path === "/api/pay/start" && method === "POST") return startPayment(env, url, user, await readBody(req));
   if (path === "/api/pay/bazaar" && method === "POST") return bazaarVerify(env, user, await readBody(req));

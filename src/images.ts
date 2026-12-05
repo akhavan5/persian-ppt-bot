@@ -37,7 +37,44 @@ async function toBytes(out: unknown): Promise<Uint8Array | null> {
 
 /** تصویر از همان API سازگار با OpenAI (همان OPENAI_BASE_URL و OPENAI_API_KEY) گرفته می‌شود، نه از Workers AI/Pexels.
  *  مدل با OPENAI_IMAGE_MODEL (پیش‌فرض dall-e-3) و اندازه با OPENAI_IMAGE_SIZE (اختیاری) تنظیم می‌شود. */
-async function viaApi(env: Env, query: string): Promise<Uint8Array | null> {
+/** ویرایش تصویر فقط وقتی ممکن است که مدل تصویر از خانواده‌ی FLUX.2 روی Workers AI باشد (OPENAI_IMAGE_MODEL) */
+export function editSupported(env: Env): boolean {
+  const pool = parseAccounts(env);
+  return !!pool.length && !!pool[0].cf && /flux-2/i.test(env.OPENAI_IMAGE_MODEL || "");
+}
+/** نزدیک‌ترین نسبت مجاز به ابعاد دلخواه (برای مدل‌هایی که اندازه‌ی دلخواه نمی‌گیرند) */
+export function nearestAspect(w: number, h: number): Aspect {
+  const r = w / h;
+  const c: [Aspect, number][] = [["1:1", 1], ["16:9", 16 / 9], ["9:16", 9 / 16], ["4:3", 4 / 3], ["3:4", 3 / 4]];
+  return c.sort((a, b) => Math.abs(Math.log(r / a[1])) - Math.abs(Math.log(r / b[1])))[0][0];
+}
+
+/** نسبت تصویر برای ابزار «تولید عکس» (tools.ts)؛ بدون آن، اندازه‌ی افقی پیش‌فرض اسلاید می‌آید */
+export type Aspect = "1:1" | "16:9" | "9:16" | "4:3" | "3:4";
+export interface ArtOpts {
+  /** جایگزین STYLE اسلاید (انتهای پرامپت)؛ خالی = بدون پسوند */
+  style?: string;
+  aspect?: Aspect;
+  /** اندازه‌ی دقیق (پیکسل؛ مضرب ۱۶) برای FLUX.2؛ بر aspect برای آن مدل چیره است */
+  size?: [number, number];
+  /** تصویر(های) ورودی برای ویرایش (حداکثر ۴؛ فقط FLUX.2 روی Workers AI) */
+  inputs?: { bytes: Uint8Array; mime: string }[];
+}
+const FLUX2_SIZE: Record<Aspect, [number, number]> = { "1:1": [1024, 1024], "16:9": [1344, 768], "9:16": [768, 1344], "4:3": [1152, 896], "3:4": [896, 1152] };
+const wide = (a: Aspect) => a === "16:9" || a === "4:3";
+/** اندازه‌ی مجاز هر خانواده‌ی مدل (OPENAI_IMAGE_SIZE اگر تنظیم شده باشد بر همه چیره است) */
+function apiSize(env: Env, model: string, aspect?: Aspect): string {
+  if (env.OPENAI_IMAGE_SIZE) return env.OPENAI_IMAGE_SIZE;
+  const gpt = /gpt-image/i.test(model);
+  if (!aspect) return gpt ? "1536x1024" : "1792x1024";
+  if (aspect === "1:1") return "1024x1024";
+  if (gpt) return wide(aspect) ? "1536x1024" : "1024x1536";
+  return wide(aspect) ? "1792x1024" : "1024x1792";
+}
+
+async function viaApi(env: Env, query: string, o: ArtOpts = {}): Promise<Uint8Array | null> {
+  const style = o.style ?? STYLE;
+  if (o.inputs?.length && !editSupported(env)) return null; // ویرایش تصویر فقط با FLUX.2 روی Workers AI
   const pool = parseAccounts(env); // OPENAI_API_KEY ممکن است فهرستی از حساب‌ها باشد؛ چرخش مثل LLM
   if (!pool.length) return null;
   // اگر آدرس API از نوع OpenAI-compatible کلودفلر باشد (…/accounts/ID/ai/v1)، آن /images/generations را ندارد؛
@@ -50,12 +87,15 @@ async function viaApi(env: Env, query: string): Promise<Uint8Array | null> {
         if (/flux-2/i.test(model)) {
           // خانواده‌ی FLUX.2 ورودی را فقط به‌صورت multipart/form-data می‌پذیرد
           const f = new FormData();
-          f.append("prompt", query + STYLE);
-          f.append("width", "1024");
-          f.append("height", "832");
+          f.append("prompt", query + style);
+          const [w, h] = o.size ?? (o.aspect ? FLUX2_SIZE[o.aspect] : [1024, 832]);
+          f.append("width", String(w));
+          f.append("height", String(h));
+          // ویرایش: نام فیلد تصویر طبق قرارداد FLUX.2 = input_image_0 … input_image_3
+          (o.inputs ?? []).slice(0, 4).forEach((im, i) => f.append(`input_image_${i}`, new Blob([im.bytes], { type: im.mime }), `input_${i}.${im.mime.includes("png") ? "png" : "jpg"}`));
           return fetch(url, { method: "POST", headers: { authorization: `Bearer ${a.token}` }, body: f, signal: AbortSignal.timeout(90_000) });
         }
-        const input = /flux/i.test(model) ? { prompt: query + STYLE, steps: 4 } : { prompt: query + STYLE, num_steps: 8 };
+        const input = /flux/i.test(model) ? { prompt: query + style, steps: 4 } : { prompt: query + style, num_steps: 8 };
         return fetch(url, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${a.token}` }, body: JSON.stringify(input), signal: AbortSignal.timeout(60_000) });
       });
       if (!r.ok) { console.error("image api", r.status, (await r.text()).slice(0, 200)); return null; }
@@ -64,10 +104,10 @@ async function viaApi(env: Env, query: string): Promise<Uint8Array | null> {
       return await toBytes({ image: j?.result?.image ?? j?.image });
     }
     const model = env.OPENAI_IMAGE_MODEL || "dall-e-3";
-    const size = env.OPENAI_IMAGE_SIZE || (/gpt-image/i.test(model) ? "1536x1024" : "1792x1024");
+    const size = apiSize(env, model, o.aspect);
     const r = await fetchWithAccounts(env, (a) => fetch(`${a.base}/images/generations`, {
       method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${a.token}` },
-      body: JSON.stringify({ model, prompt: query + STYLE, n: 1, size }), signal: AbortSignal.timeout(90_000),
+      body: JSON.stringify({ model, prompt: query + style, n: 1, size }), signal: AbortSignal.timeout(90_000),
     }));
     if (!r.ok) { console.error("image api", r.status, (await r.text()).slice(0, 200)); return null; }
     const d = ((await r.json()) as any)?.data?.[0];
@@ -86,6 +126,15 @@ async function viaApi(env: Env, query: string): Promise<Uint8Array | null> {
 
 /** برای تصویر تزئینی اینفوگرافیک (infographic-workflow.ts): همان مسیر ساخت تصویر اسلایدها؛ اگر API تصویر ندهد null */
 export const generateImage = viaApi;
+
+/** ساخت یک تصویر دلخواه (ابزار «تولید عکس»): همان API و چرخش حساب اسلایدها، ولی بدون پسوند «اسلاید ارائه» و با نسبت تصویر انتخابی.
+ *  null = API تصویر نداد (خطا، محتوای ممنوع، یا غیرفعال). */
+export async function generateArt(env: Env, prompt: string, o: ArtOpts = {}): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  const b = await viaApi(env, prompt, { style: o.style ?? "", aspect: o.aspect, size: o.size, inputs: o.inputs });
+  if (!b) return null;
+  const mime = b[0] === 0x89 && b[1] === 0x50 ? "image/png" : b[0] === 0xff && b[1] === 0xd8 ? "image/jpeg" : b[0] === 0x52 && b[1] === 0x49 ? "image/webp" : "image/png";
+  return { bytes: b, mime };
+}
 
 const words = (t: string) => new Set(t.toLowerCase().replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/\u200c/g, " ").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3));
 

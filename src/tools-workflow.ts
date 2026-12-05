@@ -1,0 +1,250 @@
+/**
+ * اجرای ابزارهای «ابزارها» در Workflow (فایل‌های بلند چند دقیقه طول می‌کشند و waitUntil فقط ~۳۰ ثانیه فرصت دارد):
+ *   tool="stt": صدا به متن (Deepgram)  — ورودی: فایل صوتی
+ *   tool="tts": متن به صدا (Gemini)    — ورودی: متن؛ خروجی: فایل MP3/WAV در FILES
+ * هم سایت/اپ/Mini App (src="web": نتیجه با GET /api/tools/job/<id> خوانده می‌شود)
+ * و هم ربات‌ها (src="bot": نتیجه در همان چت فرستاده می‌شود) از همین کلاس استفاده می‌کنند.
+ *
+ * اعتبار قبل از ساخت Workflow کم شده (chargeToolRun)؛ اینجا اگر کار شکست بخورد یک پردازش برمی‌گردد.
+ * گام «run» عمداً retries=0 دارد: تلاش دوباره‌ی خودکار می‌توانست دوبار هزینه‌ی سرویس بدهد.
+ */
+import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
+import type { Env } from "./env";
+import { alertAdmins } from "./admin-alert";
+import { editMessage, envFor, esc, sendAudio, sendDocument, sendMessage, sendPhoto } from "./telegram";
+import { downloadWithRetry, type TgFileRef } from "./tg-file";
+import { withStore } from "./store";
+import { OCR_MODES, XLSX_MIME, refundToolRun, runEdit, runImg, runOcr, runPoster, runStt, runTts, runsNote, toolAudioKey, toolBlobKey, toolFileKey, type ImgOpts, type OcrMode, type OcrOpts, type Segment, type SttKind, type ToolOpts, type TtsOpts } from "./tools";
+import type { Uid } from "./settings";
+
+export interface ToolsParams {
+  /** پیش‌فرض stt (برای کارهای قدیمی) */
+  tool?: "stt" | "tts" | "ocr" | "img";
+  src: "web" | "bot";
+  uid: Uid;
+  jobId: string;
+  /** وضعیت کسر برای برگشت و متن «پردازش باقی‌مانده» */
+  unlimited: boolean;
+  /** این پردازش پولی بود (برای برگشت درست بعد از شکست) */
+  creditSpent: boolean;
+  runsLeft: number;
+  // stt
+  kind?: SttKind;
+  lang?: string;
+  /** گزینه‌های کاربر: زمان‌بندی، گوینده، خلاصه، واژگان */
+  opts?: ToolOpts;
+  /** پسوند صوتی (وب: از نوع محتوا؛ ربات: از نام/نوع فایل) */
+  ext?: string;
+  // tts
+  tts?: { text: string; o: TtsOpts };
+  // ocr
+  ocr?: { mode: OcrMode; mime: string; o: OcrOpts };
+  // img
+  img?: {
+    /** پیش‌فرض gen: توضیح ← عکس؛ poster: قالب + متن فارسی؛ edit: ویرایش عکس ورودی */
+    kind?: "gen" | "poster" | "edit";
+    text?: string; o?: ImgOpts;
+    poster?: { tpl: string; values: Record<string, string>; extra?: string };
+    edit?: { preset: string; mime: string };
+  };
+  // فقط ربات
+  chatId?: number;
+  waitId?: number;
+  ref?: TgFileRef;
+}
+
+export type ToolsOut =
+  | { ok: true; tool: "stt"; text: string; summary: string; segments: Segment[]; seconds: number; speakers: number; runsLeft: number; unlimited: boolean }
+  | { ok: true; tool: "tts"; audio: { name: string; mime: string; bytes: number; seconds: number }; runsLeft: number; unlimited: boolean }
+  | { ok: true; tool: "ocr"; mode: OcrMode; text: string; pages: number; table?: { headers: string[]; rows: string[][]; count: number; name: string; mime: string; bytes: number }; runsLeft: number; unlimited: boolean }
+  | { ok: true; tool: "img"; prompt: string; file: { name: string; mime: string; bytes: number }; runsLeft: number; unlimited: boolean }
+  | { ok: false; error: string };
+
+/** متنی که در یک پیام جا می‌شود (سقف پیام تلگرام ۴۰۹۶ نویسه؛ HTML-escape هم کمی بزرگ‌ترش می‌کند) */
+const INLINE_MAX = 3000;
+const GENERIC = "پردازش ناموفق بود؛ چند لحظه بعد دوباره امتحان کن. پردازشی از اعتبارت کم نشد.";
+const NOT_CHARGED = "پردازشی از اعتبارت کم نشد";
+
+const fa = (n: number) => n.toLocaleString("fa-IR");
+const srtTime = (x: number) => {
+  const ms = Math.round(x * 1000), h = Math.floor(ms / 3_600_000), m = Math.floor((ms % 3_600_000) / 60_000), s = Math.floor((ms % 60_000) / 1000);
+  const p = (n: number, l = 2) => String(n).padStart(l, "0");
+  return `${p(h)}:${p(m)}:${p(s)},${p(ms % 1000, 3)}`;
+};
+const toSrt = (segs: Segment[]) => segs.map((g, i) => `${i + 1}\n${srtTime(g.s)} --> ${srtTime(Math.max(g.e, g.s + 0.5))}\n${g.t}\n`).join("\n");
+function durationFa(sec: number): string {
+  if (sec < 1) return "";
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m ? `${fa(m)} دقیقه${s ? ` و ${fa(s)} ثانیه` : ""}` : `${fa(s)} ثانیه`;
+}
+
+export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
+  constructor(ctx: ExecutionContext, env: Env) { super(ctx, withStore(env)); }
+
+  async run(event: WorkflowEvent<ToolsParams>, step: WorkflowStep): Promise<ToolsOut> {
+    const p = event.payload;
+    const tool = p.tool ?? "stt";
+    const env = p.src === "bot" && p.chatId ? envFor(this.env, p.chatId) : this.env; // پلتفرم بله/سروش/… از روی چت
+
+    let out: ToolsOut;
+    try {
+      out = await step.do("run", { retries: { limit: 0, delay: "1 second" }, timeout: "12 minutes" }, async (): Promise<ToolsOut> => {
+        if (tool === "tts") return await this.runTtsJob(p);
+        if (tool === "img" && p.img?.kind !== "edit") return await this.runImgJob(p);
+        let bytes: ArrayBuffer | null = null;
+        if (p.src === "web") {
+          bytes = (await this.env.FILES.get(toolBlobKey(String(p.uid), p.jobId), "arrayBuffer")) as ArrayBuffer | null;
+          if (!bytes) return { ok: false, error: "فایل منقضی شد؛ دوباره آپلودش کن." };
+        } else {
+          if (!p.ref) return { ok: false, error: GENERIC };
+          const dl = await downloadWithRetry(env, p.ref);
+          if (!dl.ok) return { ok: false, error: dl.error };
+          bytes = dl.bytes;
+        }
+        if (tool === "ocr") return await this.runOcrJob(p, bytes);
+        if (tool === "img") return await this.runEditJob(p, bytes);
+        const r = await runStt(this.env, bytes, p.ext ?? "", p.kind ?? "stt", p.lang ?? "fa", p.opts ?? {});
+        return r.ok ? { ok: true, tool: "stt", text: r.text, summary: r.summary, segments: r.segments, seconds: r.seconds, speakers: r.speakers, runsLeft: p.runsLeft, unlimited: p.unlimited } : r;
+      });
+    } catch (e) {
+      console.error("tools workflow", e instanceof Error ? e.message.slice(0, 300) : e);
+      out = { ok: false, error: GENERIC };
+      await step.do("alert-admin", () => alertAdmins(this.env, tool === "tts" ? "ابزار متن به صدا" : tool === "ocr" ? "ابزار OCR" : tool === "img" ? "ابزار تولید عکس" : "ابزار صدا به متن", { user: String(p.uid), detail: `${tool} ${p.kind ?? p.ocr?.mode ?? ""} ${p.ext ?? p.ocr?.mime ?? ""}`, reason: e })).catch(() => {});
+    }
+
+    if (!out.ok) {
+      // پردازش برمی‌گردد (گام جدا ⇒ در بازپخش Workflow دوباره اجرا نمی‌شود)
+      await step.do("refund", async () => { await refundToolRun(this.env, p.uid, { unlimited: p.unlimited, creditSpent: p.creditSpent }); return true; }).catch((e) => console.error("refund tool", e));
+      if (!out.error.includes(NOT_CHARGED)) out = { ok: false, error: `${out.error} ${NOT_CHARGED}.` };
+    }
+
+    if (p.src === "bot" && p.chatId) await step.do("deliver", { retries: { limit: 1, delay: "3 seconds" }, timeout: "3 minutes" }, async () => { await this.deliver(env, p, out); return true; }).catch((e) => console.error("tool deliver", e));
+    if (p.src === "web" && (tool === "stt" || tool === "ocr" || (tool === "img" && p.img?.kind === "edit"))) await step.do("cleanup", async () => { await this.env.FILES.delete(toolBlobKey(String(p.uid), p.jobId)).catch(() => {}); return true; });
+    return out;
+  }
+
+  /** متن ← صدا؛ فایل در FILES می‌ماند (وب: GET /api/tools/audio/<id>؛ ربات: در گام تحویل خوانده و فرستاده می‌شود) */
+  private async runTtsJob(p: ToolsParams): Promise<ToolsOut> {
+    if (!p.tts) return { ok: false, error: GENERIC };
+    const r = await runTts(this.env, p.tts.text, p.tts.o);
+    if (!r.ok) return r;
+    await this.env.FILES.put(toolAudioKey(String(p.uid), p.jobId), r.bytes, { expirationTtl: 3600 });
+    return { ok: true, tool: "tts", audio: { name: `speech.${r.ext}`, mime: r.mime, bytes: r.bytes.length, seconds: r.seconds }, runsLeft: p.runsLeft, unlimited: p.unlimited };
+  }
+
+  /** توضیح ← عکس؛ فایل در FILES می‌ماند (وب: GET /api/tools/file/<id>؛ ربات: در گام تحویل خوانده و فرستاده می‌شود) */
+  private async runImgJob(p: ToolsParams): Promise<ToolsOut> {
+    if (!p.img) return { ok: false, error: GENERIC };
+    const r = p.img.kind === "poster" && p.img.poster
+      ? await runPoster(this.env, p.img.poster.tpl, p.img.poster.values, p.img.poster.extra ?? "")
+      : await runImg(this.env, p.img.text ?? "", p.img.o ?? { style: "auto", aspect: "1:1", enhance: true });
+    if (!r.ok) return r;
+    await this.env.FILES.put(toolFileKey(String(p.uid), p.jobId), r.bytes, { expirationTtl: 3600 });
+    return { ok: true, tool: "img", prompt: r.prompt, file: { name: `image.${r.ext}`, mime: r.mime, bytes: r.bytes.length }, runsLeft: p.runsLeft, unlimited: p.unlimited };
+  }
+
+  /** ویرایش عکس: بایت‌های ورودی از KV (وب) یا دانلود پیام‌رسان (ربات) */
+  private async runEditJob(p: ToolsParams, bytes: ArrayBuffer): Promise<ToolsOut> {
+    if (!p.img?.edit) return { ok: false, error: GENERIC };
+    const r = await runEdit(this.env, bytes, p.img.edit.mime, p.img.edit.preset, p.img.text ?? "");
+    if (!r.ok) return r;
+    await this.env.FILES.put(toolFileKey(String(p.uid), p.jobId), r.bytes, { expirationTtl: 3600 });
+    return { ok: true, tool: "img", prompt: r.prompt, file: { name: `image.${r.ext}`, mime: r.mime, bytes: r.bytes.length }, runsLeft: p.runsLeft, unlimited: p.unlimited };
+  }
+
+  /** عکس/PDF ← متن یا جدول؛ xlsx جدول در FILES می‌ماند (وب: GET /api/tools/file/<id>؛ ربات: در گام تحویل خوانده و فرستاده می‌شود) */
+  private async runOcrJob(p: ToolsParams, bytes: ArrayBuffer): Promise<ToolsOut> {
+    if (!p.ocr) return { ok: false, error: GENERIC };
+    const r = await runOcr(this.env, bytes, p.ocr.mime, p.ocr.mode, p.ocr.o);
+    if (!r.ok) return r;
+    if (!r.table) return { ok: true, tool: "ocr", mode: r.mode, text: r.text, pages: r.pages, runsLeft: p.runsLeft, unlimited: p.unlimited };
+    await this.env.FILES.put(toolFileKey(String(p.uid), p.jobId), r.table.xlsx, { expirationTtl: 3600 });
+    return { ok: true, tool: "ocr", mode: r.mode, text: r.text, pages: r.pages, runsLeft: p.runsLeft, unlimited: p.unlimited,
+      table: { headers: r.table.headers, rows: r.table.rows, count: r.table.count, name: "table.xlsx", mime: XLSX_MIME, bytes: r.table.xlsx.length } };
+  }
+
+  /** تحویل در چت ربات */
+  private async deliver(env: Env, p: ToolsParams, out: ToolsOut): Promise<void> {
+    const chatId = p.chatId!;
+    const markup = { reply_markup: { inline_keyboard: [[{ text: "🛠 ابزارها", callback_data: "h:tools" }, { text: "🏠 منوی اصلی", callback_data: "h:menu" }]] } };
+    const edit = (text: string) => p.waitId ? editMessage(env, chatId, p.waitId, text, markup).catch(() => sendMessage(env, chatId, text, markup)) : sendMessage(env, chatId, text, markup);
+    if (!out.ok) { await edit(`⚠️ ${esc(out.error)}`); return; }
+    const note = runsNote(out);
+
+    if (out.tool === "tts") {
+      const key = toolAudioKey(String(p.uid), p.jobId);
+      const bytes = (await this.env.FILES.get(key, "arrayBuffer")) as ArrayBuffer | null;
+      if (!bytes) { await edit("⚠️ فایل صدا پیدا نشد؛ دوباره امتحان کن."); return; }
+      const dur = durationFa(out.audio.seconds);
+      try {
+        await sendAudio(env, chatId, new Uint8Array(bytes), out.audio.name, `🗣 صدای ساخته‌شده${dur ? ` (${dur})` : ""}`, { mime: out.audio.mime, title: "متن به صدا", duration: out.audio.seconds || undefined, reply_markup: markup.reply_markup });
+        await edit(`✅ صدا آماده شد و بالا فرستاده شد.${note ? `\n\n${note}` : ""}`);
+      } catch (e) {
+        console.error("tts send", e instanceof Error ? e.message.slice(0, 200) : e);
+        await edit("⚠️ ارسال فایل صدا در این پیام‌رسان ممکن نشد؛ از «اپ» یا سایت استفاده کن. پردازش حساب شد؛ برای برگشت با پشتیبانی تماس بگیر.");
+      }
+      await this.env.FILES.delete(key).catch(() => {});
+      return;
+    }
+
+    if (out.tool === "img") {
+      const key = toolFileKey(String(p.uid), p.jobId);
+      const bytes = (await this.env.FILES.get(key, "arrayBuffer")) as ArrayBuffer | null;
+      if (!bytes) { await edit("⚠️ فایل عکس پیدا نشد؛ دوباره امتحان کن."); return; }
+      try {
+        await sendPhoto(env, chatId, new Uint8Array(bytes), out.file.name, "🎨 عکس ساخته‌شده", out.file.mime);
+        await edit(`✅ عکس آماده شد و بالا فرستاده شد.\n\n🧠 پرامپت نهایی: <i>${esc(out.prompt.slice(0, 500))}</i>${note ? `\n\n${note}` : ""}`.slice(0, 4000));
+      } catch (e) {
+        console.error("img send", e instanceof Error ? e.message.slice(0, 200) : e);
+        await edit("⚠️ ارسال عکس در این پیام‌رسان ممکن نشد؛ از «اپ» یا سایت استفاده کن.");
+      }
+      await this.env.FILES.delete(key).catch(() => {});
+      return;
+    }
+
+    if (out.tool === "ocr") {
+      const pages = out.pages > 1 ? ` (${fa(out.pages)} صفحه)` : "";
+      if (out.table) {
+        const head = `📊 <b>جدول → اکسل</b>${pages}\n${fa(out.table.count)} سطر، ${fa(out.table.headers.length)} ستون`;
+        const prev = [out.table.headers, ...out.table.rows.slice(0, 8)].map((r) => esc(r.join(" | "))).join("\n");
+        try {
+          const key = toolFileKey(String(p.uid), p.jobId);
+          const bytes = (await this.env.FILES.get(key, "arrayBuffer")) as ArrayBuffer | null;
+          if (!bytes) throw new Error("xlsx missing");
+          await edit(`✅ ${head}\n\n${prev}${out.table.count > 8 ? "\n…" : ""}${note ? `\n\n${note}` : ""}`.slice(0, 4000));
+          await sendDocument(env, chatId, new Uint8Array(bytes), "table.xlsx", "📊 فایل اکسل (راست‌به‌چپ)", { mime: XLSX_MIME });
+          await this.env.FILES.delete(key).catch(() => {});
+        } catch (e) { // ایتا: ارسال فایل ممکن نیست؛ پیش‌نمایش جدول می‌ماند
+          console.error("ocr xlsx send", e instanceof Error ? e.message.slice(0, 200) : e);
+          await sendMessage(env, chatId, "⚠️ ارسال فایل اکسل در این پیام‌رسان ممکن نشد؛ از «اپ» یا سایت استفاده کن (جدول بالا پیش‌نمایش است).");
+        }
+        return;
+      }
+      const head = `📷 <b>${esc(OCR_MODES[out.mode])}</b>${pages}`;
+      if (out.text.length <= INLINE_MAX) { await edit(`${head}\n\n${esc(out.text)}${note ? `\n\n${note}` : ""}`.slice(0, 4000)); return; }
+      await edit(`✅ ${head}\nمتن بلند است؛ فایلش را پایین فرستادم.${note ? `\n\n${note}` : ""}`);
+      try { await sendDocument(env, chatId, new TextEncoder().encode("\uFEFF" + out.text), "ocr.txt", "📝 متن کامل", markup); }
+      catch (e) { console.error("ocr doc send", e instanceof Error ? e.message.slice(0, 200) : e); await sendMessage(env, chatId, esc(out.text.slice(0, 3800)) + "\n\n… (برای متن کامل از «اپ» یا سایت استفاده کن)"); }
+      return;
+    }
+
+    const title = p.kind === "meeting" ? "👥 <b>پیاده‌سازی جلسه</b>" : "🎙 <b>متن صدا</b>";
+    const dur = durationFa(out.seconds);
+    const meta = [dur, p.kind === "meeting" && out.speakers > 0 ? `${fa(out.speakers)} گوینده` : ""].filter(Boolean).join(" · ");
+    const head = `${title}${meta ? ` (${meta})` : ""}`;
+    const sum = out.summary ? `🧠 <b>خلاصه‌ی هوشمند</b>\n\n${esc(out.summary)}` : "";
+    if (out.text.length <= INLINE_MAX) {
+      await edit(`${head}\n\n${esc(out.text)}${sum ? `\n\n${sum}` : ""}${note ? `\n\n${note}` : ""}`.slice(0, 4000));
+      return;
+    }
+    await edit(`✅ ${head}\nمتن بلند است؛ فایلش را پایین فرستادم.${note ? `\n\n${note}` : ""}`);
+    if (sum) await sendMessage(env, chatId, sum.slice(0, 4000));
+    try {
+      await sendDocument(env, chatId, new TextEncoder().encode("\uFEFF" + out.text), p.kind === "meeting" ? "meeting.txt" : "transcript.txt", "📝 متن کامل", markup); // BOM: ویندوز/نوت‌پد فارسی را درست بخواند
+      if (out.segments.length) await sendDocument(env, chatId, new TextEncoder().encode("\uFEFF" + toSrt(out.segments)), "subtitles.srt", "🎬 زیرنویس SRT");
+    } catch (e) { // ایتا: ارسال فایل به چت ممکن نیست؛ ابتدای متن را به‌صورت پیام می‌فرستیم
+      console.error("tool doc send", e instanceof Error ? e.message.slice(0, 200) : e);
+      await sendMessage(env, chatId, esc(out.text.slice(0, 3800)) + "\n\n… (برای متن کامل از «اپ» یا سایت استفاده کن)");
+    }
+  }
+}

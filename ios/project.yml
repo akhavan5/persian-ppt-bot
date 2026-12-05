@@ -94,6 +94,7 @@ targets:
               - org.openxmlformats.spreadsheetml.sheet
               - public.audio
         NSCameraUsageDescription: برای اسکن کتاب یا برگه و استخراج متن آن به‌عنوان منبع ارائه
+        NSPhotoLibraryAddUsageDescription: برای ذخیره‌ی عکس‌های ساخته‌شده با هوش مصنوعی در گالری
         NSMicrophoneUsageDescription: برای گفتن موضوع ارائه با صدا و تبدیل آن به متن
         NSFaceIDUsageDescription: برای قفل اپ با Face ID
     settings:

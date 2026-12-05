@@ -1,0 +1,706 @@
+/*
+ * رابط مشترک تب «ابزارها» (ابزارهای پولی؛ هر ۲ پردازش = ۱ اعتبار).
+ * یک‌بار نوشته شده و همه‌جا استفاده می‌شود:
+ *   - Mini App تلگرام/بله/ایتا/سروش‌پلاس و PWA: تب «ابزارها» در public/app.html (نشست Bearer)
+ *   - سایت: صفحه‌ی /paid-tools.html (نشست کوکی)
+ *   - اپ اندروید و iOS: تب «ابزارها» همین صفحه‌ی /paid-tools.html را در WebView باز می‌کند (کوکی نشست اپ)
+ * استفاده:  PPTools.mount(el, { request(path, init) → Promise<Response>, record: true|false, onNeedCredit(), onBalance(info) })
+ * API سرور: src/tools-web.ts
+ */
+(function () {
+  "use strict";
+  var CSS =
+    ".pt{--ptb:var(--btn,#2481cc);color:var(--fg,#17212b);font-family:Vazirmatn,Tahoma,sans-serif;line-height:1.8}" +
+    ".pt *{box-sizing:border-box}" +
+    ".pt .card{background:var(--card,#fff);border:1px solid var(--line,#e3e8ee);border-radius:14px;padding:14px;margin:0 0 12px}" +
+    ".pt h2{font-size:1.02rem;margin:0 0 4px}.pt .muted{color:var(--hint,#6b7a8a);font-size:.82rem}" +
+    ".pt .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}" +
+    ".pt .chip,.pt .seg{border:2px solid var(--line,#e3e8ee);background:var(--sec,#f1f3f6);color:var(--fg,#17212b);border-radius:999px;padding:4px 14px;font:inherit;font-size:.85rem;cursor:pointer}" +
+    ".pt .on{border-color:var(--ptb);background:color-mix(in srgb,var(--ptb) 12%,var(--sec,#f1f3f6))}" +
+    ".pt .btn{font:700 .95rem Vazirmatn,Tahoma,sans-serif;border:0;border-radius:12px;padding:11px 16px;background:var(--ptb);color:var(--btn-fg,#fff);width:100%;cursor:pointer}" +
+    ".pt .btn.ghost{background:var(--sec,#f1f3f6);color:var(--fg,#17212b);border:1px solid var(--line,#e3e8ee)}" +
+    ".pt .btn.sm{width:auto;padding:7px 14px;font-size:.85rem}.pt .btn[disabled]{opacity:.5;cursor:default}" +
+    ".pt details{border:1px solid var(--line,#e3e8ee);border-radius:14px;background:var(--card,#fff);margin:0 0 12px}" +
+    ".pt summary{cursor:pointer;list-style:none;padding:14px;font-weight:700}.pt summary::-webkit-details-marker{display:none}" +
+    ".pt .body{padding:0 14px 14px}.pt .lbl{font-weight:700;font-size:.88rem;margin:14px 0 6px}" +
+    ".pt textarea{width:100%;min-height:200px;font:inherit;font-size:16px;color:var(--fg,#17212b);background:var(--sec,#f1f3f6);border:1px solid var(--line,#e3e8ee);border-radius:10px;padding:10px;resize:vertical}" +
+    ".pt .drop{border:2px dashed var(--line,#e3e8ee);border-radius:14px;padding:14px;text-align:center;background:var(--sec,#f1f3f6)}" +
+    ".pt audio{width:100%;margin-top:8px}.pt .err{color:var(--danger,#d14343);font-size:.85rem;margin-top:8px}" +
+    ".pt .spin{width:28px;height:28px;margin:6px auto;border:3px solid var(--line,#e3e8ee);border-top-color:var(--ptb);border-radius:50%;animation:ptsp .8s linear infinite}" +
+    "@keyframes ptsp{to{transform:rotate(360deg)}}.pt .rec{color:var(--danger,#d14343);font-weight:700}";
+
+  var EXT_MIME = { mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg", flac: "audio/flac", aac: "audio/aac", webm: "audio/webm", amr: "audio/amr" };
+  var fa = function (n) { return String(n).replace(/\d/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[d]; }); };
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function mb(n) { return fa((n / 1048576).toFixed(1)); }
+
+  function mount(root, opts) {
+    opts = opts || {};
+    if (!document.getElementById("ptCss")) { var st = document.createElement("style"); st.id = "ptCss"; st.textContent = CSS; document.head.appendChild(st); }
+    root.textContent = "";
+    root.classList.add("pt");
+    var req = opts.request;
+    var S = { info: null, kind: "stt", lang: "fa", blob: null, name: "", busy: false, recorder: null, url: "", result: null, err: null,
+      ts: null, spk: false, sum: false, terms: "", view: "text",
+      open: { stt: true, tts: false, ocr: false, img: false }, // ابزار اول باز است
+      i: { mode: "gen", prompt: "", style: "auto", aspect: "1:1", enhance: true, busy: false, result: null, resultMode: "gen", err: null, url: "", file: null, thumb: "", preset: "bg_studio", editPrompt: "", tpl: "", values: {}, extra: "" },
+      o: { mode: "text", digits: "keep", reflow: false, numbers: true, blob: null, name: "", thumb: "", busy: false, result: null, err: null },
+      t: { text: "", voice: "Kore", style: "natural", pace: "normal", lang: "fa", busy: false, result: null, err: null, url: "" } };
+    try { var sv = JSON.parse(localStorage.getItem("pt_opts") || "{}"); if (sv.lang) S.lang = sv.lang; S.spk = !!sv.spk; S.sum = !!sv.sum; S.terms = String(sv.terms || "").slice(0, 600); if (typeof sv.ts === "boolean") S.ts = sv.ts; } catch (e) {}
+    try { var sv2 = JSON.parse(localStorage.getItem("pt_tts") || "{}"); ["voice", "style", "pace", "lang"].forEach(function (k) { if (sv2[k]) S.t[k] = sv2[k]; }); } catch (e) {}
+    try { var sv3 = JSON.parse(localStorage.getItem("pt_ocr") || "{}"); if (sv3.mode) S.o.mode = sv3.mode; if (sv3.digits) S.o.digits = sv3.digits; S.o.reflow = !!sv3.reflow; if (typeof sv3.numbers === "boolean") S.o.numbers = sv3.numbers; } catch (e) {}
+    function saveOcr() { try { localStorage.setItem("pt_ocr", JSON.stringify({ mode: S.o.mode, digits: S.o.digits, reflow: S.o.reflow, numbers: S.o.numbers })); } catch (e) {} }
+    try { var sv4 = JSON.parse(localStorage.getItem("pt_img") || "{}"); if (sv4.style) S.i.style = sv4.style; if (sv4.aspect) S.i.aspect = sv4.aspect; if (typeof sv4.enhance === "boolean") S.i.enhance = sv4.enhance; } catch (e) {}
+    function saveImg() { try { localStorage.setItem("pt_img", JSON.stringify({ style: S.i.style, aspect: S.i.aspect, enhance: S.i.enhance })); } catch (e) {} }
+    function saveTts() { try { localStorage.setItem("pt_tts", JSON.stringify({ voice: S.t.voice, style: S.t.style, pace: S.t.pace, lang: S.t.lang })); } catch (e) {} }
+    function saveOpts() { try { localStorage.setItem("pt_opts", JSON.stringify({ lang: S.lang, ts: S.ts, spk: S.spk, sum: S.sum, terms: S.terms })); } catch (e) {} }
+    function tsOn() { return S.ts === null ? S.kind === "meeting" : S.ts; }
+    function spkOn() { return S.kind === "meeting" || S.spk; }
+
+    var head = el("div", "card");
+    var balance = el("div", "muted");
+    head.appendChild(el("h2", null, "🛠 ابزارها"));
+    head.appendChild(el("div", "muted", "ابزارهای هوشمند با همان اعتبار ساخت ارائه. هر ۲ پردازش = ۱ اعتبار؛ پردازش ناموفق حساب نمی‌شود."));
+    head.appendChild(balance);
+    root.appendChild(head);
+
+    var box = el("div"); root.appendChild(box);
+
+    function showBalance() {
+      var i = S.info; if (!i) return;
+      balance.textContent = i.unlimited ? "💳 اعتبار شما نامحدود است."
+        : "💳 اعتبار: " + fa(i.credits);
+      if (opts.onBalance) try { opts.onBalance(i); } catch (e) {}
+    }
+    async function load() {
+      try {
+        var r = await req("/api/tools", { headers: { accept: "application/json" } });
+        var d = await r.json();
+        if (!r.ok) throw new Error(d.error || "خطا");
+        S.info = d; showBalance(); draw();
+      } catch (e) {
+        box.textContent = "";
+        var c = el("div", "card"); c.appendChild(el("div", "err", "بارگذاری ابزارها ناموفق بود: " + (e.message || e)));
+        var b = el("button", "btn ghost sm", "تلاش دوباره"); b.onclick = load; c.appendChild(b); box.appendChild(c);
+      }
+    }
+
+    function draw() {
+      box.textContent = "";
+      (S.info.tools || []).forEach(function (t) {
+        var d = t.id === "tts" ? ttsCard(t) : t.id === "ocr" ? ocrCard(t) : t.id === "img" ? imgCard(t) : sttCard(t);
+        d.open = !!S.open[t.id];
+        d.addEventListener("toggle", function () { S.open[t.id] = d.open; });
+        box.appendChild(d);
+      });
+    }
+
+    function sttCard(t) {
+      var d = el("details");
+      d.appendChild(el("summary", null, "🎙 " + t.title));
+      var body = el("div", "body"); d.appendChild(body);
+      body.appendChild(el("div", "muted", t.desc));
+      if (!t.enabled) { body.appendChild(el("div", "err", "این ابزار فعلاً فعال نیست.")); return d; }
+
+      body.appendChild(el("div", "lbl", "نوع کار"));
+      var kr = el("div", "row");
+      t.kinds.forEach(function (k) {
+        var b = el("button", "seg" + (S.kind === k.id ? " on" : ""), k.title);
+        b.onclick = function () { if (S.busy) return; S.kind = k.id; draw(); };
+        kr.appendChild(b);
+      });
+      body.appendChild(kr);
+
+      body.appendChild(el("div", "lbl", "زبان صدا"));
+      var lr = el("div", "row");
+      t.langs.forEach(function (l) {
+        var b = el("button", "chip" + (S.lang === l.id ? " on" : ""), l.title);
+        b.onclick = function () { if (S.busy) return; S.lang = l.id; saveOpts(); draw(); };
+        lr.appendChild(b);
+      });
+      body.appendChild(lr);
+
+      body.appendChild(el("div", "lbl", "تنظیمات خروجی"));
+      var orow = el("div", "row");
+      function opt(label, on, locked, fn) {
+        var b = el("button", "chip" + (on ? " on" : ""), (on ? "✓ " : "") + label);
+        b.onclick = function () { if (S.busy || locked) return; fn(); saveOpts(); draw(); };
+        if (locked) b.style.opacity = ".7";
+        orow.appendChild(b);
+      }
+      opt("⏱ زمان‌بندی", tsOn(), false, function () { S.ts = !tsOn(); });
+      opt("👥 تفکیک گوینده", spkOn(), S.kind === "meeting", function () { S.spk = !S.spk; });
+      opt("🧠 خلاصه‌ی هوشمند", S.sum, false, function () { S.sum = !S.sum; });
+      body.appendChild(orow);
+      body.appendChild(el("div", "muted", "خلاصه شامل نکات کلیدی، تصمیم‌ها و اقدام‌هاست و هزینه‌ی جدا ندارد. در «جلسه» تفکیک گوینده همیشه روشن است."));
+      var tl = el("div", "lbl", "واژگان تخصصی (اختیاری)"); body.appendChild(tl);
+      var tin = document.createElement("input"); tin.type = "text"; tin.maxLength = 600; tin.value = S.terms; tin.disabled = S.busy;
+      tin.placeholder = "نام‌ها، برندها و اصطلاح‌ها؛ با کاما جدا کن"; tin.dir = "auto";
+      tin.style.cssText = "width:100%;font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line,#e3e8ee);background:var(--sec,#f1f3f6);color:var(--fg,#17212b)";
+      tin.oninput = function () { S.terms = tin.value; saveOpts(); };
+      body.appendChild(tin);
+
+      body.appendChild(el("div", "lbl", "صدا"));
+      var drop = el("div", "drop"); body.appendChild(drop);
+      var pr = el("div", "row"); pr.style.justifyContent = "center"; drop.appendChild(pr);
+      var canRec = opts.record !== false && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+      var recBtn = null;
+      if (canRec) { recBtn = el("button", "btn ghost sm", S.recorder ? "⏹ پایان ضبط" : "🎤 ضبط ویس"); recBtn.onclick = toggleRec; pr.appendChild(recBtn); }
+      var fileBtn = el("button", "btn ghost sm", "📎 انتخاب فایل صوتی");
+      var inp = document.createElement("input"); inp.type = "file"; inp.accept = "audio/*,.mp3,.m4a,.wav,.ogg,.opus,.flac,.aac,.webm,.amr"; inp.hidden = true;
+      inp.onchange = function () { var f = inp.files && inp.files[0]; if (f) setBlob(f, f.name); inp.value = ""; };
+      fileBtn.onclick = function () { if (!S.busy && !S.recorder) inp.click(); };
+      pr.appendChild(fileBtn); drop.appendChild(inp);
+      var info = el("div", "muted"); info.style.marginTop = "8px"; drop.appendChild(info);
+      if (S.recorder) { info.textContent = "● در حال ضبط… "; info.className = "muted rec"; }
+      else if (S.blob) {
+        info.textContent = S.name + " · " + mb(S.blob.size) + " مگابایت";
+        var au = document.createElement("audio"); au.controls = true; au.src = S.url; drop.appendChild(au);
+      } else info.textContent = "ویس بگیر یا فایل صوتی انتخاب کن (حداکثر " + mb(S.info.maxBytes) + " مگابایت)";
+
+      var go = el("button", "btn", "تبدیل به متن — ۱/۲ اعتبار"); go.style.marginTop = "14px";
+      go.disabled = !S.blob || S.busy || !!S.recorder; go.onclick = start;
+      body.appendChild(go);
+      var out = el("div"); out.id = "ptOut"; body.appendChild(out); drawOut(out);
+      return d;
+    }
+
+    function setBlob(b, name) {
+      if (b.size > S.info.maxBytes) { toast("حجم فایل حداکثر " + mb(S.info.maxBytes) + " مگابایت می‌تواند باشد."); return; }
+      if (S.url) URL.revokeObjectURL(S.url);
+      S.blob = b; S.name = name; S.url = URL.createObjectURL(b); S.result = null; S.err = null; draw();
+    }
+    function toast(m) { if (opts.toast) opts.toast(m); else alert(m); }
+
+    async function toggleRec() {
+      if (S.busy) return;
+      if (S.recorder) { S.recorder.stop(); return; }
+      try {
+        var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        var types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+        var mt = types.filter(function (t) { return window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t); })[0] || "";
+        var rec = new MediaRecorder(stream, mt ? { mimeType: mt } : undefined), chunks = [];
+        rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+        rec.onstop = function () {
+          stream.getTracks().forEach(function (x) { x.stop(); });
+          S.recorder = null;
+          var type = rec.mimeType || mt || "audio/webm";
+          setBlob(new Blob(chunks, { type: type }), "ویس ضبط‌شده");
+        };
+        rec.start(); S.recorder = rec; draw();
+      } catch (e) { toast("اجازه‌ی میکروفون داده نشد؛ در تنظیمات برای این برنامه مجازش کن یا فایل صوتی انتخاب کن."); }
+    }
+
+    function mimeOf(b, name) {
+      var t = (b.type || "").split(";")[0].toLowerCase();
+      if (t.indexOf("audio/") === 0 || t === "video/webm") return b.type || t;
+      var e = (name.split(".").pop() || "").toLowerCase();
+      return EXT_MIME[e] || "audio/mpeg";
+    }
+
+    /* ---------- ابزار «تولید عکس»: ساخت از توضیح، ویرایش عکس، پوستر با متن فارسی ---------- */
+    var IMG_EXAMPLES = ["گربه‌ی نارنجی روی پشت‌بام در غروب آفتاب", "لوگوی مینیمال برای یک کافه‌ی کتاب", "پس‌زمینه‌ی اسلاید با طرح هندسی آبی و سفید", "کوهستان برفی با دریاچه‌ی آینه‌ای در صبح"];
+    function imgCard(t) {
+      var I = S.i, d = el("details");
+      d.appendChild(el("summary", null, "🎨 " + t.title));
+      var body = el("div", "body"); d.appendChild(body);
+      body.appendChild(el("div", "muted", t.desc));
+      if (!t.enabled) { body.appendChild(el("div", "err", "این ابزار فعلاً فعال نیست.")); return d; }
+
+      var modes = [["gen", "🎨 ساخت عکس"]];
+      if (t.editEnabled) modes.push(["edit", "🖌 ویرایش عکس"]);
+      if (t.posterEnabled) modes.push(["poster", "📣 پوستر با متن فارسی"]);
+      if (modes.every(function (m) { return m[0] !== I.mode; })) I.mode = "gen";
+      if (modes.length > 1) {
+        var mr = el("div", "row"); mr.style.marginTop = "6px";
+        modes.forEach(function (m) { var b = el("button", "seg" + (I.mode === m[0] ? " on" : ""), m[1]); b.onclick = function () { if (I.busy) return; I.mode = m[0]; I.result = null; I.err = null; draw(); }; mr.appendChild(b); });
+        body.appendChild(mr);
+      }
+      var go = el("button", "btn");
+      function canGo() {
+        if (I.busy) return false;
+        if (I.mode === "gen") return I.prompt.trim().length >= 3;
+        if (I.mode === "edit") return !!I.file && (I.preset !== "custom" || I.editPrompt.trim().length >= 3);
+        return !!I.tpl;
+      }
+      function refreshGo() { go.disabled = !canGo(); }
+
+      if (I.mode === "gen") {
+        body.appendChild(el("div", "lbl", "توضیح عکس"));
+        var ta = el("textarea"); ta.value = I.prompt; ta.maxLength = t.maxChars; ta.dir = "auto"; ta.disabled = I.busy; ta.style.minHeight = "110px";
+        ta.placeholder = "مثلاً: گربه‌ی نارنجی روی پشت‌بام در غروب آفتاب";
+        var cnt = el("div", "muted", fa(I.prompt.length) + " / " + fa(t.maxChars));
+        ta.oninput = function () { I.prompt = ta.value; cnt.textContent = fa(I.prompt.length) + " / " + fa(t.maxChars); refreshGo(); };
+        body.appendChild(ta); body.appendChild(cnt);
+        var ex = el("div", "row"); ex.style.marginTop = "6px";
+        IMG_EXAMPLES.forEach(function (x) { var b = el("button", "chip", x); b.onclick = function () { if (I.busy) return; I.prompt = x; draw(); }; ex.appendChild(b); });
+        body.appendChild(ex);
+        body.appendChild(el("div", "lbl", "سبک"));
+        body.appendChild(sel(t.styles, I.style, function (v) { I.style = v; saveImg(); }, I.busy));
+        body.appendChild(el("div", "lbl", "نسبت تصویر"));
+        var ar = el("div", "row");
+        t.aspects.forEach(function (x) { var b = el("button", "chip" + (I.aspect === x.id ? " on" : ""), x.title); b.onclick = function () { if (I.busy) return; I.aspect = x.id; saveImg(); draw(); }; ar.appendChild(b); });
+        body.appendChild(ar);
+        var er = el("div", "row"); er.style.marginTop = "10px";
+        var eb = el("button", "chip" + (I.enhance ? " on" : ""), (I.enhance ? "✓ " : "") + "🧠 بهبود خودکار توضیح");
+        eb.onclick = function () { if (I.busy) return; I.enhance = !I.enhance; saveImg(); draw(); };
+        er.appendChild(eb); body.appendChild(er);
+        body.appendChild(el("div", "muted", "توضیح فارسی شما به پرامپت انگلیسی دقیق‌تر تبدیل می‌شود. نوشتن متن فارسی داخل عکس قابل‌اعتماد نیست؛ برای پوستر و پست با متن فارسی از حالت «پوستر با متن فارسی» استفاده کن."));
+        go.textContent = "ساخت عکس — ۱/۲ اعتبار";
+      } else if (I.mode === "edit") {
+        body.appendChild(el("div", "lbl", "عکس اصلی"));
+        var drop = el("div", "drop"); body.appendChild(drop);
+        var pr = el("div", "row"); pr.style.justifyContent = "center"; drop.appendChild(pr);
+        var cam = document.createElement("input"); cam.type = "file"; cam.accept = "image/*"; cam.setAttribute("capture", "environment"); cam.hidden = true;
+        var fil = document.createElement("input"); fil.type = "file"; fil.accept = "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"; fil.hidden = true;
+        function pick(f) {
+          if (!f) return;
+          shrinkImage(f, t.editMaxBytes - 100000).then(function (b) {
+            if (!b || b.type === "application/pdf") { toast("این تصویر خوانده نشد یا بیش از حد بزرگ است؛ عکس دیگری را امتحان کن."); return; }
+            if (I.thumb) URL.revokeObjectURL(I.thumb);
+            I.file = b; I.thumb = URL.createObjectURL(b); I.result = null; I.err = null; draw();
+          });
+        }
+        cam.onchange = function () { pick(cam.files && cam.files[0]); cam.value = ""; };
+        fil.onchange = function () { pick(fil.files && fil.files[0]); fil.value = ""; };
+        var cb = el("button", "btn ghost sm", "📷 دوربین"); cb.onclick = function () { if (!I.busy) cam.click(); };
+        var fb = el("button", "btn ghost sm", "🖼 انتخاب عکس"); fb.onclick = function () { if (!I.busy) fil.click(); };
+        pr.appendChild(cb); pr.appendChild(fb); drop.appendChild(cam); drop.appendChild(fil);
+        if (I.file && I.thumb) { var im0 = document.createElement("img"); im0.src = I.thumb; im0.alt = "عکس اصلی"; im0.style.cssText = "max-width:100%;max-height:220px;margin-top:8px;border-radius:10px"; drop.appendChild(im0); }
+        else drop.appendChild(el("div", "muted", "عکس محصول، اتاق خالی یا هر عکس دیگر (تا ۴ مگابایت؛ بزرگ‌تر خودکار کوچک می‌شود)"));
+        body.appendChild(el("div", "lbl", "تغییر دلخواه"));
+        body.appendChild(sel(t.editPresets, I.preset, function (v) { I.preset = v; draw(); }, I.busy));
+        if (I.preset === "custom") {
+          var ta2 = el("textarea"); ta2.value = I.editPrompt; ta2.maxLength = t.maxChars; ta2.dir = "auto"; ta2.disabled = I.busy; ta2.style.minHeight = "90px";
+          ta2.placeholder = "مثلاً: پس‌زمینه را به یک کافه‌ی شلوغ تغییر بده و بقیه‌ی عکس همان بماند";
+          ta2.oninput = function () { I.editPrompt = ta2.value; refreshGo(); };
+          body.appendChild(ta2);
+        }
+        body.appendChild(el("div", "muted", "ویرایش با مدل FLUX.2 انجام می‌شود. تغییر چهره و بدن افراد، ساخت محتوای گمراه‌کننده از افراد واقعی و حذف واترمارک انجام نمی‌شود."));
+        go.textContent = "ویرایش عکس — ۱/۲ اعتبار";
+      } else {
+        var tpls = t.posters;
+        if (!I.tpl || !tpls.some(function (x) { return x.id === I.tpl; })) { I.tpl = tpls[0] && tpls[0].id; I.values = {}; }
+        var tp = tpls.filter(function (x) { return x.id === I.tpl; })[0];
+        body.appendChild(el("div", "lbl", "قالب"));
+        body.appendChild(sel(tpls, I.tpl, function (v) { I.tpl = v; I.values = {}; draw(); }, I.busy));
+        body.appendChild(el("div", "lbl", "متن فارسی روی پوستر"));
+        tp.fields.forEach(function (f) {
+          var row = el("div"); row.style.margin = "6px 0";
+          row.appendChild(el("div", "muted", f.label));
+          var inp = document.createElement("input"); inp.type = "text"; inp.maxLength = t.posterTextMax; inp.dir = "rtl"; inp.disabled = I.busy;
+          inp.value = I.values[f.key] != null ? I.values[f.key] : f.def; inp.placeholder = f.def;
+          inp.style.cssText = "width:100%;font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line,#e3e8ee);background:var(--sec,#f1f3f6);color:var(--fg,#17212b)";
+          inp.oninput = function () { I.values[f.key] = inp.value; };
+          row.appendChild(inp); body.appendChild(row);
+        });
+        body.appendChild(el("div", "lbl", "توضیح اضافه برای پس‌زمینه (اختیاری)"));
+        var ex2 = document.createElement("input"); ex2.type = "text"; ex2.maxLength = 200; ex2.dir = "auto"; ex2.value = I.extra; ex2.disabled = I.busy;
+        ex2.placeholder = "مثلاً: رنگ‌ها آبی و طلایی باشد";
+        ex2.style.cssText = "width:100%;font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line,#e3e8ee);background:var(--sec,#f1f3f6);color:var(--fg,#17212b)";
+        ex2.oninput = function () { I.extra = ex2.value; };
+        body.appendChild(ex2);
+        body.appendChild(el("div", "muted", "پس‌زمینه با هوش مصنوعی ساخته می‌شود (بدون متن) و متن فارسی با فونت وزیرمتن، درست و خوانا روی آن می‌نشیند؛ اندازه‌ی خروجی " + fa(tp.w) + "×" + fa(tp.h) + " است."));
+        go.textContent = "ساخت پوستر — ۱/۲ اعتبار";
+      }
+      go.style.marginTop = "14px"; go.onclick = startImg; refreshGo(); body.appendChild(go);
+
+      var out = el("div"); body.appendChild(out);
+      if (I.busy) {
+        var sp = el("div", "muted"); sp.style.cssText = "text-align:center;margin-top:14px";
+        sp.appendChild(el("div", "spin")); sp.appendChild(el("div", null, "در حال ساخت… معمولاً چند ثانیه تا یک دقیقه."));
+        out.appendChild(sp);
+      } else if (I.err) {
+        out.appendChild(el("div", "err", I.err.m));
+        if (I.err.noCredit && opts.onNeedCredit) { var nb = el("button", "btn sm", "خرید اعتبار"); nb.style.marginTop = "8px"; nb.onclick = opts.onNeedCredit; out.appendChild(nb); }
+      } else if (I.result) {
+        var r = I.result, c = el("div"); c.style.marginTop = "14px";
+        c.appendChild(el("div", "lbl", "✅ آماده است"));
+        var im = document.createElement("img"); im.src = I.url; im.alt = "نتیجه"; im.style.cssText = "max-width:100%;border-radius:12px;border:1px solid var(--line,#e3e8ee)"; c.appendChild(im);
+        var row2 = el("div", "row"); row2.style.marginTop = "8px";
+        var dl = el("button", "btn sm", "⬇️ دانلود"); dl.onclick = function () { var a = document.createElement("a"); a.href = I.url; a.download = r.name || "image.png"; document.body.appendChild(a); a.click(); a.remove(); };
+        row2.appendChild(dl);
+        if (r.prompt && I.resultMode !== "poster") { var cp = el("button", "btn ghost sm", "📋 کپی پرامپت نهایی"); cp.onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(r.prompt) : Promise.reject()).then(function () { toast("کپی شد"); }, function () { toast("کپی نشد"); }); }; row2.appendChild(cp); }
+        c.appendChild(row2);
+        if (r.prompt) { var dt = el("details"); dt.style.marginTop = "8px"; dt.appendChild(el("summary", null, "پرامپت نهایی")); var pp = el("div", "muted", r.prompt); pp.style.cssText = "padding:0 14px 10px;direction:ltr;text-align:left"; dt.appendChild(pp); c.appendChild(dt); }
+        if (r.note) c.appendChild(el("div", "muted", r.note));
+        out.appendChild(c);
+      }
+      return d;
+    }
+
+    async function startImg() {
+      var I = S.i, mode = I.mode;
+      if (I.busy) return;
+      I.busy = true; I.result = null; I.err = null; if (I.url) { URL.revokeObjectURL(I.url); I.url = ""; } draw();
+      try {
+        var r;
+        if (mode === "edit") {
+          r = await req("/api/tools/img-edit?preset=" + encodeURIComponent(I.preset) + (I.preset === "custom" ? "&prompt=" + encodeURIComponent(I.editPrompt.trim().slice(0, 600)) : ""), { method: "POST", headers: { "content-type": I.file.type || "image/jpeg" }, body: I.file });
+        } else if (mode === "poster") {
+          var vals = {}; Object.keys(I.values).forEach(function (k) { if (String(I.values[k]).trim()) vals[k] = I.values[k]; });
+          r = await req("/api/tools/img", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "poster", template: I.tpl, values: vals, extra: I.extra.trim() }) });
+        } else {
+          r = await req("/api/tools/img", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt: I.prompt.trim(), style: I.style, aspect: I.aspect, enhance: I.enhance }) });
+        }
+        var d = await r.json().catch(function () { return {}; });
+        if (!r.ok) I.err = { m: d.error || "خطایی رخ داد؛ دوباره امتحان کن.", noCredit: !!d.noCredit };
+        else {
+          I.err = { m: "پردازش بیش از حد طول کشید؛ بعداً دوباره امتحان کن. اگر عکسی نرسید، اعتبارت برمی‌گردد." };
+          var fin = null;
+          for (var i = 0; i < 120; i++) {
+            await sleep(Math.min(2000 + i * 100, 4000) * (document.hidden ? 2 : 1));
+            var jr = await req("/api/tools/job/" + encodeURIComponent(d.jobId), { headers: { accept: "application/json" } });
+            var j = await jr.json().catch(function () { return {}; });
+            if (!jr.ok) { I.err = { m: j.error || "پیگیری کار ناموفق بود." }; break; }
+            if (j.state === "done") { fin = j; I.err = null; break; }
+            if (j.state === "error") { I.err = { m: j.message }; break; }
+          }
+          if (fin) {
+            var fr = await req(fin.fileUrl + "?dl=0");
+            if (!fr.ok) I.err = { m: "دریافت عکس ناموفق بود؛ دوباره امتحان کن." };
+            else { I.url = URL.createObjectURL(await fr.blob()); I.result = fin; I.resultMode = mode; I.err = null; }
+          }
+        }
+      } catch (e) { I.err = { m: "ارتباط با سرور قطع شد؛ اینترنتت را بررسی کن و دوباره امتحان کن." }; }
+      I.busy = false;
+      try { var ri = await req("/api/tools", { headers: { accept: "application/json" } }); if (ri.ok) { S.info = await ri.json(); showBalance(); } } catch (e) {}
+      draw();
+    }
+
+    /* ---------- ابزار «OCR»: عکس، جزوه، دست‌نوشته، PDF اسکن ← متن؛ عکس جدول ← اکسل ---------- */
+    // عکس‌های موبایل بزرگ‌اند: پیش از ارسال به حداکثر ۲۴۰۰ پیکسل و JPEG کوچک می‌شود (سقف سرور ۴ مگابایت)
+    async function shrinkImage(file, maxBytes) {
+      if (file.type === "application/pdf") return file;
+      var bmp;
+      try { bmp = await createImageBitmap(file); } catch (e) { return file.size <= maxBytes ? file : null; }
+      var k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+      if (k === 1 && file.size <= 1500000 && /jpeg|png|webp/.test(file.type)) return file;
+      var cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+      var cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(bmp, 0, 0, cv.width, cv.height);
+      for (var q = 0.9; q >= 0.5; q -= 0.1) {
+        var b = await new Promise(function (r) { cv.toBlob(r, "image/jpeg", q); });
+        if (b && b.size <= maxBytes) return b;
+      }
+      return null;
+    }
+    function setOcrFile(f, info) {
+      var O = S.o;
+      shrinkImage(f, info.maxImageBytes - 100000).then(function (b) {
+        if (!b) { toast("این تصویر بیش از حد بزرگ است یا خوانده نشد؛ عکس دیگری را امتحان کن."); return; }
+        if (b.type !== "application/pdf" && b.size > info.maxImageBytes) { toast("حجم عکس بیش از ۴ مگابایت است."); return; }
+        if (b.type === "application/pdf" && b.size > info.maxBytes) { toast("حجم PDF حداکثر " + mb(info.maxBytes) + " مگابایت می‌تواند باشد."); return; }
+        if (O.thumb) URL.revokeObjectURL(O.thumb);
+        O.blob = b; O.name = f.name || "عکس"; O.thumb = b.type === "application/pdf" ? "" : URL.createObjectURL(b); O.result = null; O.err = null; draw();
+      });
+    }
+    function ocrCard(t) {
+      var O = S.o, d = el("details");
+      d.appendChild(el("summary", null, "📷 " + t.title));
+      var body = el("div", "body"); d.appendChild(body);
+      body.appendChild(el("div", "muted", t.desc));
+      if (!t.enabled) { body.appendChild(el("div", "err", "این ابزار فعلاً فعال نیست.")); return d; }
+
+      body.appendChild(el("div", "lbl", "نوع کار"));
+      var mr = el("div", "row");
+      t.modes.forEach(function (m) { var b = el("button", "seg" + (O.mode === m.id ? " on" : ""), m.title); b.onclick = function () { if (O.busy) return; O.mode = m.id; O.result = null; O.err = null; saveOcr(); draw(); }; mr.appendChild(b); });
+      body.appendChild(mr);
+
+      body.appendChild(el("div", "lbl", "تنظیمات خروجی"));
+      var or = el("div", "row");
+      [["keep", "ارقام: مثل اصل"], ["fa", "ارقام فارسی ۱۲۳"], ["en", "ارقام لاتین 123"]].forEach(function (x) {
+        var b = el("button", "chip" + (O.digits === x[0] ? " on" : ""), x[1]); b.onclick = function () { if (O.busy) return; O.digits = x[0]; saveOcr(); draw(); }; or.appendChild(b);
+      });
+      if (O.mode === "table") {
+        var nb = el("button", "chip" + (O.numbers ? " on" : ""), (O.numbers ? "✓ " : "") + "عدد اکسل"); nb.onclick = function () { if (O.busy) return; O.numbers = !O.numbers; saveOcr(); draw(); }; or.appendChild(nb);
+      } else {
+        var rb = el("button", "chip" + (O.reflow ? " on" : ""), (O.reflow ? "✓ " : "") + "یکپارچه‌سازی خط‌ها"); rb.onclick = function () { if (O.busy) return; O.reflow = !O.reflow; saveOcr(); draw(); }; or.appendChild(rb);
+      }
+      body.appendChild(or);
+      body.appendChild(el("div", "muted", O.mode === "table"
+        ? "«عدد اکسل»: سلول‌های عددی (با جداکننده‌ی هزارگان) عدد واقعی می‌شوند؛ کد و شماره‌ی با صفر اول و ارقام فارسی خواسته‌شده متن می‌مانند. فایل اکسل راست‌به‌چپ است."
+        : O.mode === "handwriting" ? "کلمه‌ی ناخوانا به‌جای حدس، با [؟] مشخص می‌شود؛ متن را یک‌بار با عکس تطبیق بده."
+        : "«یکپارچه‌سازی خط‌ها» خط‌های شکسته‌ی یک پاراگراف را به هم می‌چسباند؛ سرفصل و فهرست جدا می‌ماند."));
+
+      body.appendChild(el("div", "lbl", "عکس یا PDF"));
+      var drop = el("div", "drop"); body.appendChild(drop);
+      var pr = el("div", "row"); pr.style.justifyContent = "center"; drop.appendChild(pr);
+      var cam = document.createElement("input"); cam.type = "file"; cam.accept = "image/*"; cam.setAttribute("capture", "environment"); cam.hidden = true;
+      var fil = document.createElement("input"); fil.type = "file"; fil.accept = "image/jpeg,image/png,image/webp,application/pdf,.pdf,.jpg,.jpeg,.png,.webp"; fil.hidden = true;
+      cam.onchange = function () { var f = cam.files && cam.files[0]; if (f) setOcrFile(f, t); cam.value = ""; };
+      fil.onchange = function () { var f = fil.files && fil.files[0]; if (f) setOcrFile(f, t); fil.value = ""; };
+      var cb = el("button", "btn ghost sm", "📷 دوربین"); cb.onclick = function () { if (!O.busy) cam.click(); };
+      var fb = el("button", "btn ghost sm", "🖼 انتخاب عکس یا PDF"); fb.onclick = function () { if (!O.busy) fil.click(); };
+      pr.appendChild(cb); pr.appendChild(fb); drop.appendChild(cam); drop.appendChild(fil);
+      var info = el("div", "muted"); info.style.marginTop = "8px"; drop.appendChild(info);
+      if (O.blob) {
+        info.textContent = O.name + " · " + mb(O.blob.size) + " مگابایت";
+        if (O.thumb) { var im = document.createElement("img"); im.src = O.thumb; im.alt = "پیش‌نمایش"; im.style.cssText = "max-width:100%;max-height:220px;margin-top:8px;border-radius:10px"; drop.appendChild(im); }
+      } else info.textContent = "عکس (تا ۴ مگابایت؛ بزرگ‌تر خودکار کوچک می‌شود) یا PDF اسکن (تا " + mb(t.maxBytes) + " مگابایت)";
+
+      var go = el("button", "btn", O.mode === "table" ? "تبدیل به اکسل — ۱/۲ اعتبار" : "تبدیل به متن — ۱/۲ اعتبار"); go.style.marginTop = "14px";
+      go.disabled = !O.blob || O.busy; go.onclick = startOcr; body.appendChild(go);
+
+      var out = el("div"); body.appendChild(out);
+      if (O.busy) {
+        var sp = el("div", "muted"); sp.style.cssText = "text-align:center;margin-top:14px";
+        sp.appendChild(el("div", "spin")); sp.appendChild(el("div", null, "در حال خواندن… PDFهای چندصفحه‌ای چند دقیقه طول می‌کشند."));
+        out.appendChild(sp);
+      } else if (O.err) {
+        out.appendChild(el("div", "err", O.err.m));
+        if (O.err.noCredit && opts.onNeedCredit) { var nb2 = el("button", "btn sm", "خرید اعتبار"); nb2.style.marginTop = "8px"; nb2.onclick = opts.onNeedCredit; out.appendChild(nb2); }
+      } else if (O.result) {
+        var r = O.result, c = el("div"); c.style.marginTop = "14px";
+        c.appendChild(el("div", "lbl", "✅ آماده است" + (r.pages > 1 ? " (" + fa(r.pages) + " صفحه)" : "")));
+        var row = el("div", "row"); row.style.marginTop = "8px";
+        if (r.table) {
+          var wrap = el("div"); wrap.style.cssText = "overflow-x:auto;border:1px solid var(--line,#e3e8ee);border-radius:10px";
+          var tb = document.createElement("table"); tb.style.cssText = "border-collapse:collapse;width:100%;font-size:.82rem";
+          [r.table.headers].concat(r.table.rows).forEach(function (rw, i) {
+            var tr = document.createElement("tr");
+            rw.forEach(function (cell) { var td = document.createElement(i ? "td" : "th"); td.textContent = cell; td.style.cssText = "padding:6px 8px;border:1px solid var(--line,#e3e8ee);text-align:right;white-space:nowrap;" + (i ? "" : "background:var(--sec,#f1f3f6)"); tr.appendChild(td); });
+            tb.appendChild(tr);
+          });
+          wrap.appendChild(tb); c.appendChild(wrap);
+          c.appendChild(el("div", "muted", fa(r.table.count) + " سطر، " + fa(r.table.headers.length) + " ستون" + (r.table.count > r.table.rows.length ? " (پیش‌نمایش " + fa(r.table.rows.length) + " سطر اول)" : "")));
+          var xb = el("button", "btn sm", "⬇️ دانلود اکسل");
+          xb.onclick = async function () {
+            try { var fr = await req(r.fileUrl); if (!fr.ok) throw 0; var u = URL.createObjectURL(await fr.blob()); var a = document.createElement("a"); a.href = u; a.download = "table.xlsx"; document.body.appendChild(a); a.click(); a.remove(); }
+            catch (e) { toast("دریافت فایل اکسل ناموفق بود؛ دوباره امتحان کن."); }
+          };
+          var cb2 = el("button", "btn ghost sm", "📋 کپی جدول (برای چسباندن در اکسل)");
+          cb2.onclick = function () { var tsv = r.text.split("\n").map(function (l) { return l.split(" | ").join("\t"); }).join("\n"); (navigator.clipboard ? navigator.clipboard.writeText(tsv) : Promise.reject()).then(function () { toast("کپی شد"); }, function () { toast("کپی نشد؛ فایل اکسل را دانلود کن."); }); };
+          row.appendChild(xb); row.appendChild(cb2);
+        } else {
+          var ta = el("textarea"); ta.value = r.text; ta.readOnly = true; ta.dir = "auto"; c.appendChild(ta);
+          var cp = el("button", "btn sm", "📋 کپی");
+          cp.onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(r.text) : Promise.reject()).then(function () { toast("کپی شد"); }, function () { ta.select(); try { document.execCommand("copy"); toast("کپی شد"); } catch (e) { toast("انتخاب شد؛ کپی کن."); } }); };
+          var dl = el("button", "btn ghost sm", "⬇️ دانلود txt");
+          dl.onclick = function () { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + r.text], { type: "text/plain;charset=utf-8" })); a.download = "ocr.txt"; document.body.appendChild(a); a.click(); a.remove(); };
+          row.appendChild(cp); row.appendChild(dl);
+        }
+        c.appendChild(row);
+        if (r.note) c.appendChild(el("div", "muted", r.note));
+        out.appendChild(c);
+      }
+      return d;
+    }
+
+    async function startOcr() {
+      var O = S.o; if (O.busy || !O.blob) return;
+      O.busy = true; O.result = null; O.err = null; draw();
+      var mode = O.mode;
+      try {
+        var qs = "?mode=" + mode + "&digits=" + O.digits + "&reflow=" + (O.reflow ? 1 : 0) + "&numbers=" + (O.numbers ? 1 : 0);
+        var r = await req("/api/tools/ocr" + qs, { method: "POST", headers: { "content-type": O.blob.type || "image/jpeg" }, body: O.blob });
+        var d = await r.json().catch(function () { return {}; });
+        if (!r.ok) O.err = { m: d.error || "خطایی رخ داد؛ دوباره امتحان کن.", noCredit: !!d.noCredit };
+        else {
+          O.err = { m: "پردازش بیش از حد طول کشید؛ بعداً دوباره امتحان کن. اگر نتیجه‌ای نرسید، اعتبارت برمی‌گردد." };
+          for (var i = 0; i < 200; i++) {
+            await sleep(Math.min(2500 + i * 100, 5000) * (document.hidden ? 2 : 1));
+            var jr = await req("/api/tools/job/" + encodeURIComponent(d.jobId), { headers: { accept: "application/json" } });
+            var j = await jr.json().catch(function () { return {}; });
+            if (!jr.ok) { O.err = { m: j.error || "پیگیری کار ناموفق بود." }; break; }
+            if (j.state === "done") { O.err = null; O.result = j; break; }
+            if (j.state === "error") { O.err = { m: j.message }; break; }
+          }
+        }
+      } catch (e) { O.err = { m: "ارتباط با سرور قطع شد؛ اینترنتت را بررسی کن و دوباره امتحان کن." }; }
+      O.busy = false;
+      try { var ri = await req("/api/tools", { headers: { accept: "application/json" } }); if (ri.ok) { S.info = await ri.json(); showBalance(); } } catch (e) {}
+      draw();
+    }
+
+    /* ---------- ابزار «متن به صدا» ---------- */
+    function sel(items, cur, onch, disabled) {
+      var s2 = document.createElement("select"); s2.disabled = !!disabled;
+      s2.style.cssText = "width:100%;font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line,#e3e8ee);background:var(--sec,#f1f3f6);color:var(--fg,#17212b)";
+      items.forEach(function (it) { var o = document.createElement("option"); o.value = it.id; o.textContent = it.label || it.title; if (it.id === cur) o.selected = true; s2.appendChild(o); });
+      s2.onchange = function () { onch(s2.value); saveTts(); };
+      return s2;
+    }
+    function ttsCard(t) {
+      var T = S.t, d = el("details");
+      d.appendChild(el("summary", null, "🗣 " + t.title));
+      var body = el("div", "body"); d.appendChild(body);
+      body.appendChild(el("div", "muted", t.desc));
+      if (!t.enabled) { body.appendChild(el("div", "err", "این ابزار فعلاً فعال نیست.")); return d; }
+
+      body.appendChild(el("div", "lbl", "متن"));
+      var ta = el("textarea"); ta.value = T.text; ta.maxLength = t.maxChars; ta.dir = "auto"; ta.disabled = T.busy;
+      ta.placeholder = "متنی که می‌خواهی خوانده شود را اینجا بنویس یا بچسبان…";
+      var cnt = el("div", "muted", fa(T.text.length) + " / " + fa(t.maxChars));
+      ta.oninput = function () { T.text = ta.value; cnt.textContent = fa(T.text.length) + " / " + fa(t.maxChars); go.disabled = T.busy || T.text.trim().length < 2; };
+      body.appendChild(ta); body.appendChild(cnt);
+
+      body.appendChild(el("div", "lbl", "صدا"));
+      body.appendChild(sel(t.voices, T.voice, function (v) { T.voice = v; }, T.busy));
+      body.appendChild(el("div", "lbl", "سبک گفتار"));
+      body.appendChild(sel(t.styles, T.style, function (v) { T.style = v; }, T.busy));
+      body.appendChild(el("div", "lbl", "سرعت"));
+      var pr = el("div", "row");
+      t.paces.forEach(function (x) { var b = el("button", "chip" + (T.pace === x.id ? " on" : ""), x.title); b.onclick = function () { if (T.busy) return; T.pace = x.id; saveTts(); draw(); }; pr.appendChild(b); });
+      body.appendChild(pr);
+      body.appendChild(el("div", "lbl", "زبان متن"));
+      var lr2 = el("div", "row");
+      t.langs.forEach(function (x) { var b = el("button", "chip" + (T.lang === x.id ? " on" : ""), x.title); b.onclick = function () { if (T.busy) return; T.lang = x.id; saveTts(); draw(); }; lr2.appendChild(b); });
+      body.appendChild(lr2);
+
+      var go = el("button", "btn", "ساخت صدا — ۱/۲ اعتبار"); go.style.marginTop = "14px";
+      go.disabled = T.busy || T.text.trim().length < 2; go.onclick = startTts;
+      body.appendChild(go);
+
+      var out = el("div"); body.appendChild(out);
+      if (T.busy) {
+        var sp = el("div", "muted"); sp.style.cssText = "text-align:center;margin-top:14px";
+        sp.appendChild(el("div", "spin")); sp.appendChild(el("div", null, "در حال ساخت صدا… متن‌های بلندتر چند دقیقه طول می‌کشند."));
+        out.appendChild(sp);
+      } else if (T.err) {
+        out.appendChild(el("div", "err", T.err.m));
+        if (T.err.noCredit && opts.onNeedCredit) { var nb = el("button", "btn sm", "خرید اعتبار"); nb.style.marginTop = "8px"; nb.onclick = opts.onNeedCredit; out.appendChild(nb); }
+      } else if (T.result) {
+        var c = el("div"); c.style.marginTop = "14px";
+        c.appendChild(el("div", "lbl", "✅ صدا آماده است" + (T.result.seconds ? " (" + fa(Math.floor(T.result.seconds / 60)) + ":" + fa(String(T.result.seconds % 60).padStart(2, "0")) + ")" : "")));
+        var au = document.createElement("audio"); au.controls = true; au.src = T.url; c.appendChild(au);
+        var dl = el("button", "btn sm", "⬇️ دانلود " + (T.result.name || "speech")); dl.style.marginTop = "8px";
+        dl.onclick = function () { var a = document.createElement("a"); a.href = T.url; a.download = T.result.name || "speech.mp3"; document.body.appendChild(a); a.click(); a.remove(); };
+        c.appendChild(dl);
+        if (T.result.note) c.appendChild(el("div", "muted", T.result.note));
+        out.appendChild(c);
+      }
+      return d;
+    }
+
+    async function startTts() {
+      var T = S.t; if (T.busy || T.text.trim().length < 2) return;
+      T.busy = true; T.result = null; T.err = null; if (T.url) { URL.revokeObjectURL(T.url); T.url = ""; } draw();
+      try {
+        var r = await req("/api/tools/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: T.text.trim(), voice: T.voice, style: T.style, pace: T.pace, lang: T.lang }) });
+        var d = await r.json().catch(function () { return {}; });
+        if (!r.ok) T.err = { m: d.error || "خطایی رخ داد؛ دوباره امتحان کن.", noCredit: !!d.noCredit };
+        else {
+          var fin = d.done ? d : null;
+          if (!fin) {
+            T.err = { m: "ساخت صدا بیش از حد طول کشید؛ بعداً دوباره امتحان کن. اگر صدایی نرسید، اعتبارت برمی‌گردد." };
+            for (var i = 0; i < 200; i++) {
+              await sleep(Math.min(2500 + i * 100, 5000) * (document.hidden ? 2 : 1));
+              var jr = await req("/api/tools/job/" + encodeURIComponent(d.jobId), { headers: { accept: "application/json" } });
+              var j = await jr.json().catch(function () { return {}; });
+              if (!jr.ok) { T.err = { m: j.error || "پیگیری کار ناموفق بود." }; break; }
+              if (j.state === "done") { fin = j; T.err = null; break; }
+              if (j.state === "error") { T.err = { m: j.message }; break; }
+            }
+          }
+          if (fin) {
+            var ar = await req(fin.audioUrl);
+            if (!ar.ok) T.err = { m: "دریافت فایل صدا ناموفق بود؛ دوباره امتحان کن." };
+            else { T.url = URL.createObjectURL(await ar.blob()); T.result = fin; T.err = null; }
+          }
+        }
+      } catch (e) { T.err = { m: "ارتباط با سرور قطع شد؛ اینترنتت را بررسی کن و دوباره امتحان کن." }; }
+      T.busy = false;
+      try { var ri = await req("/api/tools", { headers: { accept: "application/json" } }); if (ri.ok) { S.info = await ri.json(); showBalance(); } } catch (e) {}
+      draw();
+    }
+
+    /* ناحیه‌ی خروجی: بر اساس وضعیت (در حال پردازش / خطا / نتیجه) ساخته می‌شود، پس با هر draw() از بین نمی‌رود */
+    function drawOut(out) {
+      if (S.busy) {
+        var sp = el("div", "muted"); sp.style.textAlign = "center"; sp.style.marginTop = "14px";
+        sp.appendChild(el("div", "spin"));
+        sp.appendChild(el("div", null, "در حال تبدیل صدا به متن… فایل‌های بلند چند دقیقه طول می‌کشند؛ می‌توانی صفحه را باز نگه داری."));
+        out.appendChild(sp); return;
+      }
+      if (S.err) {
+        out.appendChild(el("div", "err", S.err.m));
+        if (S.err.noCredit && opts.onNeedCredit) { var nb = el("button", "btn sm", "خرید اعتبار"); nb.style.marginTop = "8px"; nb.onclick = opts.onNeedCredit; out.appendChild(nb); }
+        return;
+      }
+      var d = S.result; if (!d) return;
+      var c = el("div"); c.style.marginTop = "14px";
+      var meta = [];
+      if (d.seconds) meta.push(fa(Math.floor(d.seconds / 60)) + ":" + fa(String(d.seconds % 60).padStart(2, "0")) + " دقیقه");
+      if (d.speakers) meta.push(fa(d.speakers) + " گوینده");
+      c.appendChild(el("div", "lbl", "✅ آماده است" + (meta.length ? " (" + meta.join(" · ") + ")" : "")));
+      var hasSum = !!d.summary, view = hasSum && S.view === "summary" ? "summary" : "text";
+      if (hasSum) {
+        var tr = el("div", "row"); tr.style.marginBottom = "8px";
+        [["text", "📝 متن کامل"], ["summary", "🧠 خلاصه"]].forEach(function (v) {
+          var tb = el("button", "chip" + (view === v[0] ? " on" : ""), v[1]);
+          tb.onclick = function () { S.view = v[0]; draw(); };
+          tr.appendChild(tb);
+        });
+        c.appendChild(tr);
+      }
+      var cur = view === "summary" ? d.summary : d.text;
+      var ta = el("textarea"); ta.value = cur; ta.readOnly = true; ta.dir = "auto"; c.appendChild(ta);
+      var r = el("div", "row"); r.style.marginTop = "8px";
+      var cp = el("button", "btn sm", "📋 کپی");
+      cp.onclick = function () {
+        (navigator.clipboard ? navigator.clipboard.writeText(cur) : Promise.reject()).then(function () { toast("کپی شد"); }, function () { ta.select(); try { document.execCommand("copy"); toast("کپی شد"); } catch (e) { toast("انتخاب شد؛ کپی کن."); } });
+      };
+      r.appendChild(cp);
+      function dlBtn(label, name, mime, content) {
+        var b = el("button", "btn ghost sm", label);
+        b.onclick = function () {
+          var a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob(["\ufeff" + content], { type: mime + ";charset=utf-8" }));
+          a.download = name; document.body.appendChild(a); a.click(); a.remove();
+        };
+        r.appendChild(b);
+      }
+      var base = d.kind === "meeting" ? "meeting" : "transcript";
+      dlBtn("⬇️ txt", base + ".txt", "text/plain", cur);
+      if (d.segments && d.segments.length) {
+        dlBtn("🎬 SRT", base + ".srt", "application/x-subrip", toSub(d.segments, false));
+        dlBtn("🎬 VTT", base + ".vtt", "text/vtt", "WEBVTT\n\n" + toSub(d.segments, true));
+      }
+      c.appendChild(r);
+      if (d.note) c.appendChild(el("div", "muted", d.note));
+      out.appendChild(c);
+    }
+
+    /* زیرنویس از بندهای زمان‌بندی‌شده؛ vtt با نقطه‌ی اعشار و srt با ویرگول */
+    function stamp(x, vtt) {
+      var ms = Math.round(x * 1000), h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000), s2 = Math.floor((ms % 60000) / 1000), z = ms % 1000;
+      var p = function (n, l) { return String(n).padStart(l || 2, "0"); };
+      return p(h) + ":" + p(m) + ":" + p(s2) + (vtt ? "." : ",") + p(z, 3);
+    }
+    function toSub(segs, vtt) {
+      return segs.map(function (g, i) { return (vtt ? "" : (i + 1) + "\n") + stamp(g.s, vtt) + " --> " + stamp(Math.max(g.e, g.s + 0.5), vtt) + "\n" + g.t + "\n"; }).join("\n");
+    }
+
+    async function start() {
+      if (S.busy || !S.blob) return;
+      S.busy = true; S.result = null; S.err = null; draw();
+      var kind = S.kind;
+      try {
+        var qs = "?kind=" + kind + "&lang=" + S.lang + "&timestamps=" + (tsOn() ? 1 : 0) + "&speakers=" + (spkOn() ? 1 : 0) + "&summary=" + (S.sum ? 1 : 0) + (S.terms.trim() ? "&terms=" + encodeURIComponent(S.terms.trim().slice(0, 600)) : "");
+        var r = await req("/api/tools/stt" + qs, { method: "POST", headers: { "content-type": mimeOf(S.blob, S.name) }, body: S.blob });
+        var d = await r.json().catch(function () { return {}; });
+        if (!r.ok) S.err = { m: d.error || "خطایی رخ داد؛ دوباره امتحان کن.", noCredit: !!d.noCredit };
+        else if (d.done) S.result = Object.assign({ kind: kind }, d);
+        else {
+          S.err = { m: "پردازش بیش از حد طول کشید؛ بعداً دوباره امتحان کن. اگر متنی نرسید، اعتبارت برمی‌گردد." };
+          for (var i = 0; i < 300; i++) { // حداکثر ~۲۰ دقیقه
+            await sleep(Math.min(2500 + i * 100, 5000) * (document.hidden ? 2 : 1));
+            var jr = await req("/api/tools/job/" + encodeURIComponent(d.jobId), { headers: { accept: "application/json" } });
+            var j = await jr.json().catch(function () { return {}; });
+            if (!jr.ok) { S.err = { m: j.error || "پیگیری کار ناموفق بود." }; break; }
+            if (j.state === "done") { S.err = null; S.result = Object.assign({ kind: kind }, j); break; }
+            if (j.state === "error") { S.err = { m: j.message }; break; }
+          }
+        }
+      } catch (e) { S.err = { m: "ارتباط با سرور قطع شد؛ اینترنتت را بررسی کن و دوباره امتحان کن." }; }
+      S.busy = false;
+      try { var ri = await req("/api/tools", { headers: { accept: "application/json" } }); if (ri.ok) { S.info = await ri.json(); showBalance(); } } catch (e) {}
+      draw();
+    }
+
+    load();
+  }
+
+  window.PPTools = { mount: mount };
+})();

@@ -51,6 +51,8 @@ final class VoiceRecorder: NSObject, ObservableObject {
     @Published var seconds = 0
 
     static let maxSeconds = 180
+    /// سقف ضبط همین نمونه (ورودی موضوع: ۳ دقیقه؛ تب «ابزارها» تا ۳۰ دقیقه)
+    var limit = VoiceRecorder.maxSeconds
     private var rec: AVAudioRecorder?
     private var timer: Timer?
     private var url: URL?
@@ -81,7 +83,7 @@ final class VoiceRecorder: NSObject, ObservableObject {
             timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 guard let self = self else { return }
                 self.seconds += 1
-                if self.seconds >= VoiceRecorder.maxSeconds { self.onAutoStop?() }
+                if self.seconds >= self.limit { self.onAutoStop?() }
             }
             return nil
         } catch {

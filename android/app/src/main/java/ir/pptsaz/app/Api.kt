@@ -236,6 +236,171 @@ object Api {
         throw ApiException("استخراج متن بیش از حد طول کشید. دوباره تلاش کنید.")
     }
 
+    // ------------------------------------------------------------ ابزارها (پولی؛ هر ۲ پردازش = ۱ اعتبار)
+
+    class PosterField(val key: String, val label: String, val def: String)
+    class Poster(val id: String, val title: String, val w: Int, val h: Int, val fields: List<PosterField>)
+    class ToolsInfo(val enabled: Boolean, val perCredit: Int, val runsLeft: Int, val credits: Int, val unlimited: Boolean, val maxBytes: Long, val ttsEnabled: Boolean = false, val ttsMax: Int = 3000, val ocrEnabled: Boolean = false, val imgEnabled: Boolean = false, val imgMax: Int = 600,
+        val imgEdit: Boolean = false, val imgPoster: Boolean = false, val posterTextMax: Int = 60, val editPresets: List<Pair<String, String>> = emptyList(), val posters: List<Poster> = emptyList())
+    /** گزینه‌های کاربر: زمان‌بندی، تفکیک گوینده، خلاصه‌ی هوشمند، واژگان تخصصی (با کاما جدا) */
+    class SttOpts(val timestamps: Boolean, val speakers: Boolean, val summary: Boolean, val terms: String)
+    /** بند زمان‌بندی‌شده (ثانیه) برای ساخت زیرنویس SRT */
+    class Seg(val s: Double, val e: Double, val t: String)
+    class SttResult(val text: String, val summary: String, val segments: List<Seg>, val seconds: Int, val speakers: Int, val note: String)
+
+    private fun sttResult(j: JSONObject): SttResult {
+        val arr = j.optJSONArray("segments")
+        val segs = if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { Seg(it.optDouble("s"), it.optDouble("e"), it.optString("t")) }
+        }
+        return SttResult(j.optString("text"), j.optString("summary"), segs, j.optInt("seconds"), j.optInt("speakers"), j.optString("note"))
+    }
+
+    suspend fun toolsInfo(): ToolsInfo {
+        val j = call("GET", "/api/tools")
+        val tools = j.optJSONArray("tools")
+        fun tool(id: String): JSONObject? = (0 until (tools?.length() ?: 0)).mapNotNull { tools?.optJSONObject(it) }.firstOrNull { it.optString("id") == id }
+        return ToolsInfo(tool("stt")?.optBoolean("enabled", false) ?: false, j.optInt("perCredit", 3), j.optInt("runsLeft"), j.optInt("credits"), j.optBoolean("unlimited"),
+            j.optLong("maxBytes", 24L * 1024 * 1024), tool("tts")?.optBoolean("enabled", false) ?: false, tool("tts")?.optInt("maxChars", 3000) ?: 3000, tool("ocr")?.optBoolean("enabled", false) ?: false, tool("img")?.optBoolean("enabled", false) ?: false, tool("img")?.optInt("maxChars", 600) ?: 600,
+            tool("img")?.optBoolean("editEnabled", false) ?: false, tool("img")?.optBoolean("posterEnabled", false) ?: false, tool("img")?.optInt("posterTextMax", 60) ?: 60,
+            tool("img")?.optJSONArray("editPresets")?.let { ar -> (0 until ar.length()).mapNotNull { ar.optJSONObject(it) }.map { it.optString("id") to it.optString("title") } } ?: emptyList(),
+            tool("img")?.optJSONArray("posters")?.let { ar -> (0 until ar.length()).mapNotNull { ar.optJSONObject(it) }.map { p ->
+                Poster(p.optString("id"), p.optString("title"), p.optInt("w"), p.optInt("h"), p.optJSONArray("fields")?.let { fa -> (0 until fa.length()).mapNotNull { fa.optJSONObject(it) }.map { f -> PosterField(f.optString("key"), f.optString("label"), f.optString("def")) } } ?: emptyList())
+            } } ?: emptyList())
+    }
+
+    /** صدا ← متن. kind: "stt" (ویس/فایل) یا "meeting" (پیاده‌سازی جلسه)؛ lang: fa | en | auto. سرور کار را در پس‌زمینه انجام می‌دهد و اینجا پیگیری می‌شود. */
+    suspend fun sttRun(bytes: ByteArray, mime: String, kind: String, lang: String, o: SttOpts): SttResult {
+        val q = "?kind=" + Uri.encode(kind) + "&lang=" + Uri.encode(lang) + "&timestamps=" + (if (o.timestamps) 1 else 0) + "&speakers=" + (if (o.speakers) 1 else 0) +
+            "&summary=" + (if (o.summary) 1 else 0) + (if (o.terms.isNotBlank()) "&terms=" + Uri.encode(o.terms.trim().take(600)) else "")
+        val j = send("POST", "/api/tools/stt$q", bytes.toRequestBody(mime.toMediaType()))
+        if (j.optBoolean("done")) return sttResult(j)
+        val id = j.optString("jobId")
+        if (id.isEmpty()) throw ApiException("تبدیل صدا به متن انجام نشد.")
+        val t0 = System.currentTimeMillis()
+        repeat(300) {
+            delay(pollDelayMs(System.currentTimeMillis() - t0))
+            val s = call("GET", "/api/tools/job/" + Uri.encode(id))
+            when (s.optString("state")) {
+                "done" -> return sttResult(s)
+                "error" -> throw ApiException(s.optString("message").ifEmpty { "تبدیل صدا به متن انجام نشد." })
+            }
+        }
+        throw ApiException("پردازش بیش از حد طول کشید. اگر متنی نرسید، اعتبارت برمی‌گردد؛ دوباره تلاش کن.")
+    }
+
+    /** گزینه‌های ساخت صدا: voice (مثل Kore)، style (natural|formal|warm|story|energetic)، pace (slow|normal|fast)، lang (fa|en) */
+    class TtsOpts(val voice: String, val style: String, val pace: String, val lang: String)
+    class TtsResult(val bytes: ByteArray, val name: String, val mime: String, val seconds: Int, val note: String)
+
+    /** متن ← صدا (Gemini). سرور کار را در پس‌زمینه انجام می‌دهد؛ اینجا پیگیری و فایل صدا دریافت می‌شود. */
+    suspend fun ttsRun(text: String, o: TtsOpts): TtsResult {
+        val j = call("POST", "/api/tools/tts", JSONObject().put("text", text).put("voice", o.voice).put("style", o.style).put("pace", o.pace).put("lang", o.lang))
+        var fin: JSONObject? = if (j.optBoolean("done")) j else null
+        if (fin == null) {
+            val id = j.optString("jobId")
+            if (id.isEmpty()) throw ApiException("ساخت صدا انجام نشد.")
+            val t0 = System.currentTimeMillis()
+            repeat(200) {
+                if (fin != null) return@repeat
+                delay(pollDelayMs(System.currentTimeMillis() - t0))
+                val s = call("GET", "/api/tools/job/" + Uri.encode(id))
+                when (s.optString("state")) {
+                    "done" -> fin = s
+                    "error" -> throw ApiException(s.optString("message").ifEmpty { "ساخت صدا انجام نشد." })
+                }
+            }
+        }
+        val f = fin ?: throw ApiException("ساخت صدا بیش از حد طول کشید. اگر صدایی نرسید، اعتبارت برمی‌گردد؛ دوباره تلاش کن.")
+        val raw = withContext(Dispatchers.IO) {
+            val req = Request.Builder().url(BASE + f.optString("audioUrl")).header("User-Agent", UA).header("Origin", BASE).build()
+            try { client.newBuilder().readTimeout(120, TimeUnit.SECONDS).build().newCall(req).execute().use { r -> Raw(r.code, r.body?.bytes() ?: ByteArray(0), r.header("Content-Disposition"), r.header("Content-Type")) } }
+            catch (e: IOException) { throw ApiException(NO_NET) }
+        }
+        if (raw.code !in 200..299) throw ApiException("دریافت فایل صدا ناموفق بود؛ دوباره امتحان کن.", raw.code)
+        return TtsResult(raw.bytes, f.optString("name", "speech.mp3"), f.optString("mime", "audio/mpeg"), f.optInt("seconds"), f.optString("note"))
+    }
+
+    /** گزینه‌های OCR: digits (keep|fa|en)، reflow (یکپارچه‌سازی خط‌ها)، numbers (سلول عددی جدول ← عدد اکسل) */
+    class OcrOpts(val digits: String, val reflow: Boolean, val numbers: Boolean)
+    /** headers/rows فقط در حالت جدول پر است (پیش‌نمایش ≤۳۰ سطر)؛ xlsx فایل اکسل کامل */
+    class OcrResult(val text: String, val pages: Int, val headers: List<String>, val rows: List<List<String>>, val count: Int, val xlsx: ByteArray?, val note: String)
+
+    private suspend fun fetchBytes(path: String): ByteArray {
+        val raw = withContext(Dispatchers.IO) {
+            val req = Request.Builder().url(BASE + path).header("User-Agent", UA).header("Origin", BASE).build()
+            try { client.newBuilder().readTimeout(120, TimeUnit.SECONDS).build().newCall(req).execute().use { r -> Raw(r.code, r.body?.bytes() ?: ByteArray(0), r.header("Content-Disposition"), r.header("Content-Type")) } }
+            catch (e: IOException) { throw ApiException(NO_NET) }
+        }
+        if (raw.code !in 200..299) throw ApiException("دریافت فایل ناموفق بود؛ دوباره امتحان کن.", raw.code)
+        return raw.bytes
+    }
+
+    /** عکس/PDF ← متن یا جدول اکسل. mode: text | notes | handwriting | table. سرور در پس‌زمینه کار می‌کند؛ اینجا پیگیری می‌شود. */
+    suspend fun ocrRun(bytes: ByteArray, mime: String, mode: String, o: OcrOpts): OcrResult {
+        val q = "?mode=" + Uri.encode(mode) + "&digits=" + Uri.encode(o.digits) + "&reflow=" + (if (o.reflow) 1 else 0) + "&numbers=" + (if (o.numbers) 1 else 0)
+        val j = send("POST", "/api/tools/ocr$q", bytes.toRequestBody(mime.toMediaType()))
+        val id = j.optString("jobId")
+        if (id.isEmpty()) throw ApiException("تبدیل انجام نشد.")
+        val t0 = System.currentTimeMillis()
+        var fin: JSONObject? = null
+        repeat(200) {
+            if (fin != null) return@repeat
+            delay(pollDelayMs(System.currentTimeMillis() - t0))
+            val s = call("GET", "/api/tools/job/" + Uri.encode(id))
+            when (s.optString("state")) {
+                "done" -> fin = s
+                "error" -> throw ApiException(s.optString("message").ifEmpty { "تبدیل انجام نشد." })
+            }
+        }
+        val f = fin ?: throw ApiException("پردازش بیش از حد طول کشید. اگر نتیجه‌ای نرسید، اعتبارت برمی‌گردد؛ دوباره تلاش کن.")
+        val tb = f.optJSONObject("table")
+        if (tb == null) return OcrResult(f.optString("text"), f.optInt("pages", 1), emptyList(), emptyList(), 0, null, f.optString("note"))
+        fun strs(a: org.json.JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
+        val rowsJ = tb.optJSONArray("rows")
+        val rows = if (rowsJ == null) emptyList() else (0 until rowsJ.length()).map { strs(rowsJ.optJSONArray(it)) }
+        val xlsx = fetchBytes(f.optString("fileUrl"))
+        return OcrResult(f.optString("text"), f.optInt("pages", 1), strs(tb.optJSONArray("headers")), rows, tb.optInt("count"), xlsx, f.optString("note"))
+    }
+
+    /** گزینه‌های تولید عکس: style (auto|photo|illustration|anime|watercolor|render3d|flat|slide)، aspect (1:1|16:9|9:16|4:3|3:4)، enhance (بهبود خودکار توضیح) */
+    class ImgOpts(val style: String, val aspect: String, val enhance: Boolean)
+    class ImgResult(val bytes: ByteArray, val name: String, val mime: String, val prompt: String, val note: String)
+
+    /** پیگیری کار تولید/ویرایش/پوستر تا آماده‌شدن و دریافت فایل عکس */
+    private suspend fun awaitImg(j: JSONObject): ImgResult {
+        val id = j.optString("jobId")
+        if (id.isEmpty()) throw ApiException("ساخت عکس انجام نشد.")
+        val t0 = System.currentTimeMillis()
+        var fin: JSONObject? = null
+        repeat(120) {
+            if (fin != null) return@repeat
+            delay(pollDelayMs(System.currentTimeMillis() - t0))
+            val s = call("GET", "/api/tools/job/" + Uri.encode(id))
+            when (s.optString("state")) {
+                "done" -> fin = s
+                "error" -> throw ApiException(s.optString("message").ifEmpty { "ساخت عکس انجام نشد." })
+            }
+        }
+        val f = fin ?: throw ApiException("پردازش بیش از حد طول کشید. اگر عکسی نرسید، اعتبارت برمی‌گردد؛ دوباره تلاش کن.")
+        val bytes = fetchBytes(f.optString("fileUrl") + "?dl=0")
+        return ImgResult(bytes, f.optString("name", "image.png"), f.optString("mime", "image/png"), f.optString("prompt"), f.optString("note"))
+    }
+
+    /** توضیح ← عکس. سرور در پس‌زمینه کار می‌کند؛ اینجا پیگیری و فایل عکس دریافت می‌شود. */
+    suspend fun imgRun(prompt: String, o: ImgOpts): ImgResult =
+        awaitImg(call("POST", "/api/tools/img", JSONObject().put("prompt", prompt).put("style", o.style).put("aspect", o.aspect).put("enhance", o.enhance)))
+
+    /** ویرایش عکس (FLUX.2): preset = bg_studio | bg_white | bg_lifestyle | stage_room | custom (با prompt) */
+    suspend fun imgEditRun(bytes: ByteArray, mime: String, preset: String, prompt: String): ImgResult =
+        awaitImg(send("POST", "/api/tools/img-edit?preset=" + Uri.encode(preset) + (if (preset == "custom") "&prompt=" + Uri.encode(prompt.trim().take(600)) else ""), bytes.toRequestBody(mime.toMediaType())))
+
+    /** پوستر: پس‌زمینه‌ی AI + متن فارسی درست؛ values = متن هر فیلد قالب (خالی = پیش‌فرض) */
+    suspend fun imgPosterRun(template: String, values: Map<String, String>, extra: String): ImgResult {
+        val v = JSONObject(); values.forEach { (k, x) -> if (x.isNotBlank()) v.put(k, x) }
+        return awaitImg(call("POST", "/api/tools/img", JSONObject().put("kind", "poster").put("template", template).put("values", v).put("extra", extra.trim())))
+    }
+
     /** متن صفحه‌ی وب را برای استفاده به‌عنوان منبع می‌گیرد. */
     suspend fun linkSource(url: String): String =
         call("POST", "/api/link", JSONObject().put("url", url)).optString("text")
