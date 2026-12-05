@@ -15,7 +15,7 @@
 import type { Env } from "./env";
 import { askQuick } from "./llm";
 import { tavilyEnabled, tavilyFetch } from "./tavily";
-import { exaEnabled, exaFetch } from "./exa";
+import { exaEnabled, exaErrBrief, exaFetch } from "./exa";
 
 interface Hit { src: string; title: string; text: string; /** موتور جستجو: wiki-fa | wiki-en | ddg | tavily | exa */ via: string }
 
@@ -196,7 +196,7 @@ async function exa(env: Env, query: string, limit: number): Promise<Hit[]> {
   const base = { query: query.slice(0, 380), numResults: limit, excludeDomains: EXA_EXCLUDE, moderation: true, contents: { highlights: { maxCharacters: 1200 } } };
   let r = await exaFetch(env, "search", { ...base, type, systemPrompt: EXA_SYSTEM, outputSchema: EXA_OUTPUT }, EXA_TIMEOUT_MS);
   if (r.status === 400 || r.status === 403 || r.status === 422) { // پارامتری رد شد یا برای این حساب مجاز نیست (Deep، systemPrompt، outputSchema، moderation…): یک بار با کمترین پارامتر تا تحقیق از دست نرود
-    console.error("exa rich request rejected", r.status, "type:", type, (await r.clone().text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300));
+    console.error("exa rich request rejected", r.status, "type:", type, exaErrBrief(await r.clone().text().catch(() => "")));
     r = await exaFetch(env, "search", { query: base.query, numResults: limit, contents: { highlights: { maxCharacters: 1200 } } }, 20_000);
   }
   if (!r.ok) throw new Error(`exa ${r.status}`);

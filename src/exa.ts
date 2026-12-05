@@ -17,6 +17,18 @@ const FAILOVER = new Set([401, 402, 403, 429]);
 /** کولدان به ثانیه: ۴۲۹ فقط یک دقیقه؛ تمام شدن اعتبار (۴۰۲) ۶ ساعت؛ کلید نامعتبر یک ساعت (حداقل TTL در KV ۶۰ ثانیه است) */
 const cooldownFor = (status: number) => (status === 429 ? 60 : status === 402 ? 6 * 3600 : status === 403 ? 300 : 3600); // ۴۰۳ ممکن است فقط «این قابلیت برای این حساب مجاز نیست» باشد، پس کولدان کوتاه
 
+const UA = "persian-ppt-bot/1.0 (+https://pptsaz.ir)";
+
+/** خلاصه‌ی کوتاه و قابل‌خواندن از بدنه‌ی خطا: اگر صفحه‌ی HTML کلودفلر بود (بلاک WAF) فقط کد و عنوان خطا؛ وگرنه ۳۰۰ کاراکتر اول */
+export function exaErrBrief(text: string): string {
+  if (/<html|<!doctype/i.test(text)) {
+    const code = /Error code[^0-9]{0,40}(\d{3,4})/i.exec(text)?.[1] ?? /cf-error-code[^0-9]{0,40}(\d{3,4})/i.exec(text)?.[1] ?? "?";
+    const title = (/<title>([^<]*)/i.exec(text)?.[1] ?? "").replace(/\s+/g, " ").trim().slice(0, 100);
+    return `[html-block] cf-code:${code} title:${title}`;
+  }
+  return text.replace(/\s+/g, " ").slice(0, 300);
+}
+
 export function exaKeys(env: Env): string[] {
   const raw = String(env.EXA_API_KEY ?? "").replace(/#[^\n]*/g, " ");
   const out: string[] = [];
@@ -47,7 +59,7 @@ export async function exaFetch(env: Env, path: "search" | "contents", payload: u
   for (const i of order) {
     const r = await fetch(`https://api.exa.ai/${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": keys[i] },
+      headers: { "content-type": "application/json", accept: "application/json", "user-agent": UA, "x-api-key": keys[i] }, // user-agent صریح: بدون آن فایروال Exa (کلودفلر) درخواست Worker را گاهی با ۴۰۳ HTML رد می‌کند
       body,
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -55,8 +67,13 @@ export async function exaFetch(env: Env, path: "search" | "contents", payload: u
       if (cooled[i] && r.ok) await env.KV.delete(CD_PREFIX + prints[i]).catch(() => {}); // دوباره سالم شد
       return r;
     }
-    const why = (await r.clone().text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300); // متن خطای Exa برای عیب‌یابی (کلید در آن نیست)
-    console.error("exa key skipped", path, `#${i + 1}/${keys.length}`, r.status, why);
+    const why = exaErrBrief(await r.clone().text().catch(() => "")); // متن خطای Exa برای عیب‌یابی (کلید در آن نیست)
+    console.error("exa key skipped", path, `#${i + 1}/${keys.length}`, r.status, why, "ray:", r.headers.get("cf-ray") ?? "-");
+    if (r.status === 403 && why.startsWith("[html-block]")) { // بلاک شبکه/فایروال (نه خرابی کلید): کلید را کولدان نکن
+      if (last) await last.body?.cancel().catch(() => {});
+      last = r;
+      continue;
+    }
     await env.KV.put(CD_PREFIX + prints[i], String(r.status), { expirationTtl: cooldownFor(r.status) }).catch(() => {});
     if (last) await last.body?.cancel().catch(() => {});
     last = r;
