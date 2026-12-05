@@ -194,17 +194,21 @@ async function exa(env: Env, query: string, limit: number): Promise<Hit[]> {
   const want = (env.EXA_SEARCH_TYPE ?? "").trim().toLowerCase();
   const type = EXA_TYPES.has(want) ? want : "deep";
   const base = { query: query.slice(0, 380), numResults: limit, excludeDomains: EXA_EXCLUDE, moderation: true, contents: { highlights: { maxCharacters: 1200 } } };
+  let fellBack = false;
   let r = await exaFetch(env, "search", { ...base, type, systemPrompt: EXA_SYSTEM, outputSchema: EXA_OUTPUT }, EXA_TIMEOUT_MS);
   if (r.status === 400 || r.status === 403 || r.status === 422) { // پارامتری رد شد یا برای این حساب مجاز نیست (Deep، systemPrompt، outputSchema، moderation…): یک بار با کمترین پارامتر تا تحقیق از دست نرود
     const why = exaErrBrief(await r.clone().text().catch(() => ""));
     console.error("exa rich request rejected", r.status, "type:", type, why);
     if (why.startsWith("[html-block]")) throw new Error(`exa ${r.status} blocked by firewall`); // بلاک شبکه است نه پارامتر؛ تکرار بی‌فایده است
     r = await exaFetch(env, "search", { query: base.query, numResults: limit, contents: { highlights: { maxCharacters: 1200 } } }, 20_000);
+    fellBack = true;
   }
   if (!r.ok) throw new Error(`exa ${r.status}`);
   const j = (await r.json()) as any;
   const hits: Hit[] = [];
-  const brief = typeof j?.output?.content === "string" ? clean(j.output.content, 3000) : ""; // خلاصه‌ی مستندِ Exa؛ اول از همه می‌آید
+  const briefAll = typeof j?.output?.content === "string" ? clean(j.output.content, 4500) : "";
+  const cut = Math.max(briefAll.lastIndexOf(". "), briefAll.lastIndexOf("؛ "), briefAll.lastIndexOf("] "));
+  const brief = typeof j?.output?.content === "string" && String(j.output.content).length > 4500 && cut > 3000 ? briefAll.slice(0, cut + 1) : briefAll; // اگر طولانی بود در پایان یک جمله قطع شود، نه وسط کلمه // خلاصه‌ی مستندِ Exa؛ اول از همه می‌آید
   if (brief) hits.push({ src: "exa.ai", title: "خلاصه‌ی پژوهشی (Exa Deep)", text: brief, via: "exa" });
   for (const x of Array.isArray(j?.results) ? j.results : []) {
     let host = ""; try { host = new URL(x.url).hostname.replace(/^www\./, ""); } catch { /* */ }
@@ -212,7 +216,7 @@ async function exa(env: Env, query: string, limit: number): Promise<Hit[]> {
     const text = clean(hl || x.summary || x.text, 1000);
     if (text) hits.push({ src: host || "web", title: clean(x.title, 110), text, via: "exa" });
   }
-  console.log("exa", type, `results:${hits.length - (brief ? 1 : 0)}`, brief ? "brief:yes" : "brief:no", j?.costDollars?.total ?? "");
+  console.log("exa", fellBack ? "FALLBACK-simple" : `requested:${type}`, `resolved:${j?.resolvedSearchType || "-"}`, `results:${hits.length - (brief ? 1 : 0)}`, brief ? "brief:yes" : "brief:no", j?.costDollars?.total ?? "");
   return hits;
 }
 
