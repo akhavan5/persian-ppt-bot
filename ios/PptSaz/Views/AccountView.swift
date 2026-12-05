@@ -226,6 +226,12 @@ struct AccountView: View {
             Text("پرداخت از درگاه امن انجام می‌شود و به‌صورت خودکار تمدید نمی‌شود.")
                 .font(.caption)
                 .foregroundColor(.secondary)
+            // بنر دیجی‌پی (خرید قسطی)؛ همان تصویر زیر پلن‌ها در وب‌اپ (public/digipay-banner.png)
+            Image("DigipayBanner")
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: 520)
+                .accessibilityLabel("با دیجی‌پی قسطی خرید کن؛ خریدت را دیجی‌پی حساب می‌کند")
         }
     }
 
