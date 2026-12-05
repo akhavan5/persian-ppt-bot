@@ -2,6 +2,7 @@ package ir.pptsaz.app
 
 import android.app.Application
 import android.os.Build
+import android.os.Looper
 import org.json.JSONObject
 import java.io.File
 import java.io.PrintWriter
@@ -20,6 +21,7 @@ object CrashReporter {
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             if (isBazaarUpdaterGlitch(e)) return@setDefaultUncaughtExceptionHandler // باگ داخلی BazaarUpdater (unbind دوباره‌ی سرویس)؛ اپ نباید به‌خاطرش بسته شود
             if (isNetworkCallbackOsGlitch(e)) return@setDefaultUncaughtExceptionHandler // باگ سیستم‌عامل (اندروید ۱۱ و برخی ROMها)؛ فقط thread همان کتابخانه می‌افتد و اپ باید بماند
+            if (isCursorWindowMemoryGlitch(t, e)) return@setDefaultUncaughtExceptionHandler // کم‌حافظه‌ی گوشی‌های ضعیف روی thread پایگاه‌داده‌ی یک کتابخانه (WorkManager/SDKها)؛ فقط همان thread می‌افتد و اپ باید بماند
             try {
                 val sw = StringWriter()
                 e.printStackTrace(PrintWriter(sw))
@@ -64,6 +66,25 @@ object CrashReporter {
         while (c != null && depth++ < 6) {
             if (c is SecurityException && c.message?.contains("does not belong to") == true &&
                 c.stackTrace.any { it.className == "android.net.ConnectivityManager" || it.className.startsWith("android.net.IConnectivityManager") }
+            ) return true
+            c = c.cause
+        }
+        return false
+    }
+
+    /** «CursorWindowAllocationException: Cursor window allocation of 2048 kb failed»: با mapping.txt ردپا این است:
+     *  SerialExecutorImpl$Task.run (WorkManager) ← InvalidationTracker$refreshRunnable$1.checkUpdatedTable (Room، خطوط ۴۰۷–۴۰۹) ← Cursor.moveToNext.
+     *  یعنی کوئری نگهدار داخلی Room روی پایگاه‌داده‌ی خودِ WorkManager (جدول کوچک room_table_modification_log)؛ ربطی به حجم داده‌ی ما ندارد و فقط کمبود حافظه‌ی مشترک (ashmem)
+     *  روی گوشی‌های کم‌رم (مثلاً Galaxy A2 Core با ۱ گیگ و اندروید ۸٫۱) است که پنجره‌ی ۲ مگابایتی کرسر را نمی‌دهد.
+     *  اپ خودمان SQLite مستقیم ندارد و این خطا روی thread پس‌زمینه‌ی WorkManager پرتاب می‌شود؛ با نادیده گرفتنش فقط همان thread می‌افتد و کارهای WorkManager ادامه می‌یابند.
+     *  فقط وقتی نادیده گرفته می‌شود که thread اصلی نباشد و در ردپا کلاسی از خودِ اپ (ir.pptsaz.app) نباشد؛ بقیه‌ی کرش‌ها همچنان ثبت می‌شوند. */
+    private fun isCursorWindowMemoryGlitch(t: Thread, e: Throwable): Boolean {
+        if (t === Looper.getMainLooper().thread) return false
+        var c: Throwable? = e
+        var depth = 0
+        while (c != null && depth++ < 6) {
+            if (c is android.database.CursorWindowAllocationException &&
+                c.stackTrace.none { it.className.startsWith("ir.pptsaz.app") }
             ) return true
             c = c.cause
         }
