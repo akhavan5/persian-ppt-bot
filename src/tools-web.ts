@@ -5,6 +5,7 @@
  *   GET  /api/tools/job/<jobId>         وضعیت ← { state: running|done|error, ... }
  */
 import type { Env } from "./env";
+import { alertToolError } from "./admin-alert";
 import { hitLimit, randomToken, type WebUser } from "./auth";
 import { isAllowed, isBanned } from "./settings";
 import { linkedFor } from "./link";
@@ -120,12 +121,14 @@ export async function toolsStart(req: Request, env: Env, user: WebUser, url: URL
       return json({ jobId, runsLeft: c.runsLeft, creditSpent: c.creditSpent });
     } catch (e) {
       console.error("tools workflow create", e instanceof Error ? e.message : e); // ناموفق ⇒ مسیر درون‌خطی
+      await alertToolError(env, "stt", { user: user.id, detail: "workflow create", reason: e });
       await env.FILES.delete(toolBlobKey(String(user.id), jobId)).catch(() => {});
     }
   }
   // مسیر درون‌خطی (بدون Workflow): همین درخواست منتظر می‌ماند
   const r = await runStt(env, bytes, ext, kind, lang, opts);
   if (!r.ok) {
+    await alertToolError(env, "stt", { user: user.id, detail: `inline ${kind} ${ext}`, reason: r.error });
     await refundToolRun(env, user.id, c).catch((e) => console.error("refund tool", e));
     return err(`${r.error} پردازشی از اعتبارت کم نشد.`, 422);
   }
@@ -186,10 +189,11 @@ export async function toolsTtsStart(req: Request, env: Env, user: WebUser): Prom
     try {
       await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "tts", src: "web", uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, tts: { text, o } } });
       return json({ jobId, runsLeft: c.runsLeft, creditSpent: c.creditSpent });
-    } catch (e) { console.error("tools tts workflow create", e instanceof Error ? e.message : e); } // ناموفق ⇒ مسیر درون‌خطی
+    } catch (e) { console.error("tools tts workflow create", e instanceof Error ? e.message : e); await alertToolError(env, "tts", { user: user.id, detail: "workflow create", reason: e }); } // ناموفق ⇒ مسیر درون‌خطی
   }
   const r = await runTts(env, text, o);
   if (!r.ok) {
+    await alertToolError(env, "tts", { user: user.id, detail: "inline", reason: r.error });
     await refundToolRun(env, user.id, c).catch((e) => console.error("refund tool", e));
     return err(`${r.error} پردازشی از اعتبارت کم نشد.`, 422);
   }
@@ -323,6 +327,7 @@ export async function toolsSend(env: Env, user: WebUser, body: Record<string, un
     else await sendDocument(env, tgId, data, name, `📥 ${esc(name.slice(0, 120))}`, { mime });
   } catch (e) {
     console.error("tools send", String(e).slice(0, 200));
+    await alertToolError(env, "send", { user: user.id, detail: `${kind} ${name}`, reason: e });
     return err("ارسال فایل به چت ناموفق بود؛ مطمئن شو ربات را مسدود نکرده‌ای و دوباره امتحان کن.", 502);
   }
   return json({ ok: true });
@@ -356,9 +361,11 @@ export async function toolsOcrStart(req: Request, env: Env, user: WebUser, url: 
       return json({ jobId, runsLeft: c.runsLeft, creditSpent: c.creditSpent });
     } catch (e) {
       console.error("tools ocr workflow create", e instanceof Error ? e.message : e);
+      await alertToolError(env, "ocr", { user: user.id, detail: `workflow create ${mode}`, reason: e });
       await env.FILES.delete(toolBlobKey(String(user.id), jobId)).catch(() => {});
     }
   }
+  if (!env.TOOLS_WORKFLOW) await alertToolError(env, "ocr", { user: user.id, detail: mode, reason: "TOOLS_WORKFLOW binding missing" });
   await refundToolRun(env, user.id, c).catch((e) => console.error("refund tool", e)); // بدون Workflow، کار طولانی OCR در همین درخواست انجام نمی‌شود
   return err("این ابزار فعلاً در دسترس نیست؛ چند لحظه بعد دوباره امتحان کن. پردازشی از اعتبارت کم نشد.", 503);
 }
@@ -410,7 +417,9 @@ export async function toolsImgStart(req: Request, env: Env, user: WebUser): Prom
           ? { kind: "poster", poster: { tpl: b.template as string, values: (b.values && typeof b.values === "object" ? b.values : {}) as Record<string, string>, extra: typeof b.extra === "string" ? b.extra.slice(0, 200) : "" } }
           : { kind: "gen", text, o } } });
       return json({ jobId, runsLeft: c.runsLeft, creditSpent: c.creditSpent });
-    } catch (e) { console.error("tools img workflow create", e instanceof Error ? e.message : e); }
+    } catch (e) { console.error("tools img workflow create", e instanceof Error ? e.message : e); await alertToolError(env, "img", { user: user.id, detail: "workflow create", reason: e }); }
+  } else {
+    await alertToolError(env, "img", { user: user.id, detail: "workflow create", reason: "TOOLS_WORKFLOW binding missing" });
   }
   await refundToolRun(env, user.id, c).catch((e) => console.error("refund tool", e)); // ساخت عکس طولانی است؛ بدون Workflow در همین درخواست انجام نمی‌شود
   return err("این ابزار فعلاً در دسترس نیست؛ چند لحظه بعد دوباره امتحان کن. پردازشی از اعتبارت کم نشد.", 503);
@@ -443,9 +452,11 @@ export async function toolsImgEditStart(req: Request, env: Env, user: WebUser, u
       return json({ jobId, runsLeft: c.runsLeft, creditSpent: c.creditSpent });
     } catch (e) {
       console.error("tools img-edit workflow create", e instanceof Error ? e.message : e);
+      await alertToolError(env, "img", { user: user.id, detail: "edit workflow create", reason: e });
       await env.FILES.delete(toolBlobKey(String(user.id), jobId)).catch(() => {});
     }
   }
+  if (!env.TOOLS_WORKFLOW) await alertToolError(env, "img", { user: user.id, detail: "edit", reason: "TOOLS_WORKFLOW binding missing" });
   await refundToolRun(env, user.id, c).catch((er) => console.error("refund tool", er));
   return err("این ابزار فعلاً در دسترس نیست؛ چند لحظه بعد دوباره امتحان کن. پردازشی از اعتبارت کم نشد.", 503);
 }

@@ -10,7 +10,7 @@
  */
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import type { Env } from "./env";
-import { alertAdmins } from "./admin-alert";
+import { alertToolError } from "./admin-alert";
 import { editMessage, envFor, esc, sendAudio, sendDocument, sendMessage, sendPhoto } from "./telegram";
 import { downloadWithRetry, type TgFileRef } from "./tg-file";
 import { withStore } from "./store";
@@ -89,6 +89,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     const env = p.src === "bot" && p.chatId ? envFor(this.env, p.chatId) : this.env; // پلتفرم بله/سروش/… از روی چت
 
     let out: ToolsOut;
+    let alerted = false; // خطای پرتاب‌شده همان‌جا اعلام شده؛ شکستِ برگشتی ({ok:false}) در بلوک بعد
     try {
       out = await step.do("run", { retries: { limit: 0, delay: "1 second" }, timeout: "12 minutes" }, async (): Promise<ToolsOut> => {
         if (tool === "tts") return await this.runTtsJob(p);
@@ -111,12 +112,14 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     } catch (e) {
       console.error("tools workflow", e instanceof Error ? e.message.slice(0, 300) : e);
       out = { ok: false, error: GENERIC };
-      await step.do("alert-admin", () => alertAdmins(this.env, tool === "tts" ? "ابزار متن به صدا" : tool === "ocr" ? "ابزار OCR" : tool === "img" ? "ابزار تولید عکس" : "ابزار صدا به متن", { user: String(p.uid), detail: `${tool} ${p.kind ?? p.ocr?.mode ?? ""} ${p.ext ?? p.ocr?.mime ?? ""}`, reason: e })).catch(() => {});
+      alerted = true;
+      await step.do("alert-admin", () => alertToolError(this.env, tool, { user: String(p.uid), detail: `${tool} ${p.kind ?? p.ocr?.mode ?? p.img?.kind ?? ""} ${p.ext ?? p.ocr?.mime ?? ""}`, reason: e })).catch(() => {});
     }
 
     if (!out.ok) {
+      if (!alerted) { const failed = out; await step.do("alert-fail", () => alertToolError(this.env, tool, { user: String(p.uid), detail: `${tool} ${p.kind ?? p.ocr?.mode ?? p.img?.kind ?? ""} ${p.ext ?? p.ocr?.mime ?? ""}`, reason: failed.error })).catch(() => {}); }
       // پردازش برمی‌گردد (گام جدا ⇒ در بازپخش Workflow دوباره اجرا نمی‌شود)
-      await step.do("refund", async () => { await refundToolRun(this.env, p.uid, { unlimited: p.unlimited, creditSpent: p.creditSpent }); return true; }).catch((e) => console.error("refund tool", e));
+      await step.do("refund", async () => { await refundToolRun(this.env, p.uid, { unlimited: p.unlimited, creditSpent: p.creditSpent }); return true; }).catch((e) => { console.error("refund tool", e); return alertToolError(this.env, tool, { user: String(p.uid), detail: "refund", reason: e }); });
       if (!out.error.includes(NOT_CHARGED)) out = { ok: false, error: `${out.error} ${NOT_CHARGED}.` };
     }
 
@@ -124,10 +127,10 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     if (out.ok) {
       const done = out;
       await step.do("save-file", { retries: { limit: 1, delay: "2 seconds" }, timeout: "2 minutes" }, async () => { await this.saveOutput(p, done); return true; })
-        .catch((e) => console.error("tool save file", e instanceof Error ? e.message.slice(0, 200) : e));
+        .catch((e) => { console.error("tool save file", e instanceof Error ? e.message.slice(0, 200) : e); return alertToolError(this.env, tool, { user: String(p.uid), detail: "save-file", reason: e }); });
     }
 
-    if (p.src === "bot" && p.chatId) await step.do("deliver", { retries: { limit: 1, delay: "3 seconds" }, timeout: "3 minutes" }, async () => { await this.deliver(env, p, out); return true; }).catch((e) => console.error("tool deliver", e));
+    if (p.src === "bot" && p.chatId) await step.do("deliver", { retries: { limit: 1, delay: "3 seconds" }, timeout: "3 minutes" }, async () => { await this.deliver(env, p, out); return true; }).catch((e) => { console.error("tool deliver", e); return alertToolError(this.env, tool, { user: String(p.uid), detail: "deliver", reason: e }); });
     if (p.src === "web" && (tool === "stt" || tool === "ocr" || (tool === "img" && p.img?.kind === "edit"))) await step.do("cleanup", async () => { await this.env.FILES.delete(toolBlobKey(String(p.uid), p.jobId)).catch(() => {}); return true; });
     return out;
   }
