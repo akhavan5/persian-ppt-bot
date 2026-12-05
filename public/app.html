@@ -1126,11 +1126,23 @@ async function refreshMe() {
 
 // ---------- تب «ابزارها» (پولی؛ رابط مشترک tools-ui.js؛ فقط بار اول که تب باز شد ساخته می‌شود) ----------
 let toolsMounted = false, toolsBal = null;
+// دانلود نتیجه‌ی ابزارها؛ همان الگوی تب «فایل‌ها» به‌تناسب هر پلتفرم:
+//  • ایتا و تلگرام ۸.۰+: لینک ۵ دقیقه‌ایِ سرور (/api/tools/dl) با TG.download (blob:/a.download در WebView کار نمی‌کند)
+//  • بله، سروش‌پلاس و تلگرام قدیمی: «ارسال به چت» (/api/tools/send؛ ربات فایل را در چت می‌فرستد)
+//  • مرورگر/PWA معمولی (بدون initData): هیچ‌کدام ⇒ tools-ui همان a.download را به‌کار می‌برد
+const toolsDownload = (IS_EITAA || TG.canDownload) ? async (path, name) => {
+  const st = await TG.download(location.origin + path, name);
+  if (st === "downloading") { TG.haptic("success"); toast(IS_EITAA ? "⬇️ دانلود شروع شد؛ فایل در «دانلودها»ی گوشی ذخیره می‌شود" : "⬇️ دانلود شروع شد"); eitaaDlGuide(name); }
+  else if (st === "cancelled") toast("دانلود لغو شد");
+  else toast(IS_EITAA ? "دانلود شروع نشد؛ دوباره امتحان کن." : "دانلود مستقیم ممکن نشد؛ دوباره امتحان کن.");
+  return true;
+} : null;
+const toolsCanSend = !toolsDownload && !!TG.initData;
 function mountTools() {
   if (toolsMounted) return;
   if (!window.PPTools) { $("#toolsRoot").textContent = "در حال بارگذاری…"; setTimeout(mountTools, 400); return; }
   toolsMounted = true; $("#toolsRoot").textContent = "";
-  PPTools.mount($("#toolsRoot"), { request: authFetch, toast, record: true, onNeedCredit: () => openPlans(), onBalance: (i) => { const v = i.credits + ":" + i.runsLeft; if (toolsBal !== null && toolsBal !== v) refreshMe(); toolsBal = v; } }); // موجودی عوض شد (پردازشی انجام شد) ⇒ اعتبار سربرگ هم تازه شود
+  PPTools.mount($("#toolsRoot"), { request: authFetch, toast, record: true, download: toolsDownload, send: toolsCanSend, sent: () => TG.haptic("success"), onNeedCredit: () => openPlans(), onBalance: (i) => { const v = i.credits + ":" + i.runsLeft; if (toolsBal !== null && toolsBal !== v) refreshMe(); toolsBal = v; } }); // موجودی عوض شد (پردازشی انجام شد) ⇒ اعتبار سربرگ هم تازه شود
 }
 
 // ---------- تب‌ها ----------

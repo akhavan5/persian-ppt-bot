@@ -36,7 +36,7 @@ import {
 import { audioEnabled, beginDeck, fileNameWithSite, launchDeck, posterEnabled, runningJob, siteHost, siteUrl, slidesLimitMsg } from "./deck-service";
 import { OCR_TYPES } from "./extract";
 import { AUDIO_TYPES, deepgramEnabled } from "./deepgram";
-import { toolsAudio, toolsFile, toolsImgEditStart, toolsImgStart, toolsInfo, toolsJob, toolsOcrStart, toolsStart, toolsTtsStart } from "./tools-web";
+import { toolsAudio, toolsDlGet, toolsDlLink, toolsSend, toolsFile, toolsImgEditStart, toolsImgStart, toolsInfo, toolsJob, toolsOcrStart, toolsStart, toolsTtsStart } from "./tools-web";
 import { VISION_MAX_IMAGE_BYTES } from "./vision-ocr";
 import { WEB_MAX_FILE, extractFileBytes } from "./tg-file";
 import { webOcrKey, type WebOcrOut } from "./web-ocr-workflow";
@@ -172,6 +172,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
 
   // دانلود مستقیم Mini App: کلاینت تلگرام هدر ندارد؛ فقط توکن کوتاه‌مدت اعتبار است
   if (path.startsWith("/api/miniapp/dl/") && method === "GET") return miniappDownload(env, path.slice("/api/miniapp/dl/".length));
+  if (path.startsWith("/api/tools/dl/") && method === "GET") return toolsDlGet(env, path.slice("/api/tools/dl/".length)); // دانلود ابزارها در Mini App: فقط توکن کوتاه‌مدت
   if (path === "/api/app/crash" && method === "POST") return appCrash(req, env, clientIp(req));
   // Telegram Mini App: ورود با initData امضاشده‌ی تلگرام (بدون کوکی؛ توکن Bearer برمی‌گردد)
   if (path === "/api/auth/miniapp" && method === "POST") return miniappLogin(req, env, clientIp(req));
@@ -265,6 +266,8 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === "/api/tools/ocr" && method === "POST") return toolsOcrStart(req, env, user, url);
   if (path === "/api/tools/img" && method === "POST") return toolsImgStart(req, env, user);
   if (path === "/api/tools/img-edit" && method === "POST") return toolsImgEditStart(req, env, user, url);
+  if (path === "/api/tools/send" && method === "POST") return toolsSend(env, user, await readBody(req, 2_000_000), clientIp(req), req.headers.get("x-plat"));
+  if (path === "/api/tools/dl" && method === "POST") return toolsDlLink(env, user, await readBody(req, 2_000_000));
   if (path.startsWith("/api/tools/file/") && method === "GET") return toolsFile(env, user, path.slice("/api/tools/file/".length), url);
   if (path.startsWith("/api/tools/audio/") && method === "GET") return toolsAudio(env, user, path.slice("/api/tools/audio/".length), url);
   if (path.startsWith("/api/tools/job/") && method === "GET") return toolsJob(env, user, path.slice("/api/tools/job/".length));

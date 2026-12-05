@@ -172,6 +172,38 @@
       S.blob = b; S.name = name; S.url = URL.createObjectURL(b); S.result = null; S.err = null; draw();
     }
     function toast(m) { if (opts.toast) opts.toast(m); else alert(m); }
+    // دانلود: در Mini Appها (opts.download) blob:/a.download کار نمی‌کند؛ مثل تب «فایل‌ها» سرور لینک ۵ دقیقه‌ای می‌دهد و opts.download آن را با
+    // web_app_request_file_download / downloadFile می‌گیرد. spec = {kind:"file"|"audio", id, name} یا {kind:"text", name, text}.
+    // اگر opts.download نباشد (سایت/اپ) یا نتیجه‌اش false باشد، همان روش قبلی (fallback) اجرا می‌شود.
+    function jobIdOf(url) { var m = /\/api\/tools\/(?:file|audio)\/([\w-]+)/.exec(String(url || "")); return m ? m[1] : ""; }
+    function anchorSave(href, name, revoke) { var a = document.createElement("a"); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove(); if (revoke) setTimeout(function () { URL.revokeObjectURL(href); }, 4000); }
+    // بله/سروش‌پلاس/تلگرام قدیمی: دانلود بومی نیست؛ مثل «ارسال به چت» تب «فایل‌ها» (opts.send) ربات فایل را به چت کاربر می‌فرستد.
+    async function sendFile(spec, fallback) {
+      try {
+        var r = await req("/api/tools/send", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(spec) });
+        var d = await r.json().catch(function () { return {}; });
+        if (!r.ok) { toast(d.error || "ارسال به چت ناموفق بود؛ دوباره امتحان کن."); return; }
+        toast("✅ فایل به چت ربات ارسال شد");
+        if (opts.sent) opts.sent();
+      } catch (e) { fallback(); }
+    }
+    // متن دکمه‌ی دانلود: در حالت «ارسال به چت» (بدون opts.download) متن مناسب نشان داده می‌شود
+    function dlLabel(t) {
+      if (opts.download || !opts.send) return t;
+      if (/^⬇️ دانلود/.test(t)) return "📥 ارسال " + t.replace(/^⬇️ دانلود\s*/, "") + " به چت";
+      if (/^⬇️ /.test(t)) return "📥 ارسال " + t.slice(3) + " به چت";
+      return t + " (ارسال به چت)";
+    }
+    async function saveFile(spec, fallback) {
+      if (!opts.download) return opts.send ? sendFile(spec, fallback) : fallback();
+      try {
+        var r = await req("/api/tools/dl", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(spec) });
+        var d = await r.json().catch(function () { return {}; });
+        if (!r.ok || !d.path) { toast(d.error || "دانلود شروع نشد؛ دوباره امتحان کن."); return; }
+        var ok = await opts.download(d.path, d.name || spec.name);
+        if (!ok) fallback();
+      } catch (e) { fallback(); }
+    }
 
     async function toggleRec() {
       if (S.busy) return;
@@ -319,7 +351,7 @@
         c.appendChild(el("div", "lbl", "✅ آماده است"));
         var im = document.createElement("img"); im.src = I.url; im.alt = "نتیجه"; im.style.cssText = "max-width:100%;border-radius:12px;border:1px solid var(--line,#e3e8ee)"; c.appendChild(im);
         var row2 = el("div", "row"); row2.style.marginTop = "8px";
-        var dl = el("button", "btn sm", "⬇️ دانلود"); dl.onclick = function () { var a = document.createElement("a"); a.href = I.url; a.download = r.name || "image.png"; document.body.appendChild(a); a.click(); a.remove(); };
+        var dl = el("button", "btn sm", dlLabel("⬇️ دانلود")); dl.onclick = function () { saveFile({ kind: "file", id: jobIdOf(r.fileUrl), name: r.name || "image.png" }, function () { anchorSave(I.url, r.name || "image.png"); }); };
         row2.appendChild(dl);
         if (r.prompt && I.resultMode !== "poster") { var cp = el("button", "btn ghost sm", "📋 کپی پرامپت نهایی"); cp.onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(r.prompt) : Promise.reject()).then(function () { toast("کپی شد"); }, function () { toast("کپی نشد"); }); }; row2.appendChild(cp); }
         c.appendChild(row2);
@@ -464,10 +496,12 @@
           });
           wrap.appendChild(tb); c.appendChild(wrap);
           c.appendChild(el("div", "muted", fa(r.table.count) + " سطر، " + fa(r.table.headers.length) + " ستون" + (r.table.count > r.table.rows.length ? " (پیش‌نمایش " + fa(r.table.rows.length) + " سطر اول)" : "")));
-          var xb = el("button", "btn sm", "⬇️ دانلود اکسل");
-          xb.onclick = async function () {
-            try { var fr = await req(r.fileUrl); if (!fr.ok) throw 0; var u = URL.createObjectURL(await fr.blob()); var a = document.createElement("a"); a.href = u; a.download = "table.xlsx"; document.body.appendChild(a); a.click(); a.remove(); }
-            catch (e) { toast("دریافت فایل اکسل ناموفق بود؛ دوباره امتحان کن."); }
+          var xb = el("button", "btn sm", dlLabel("⬇️ دانلود اکسل"));
+          xb.onclick = function () {
+            saveFile({ kind: "file", id: jobIdOf(r.fileUrl), name: r.name || "table.xlsx" }, async function () {
+              try { var fr = await req(r.fileUrl); if (!fr.ok) throw 0; anchorSave(URL.createObjectURL(await fr.blob()), "table.xlsx", true); }
+              catch (e) { toast("دریافت فایل اکسل ناموفق بود؛ دوباره امتحان کن."); }
+            });
           };
           var cb2 = el("button", "btn ghost sm", "📋 کپی جدول (برای چسباندن در اکسل)");
           cb2.onclick = function () { var tsv = r.text.split("\n").map(function (l) { return l.split(" | ").join("\t"); }).join("\n"); (navigator.clipboard ? navigator.clipboard.writeText(tsv) : Promise.reject()).then(function () { toast("کپی شد"); }, function () { toast("کپی نشد؛ فایل اکسل را دانلود کن."); }); };
@@ -476,8 +510,8 @@
           var ta = el("textarea"); ta.value = r.text; ta.readOnly = true; ta.dir = "auto"; c.appendChild(ta);
           var cp = el("button", "btn sm", "📋 کپی");
           cp.onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(r.text) : Promise.reject()).then(function () { toast("کپی شد"); }, function () { ta.select(); try { document.execCommand("copy"); toast("کپی شد"); } catch (e) { toast("انتخاب شد؛ کپی کن."); } }); };
-          var dl = el("button", "btn ghost sm", "⬇️ دانلود txt");
-          dl.onclick = function () { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + r.text], { type: "text/plain;charset=utf-8" })); a.download = "ocr.txt"; document.body.appendChild(a); a.click(); a.remove(); };
+          var dl = el("button", "btn ghost sm", dlLabel("⬇️ دانلود txt"));
+          dl.onclick = function () { saveFile({ kind: "text", name: "ocr.txt", text: r.text }, function () { anchorSave(URL.createObjectURL(new Blob(["\ufeff" + r.text], { type: "text/plain;charset=utf-8" })), "ocr.txt", true); }); };
           row.appendChild(cp); row.appendChild(dl);
         }
         c.appendChild(row);
@@ -564,8 +598,8 @@
         var c = el("div"); c.style.marginTop = "14px";
         c.appendChild(el("div", "lbl", "✅ صدا آماده است" + (T.result.seconds ? " (" + fa(Math.floor(T.result.seconds / 60)) + ":" + fa(String(T.result.seconds % 60).padStart(2, "0")) + ")" : "")));
         var au = document.createElement("audio"); au.controls = true; au.src = T.url; c.appendChild(au);
-        var dl = el("button", "btn sm", "⬇️ دانلود " + (T.result.name || "speech")); dl.style.marginTop = "8px";
-        dl.onclick = function () { var a = document.createElement("a"); a.href = T.url; a.download = T.result.name || "speech.mp3"; document.body.appendChild(a); a.click(); a.remove(); };
+        var dl = el("button", "btn sm", dlLabel("⬇️ دانلود " + (T.result.name || "speech"))); dl.style.marginTop = "8px";
+        dl.onclick = function () { saveFile({ kind: "audio", id: jobIdOf(T.result.audioUrl), name: T.result.name || "speech.mp3" }, function () { anchorSave(T.url, T.result.name || "speech.mp3"); }); };
         c.appendChild(dl);
         if (T.result.note) c.appendChild(el("div", "muted", T.result.note));
         out.appendChild(c);
@@ -643,11 +677,9 @@
       };
       r.appendChild(cp);
       function dlBtn(label, name, mime, content) {
-        var b = el("button", "btn ghost sm", label);
+        var b = el("button", "btn ghost sm", dlLabel(label));
         b.onclick = function () {
-          var a = document.createElement("a");
-          a.href = URL.createObjectURL(new Blob(["\ufeff" + content], { type: mime + ";charset=utf-8" }));
-          a.download = name; document.body.appendChild(a); a.click(); a.remove();
+          saveFile({ kind: "text", name: name, text: content }, function () { anchorSave(URL.createObjectURL(new Blob(["\ufeff" + content], { type: mime + ";charset=utf-8" })), name, true); });
         };
         r.appendChild(b);
       }

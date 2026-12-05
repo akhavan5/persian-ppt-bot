@@ -5,8 +5,11 @@
  *   GET  /api/tools/job/<jobId>         وضعیت ← { state: running|done|error, ... }
  */
 import type { Env } from "./env";
-import { randomToken, type WebUser } from "./auth";
+import { hitLimit, randomToken, type WebUser } from "./auth";
 import { isAllowed, isBanned } from "./settings";
+import { linkedFor } from "./link";
+import { isEitaaId } from "./eitaa-format";
+import { esc, sendAudio, sendDocument } from "./telegram";
 import { deepgramEnabled } from "./deepgram";
 import { ttsEnabled } from "./gemini-tts";
 import { POSTERS, POSTER_TEXT_MAX, isPosterTpl, posterCatalog } from "./poster";
@@ -207,6 +210,122 @@ export async function toolsAudio(env: Env, user: WebUser, id: string, url: URL):
     "content-disposition": `${url.searchParams.get("dl") === "1" ? "attachment" : "inline"}; filename="${name}"`,
     "cache-control": "no-store", "x-content-type-options": "nosniff",
   } });
+}
+
+// ---------- دانلود مستقیم در Mini Appها (همان الگوی /api/miniapp/dl در تب «فایل‌ها») ----------
+// کلاینت‌های تلگرام/ایتا آدرس را بدون هدر Authorization و بدون کوکی می‌گیرند و blob: را نمی‌توانند دانلود کنند؛
+// پس مالکیت فایل همین‌جا بررسی و در توکن تصادفی ۵ دقیقه‌ای ذخیره می‌شود.
+const TDL_TEXT_MAX = 1_000_000; // سقف نویسه‌ی متنِ txt/SRT/VTT
+const TDL_TEXT_MIMES: Record<string, string> = { txt: "text/plain", srt: "application/x-subrip", vtt: "text/vtt", csv: "text/csv" };
+const safeDlName = (n: unknown, fallback: string) => {
+  const s = String(typeof n === "string" ? n : "").replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_").trim().slice(0, 100);
+  return s || fallback;
+};
+
+/** POST /api/tools/dl  بدنه‌ی JSON: { kind: "file"|"audio", id, name? }  یا  { kind: "text", name, text } ← { path, name }
+ *  برای web_app_request_file_download (تلگرام ۸.۰+) و downloadFile ایتا. */
+export async function toolsDlLink(env: Env, user: WebUser, body: Record<string, unknown> | null): Promise<Response> {
+  const kind = typeof body?.kind === "string" ? body.kind : "";
+  if (kind !== "file" && kind !== "audio" && kind !== "text") return err("درخواست نامعتبر است.", 400);
+  if (await hitLimit(env, `tdl:${user.id}`, 60, 3600)) return err("تعداد درخواست دانلود زیاد بود؛ کمی بعد دوباره امتحان کن.", 429);
+
+  let name: string;
+  let payload: Record<string, unknown>;
+  if (kind === "text") {
+    const text = typeof body?.text === "string" ? body.text : "";
+    if (!text || text.length > TDL_TEXT_MAX) return err("متن خالی است یا بیش از حد بلند است.", 400);
+    name = safeDlName(body?.name, "text.txt");
+    if (!TDL_TEXT_MIMES[(name.split(".").pop() ?? "").toLowerCase()]) name = name.replace(/\.[^.]*$/, "") + ".txt";
+    payload = { u: String(user.id), k: "text", n: name, t: text };
+  } else {
+    const id = typeof body?.id === "string" ? body.id : "";
+    if (!/^[\w-]{1,100}$/.test(id) || !id.startsWith(`${user.id}-tool-`)) return err("فایل پیدا نشد.", 404);
+    const key = kind === "audio" ? toolAudioKey(String(user.id), id) : toolFileKey(String(user.id), id);
+    const s = (await env.FILES.get(key, "stream")) as ReadableStream | null;
+    if (!s) return err("فایل منقضی شد؛ دوباره بساز.", 404);
+    await s.cancel().catch(() => {});
+    name = safeDlName(body?.name, kind === "audio" ? "speech.mp3" : "file");
+    payload = { u: String(user.id), k: kind, i: id, n: name };
+  }
+  const token = randomToken(24);
+  await env.KV.put(`tdl:${token}`, JSON.stringify(payload), { expirationTtl: 300 });
+  // ایتا (downloadFile): پسوند آدرس باید با پسوند file_name یکی باشد؛ سرور پسوند را نادیده می‌گیرد
+  const ext = (name.split(".").pop() ?? "").toLowerCase();
+  return json({ path: `/api/tools/dl/${token}${/^[a-z0-9]{1,5}$/.test(ext) ? "." + ext : ""}`, name });
+}
+
+/** بایت و نوع فایلِ نتیجه‌ی ابزار (صدا/عکس/اکسل) از روی ۱ ساعت نگهداری در FILES؛ نوع از سرآیند فایل تشخیص داده می‌شود */
+async function loadToolBytes(env: Env, uid: string, kind: "file" | "audio", id: string): Promise<{ data: ArrayBuffer; mime: string } | null> {
+  if (!uid || !/^[\w-]{1,100}$/.test(id) || !id.startsWith(`${uid}-tool-`)) return null;
+  const buf = (await env.FILES.get(kind === "audio" ? toolAudioKey(uid, id) : toolFileKey(uid, id), "arrayBuffer")) as ArrayBuffer | null;
+  if (!buf) return null;
+  const h = new Uint8Array(buf, 0, Math.min(12, buf.byteLength));
+  const mime = kind === "audio"
+    ? (h[0] === 0x52 && h[1] === 0x49 && h[2] === 0x46 && h[3] === 0x46 ? "audio/wav" : "audio/mpeg")
+    : h[0] === 0x89 && h[1] === 0x50 ? "image/png" : h[0] === 0xff && h[1] === 0xd8 ? "image/jpeg" : h[0] === 0x52 && h[1] === 0x49 && h[8] === 0x57 ? "image/webp" : XLSX_MIME;
+  return { data: buf, mime };
+}
+
+/** GET /api/tools/dl/<توکن>[.پسوند] — بدون ورود؛ فقط با توکن کوتاه‌مدتِ ساخته‌شده در toolsDlLink */
+export async function toolsDlGet(env: Env, rawToken: string): Promise<Response> {
+  const token = /^([\w-]{20,64})(?:\.[a-z0-9]{1,5})?$/i.exec(rawToken)?.[1] ?? "";
+  if (!token) return err("پیدا نشد", 404);
+  const v = await env.KV.get(`tdl:${token}`);
+  if (!v) return err("لینک دانلود منقضی شده است.", 404);
+  let p: { u?: string; k?: string; i?: string; n?: string; t?: string };
+  try { p = JSON.parse(v); } catch { return err("پیدا نشد", 404); }
+  const uid = String(p.u ?? ""), name = safeDlName(p.n, "file");
+  let data: ArrayBuffer | string;
+  let mime: string;
+  if (p.k === "text") {
+    data = "\ufeff" + String(p.t ?? "");
+    mime = `${TDL_TEXT_MIMES[(name.split(".").pop() ?? "").toLowerCase()] ?? "text/plain"}; charset=utf-8`;
+  } else if (p.k === "audio" || p.k === "file") {
+    const f = await loadToolBytes(env, uid, p.k, String(p.i ?? ""));
+    if (!f) return err("فایل منقضی شد؛ دوباره بساز.", 404);
+    data = f.data; mime = f.mime;
+  } else return err("پیدا نشد", 404);
+  const ext = (name.split(".").pop() ?? "").toLowerCase();
+  return new Response(data, { headers: {
+    "content-type": mime,
+    "content-disposition": `attachment; filename="file.${/^[a-z0-9]{1,5}$/.test(ext) ? ext : "bin"}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+    "cache-control": "no-store", "x-content-type-options": "nosniff",
+  } });
+}
+
+/** POST /api/tools/send  بدنه‌ی JSON مثل /api/tools/dl ← { ok }  — ربات نتیجه را به چت خودِ کاربر می‌فرستد
+ *  (برای تلگرام قدیمی‌تر از ۸.۰، بله و سروش‌پلاس که دانلود مستقیم ندارند؛ همان الگوی «ارسال به چت» تب «فایل‌ها»، /api/miniapp/send). */
+export async function toolsSend(env: Env, user: WebUser, body: Record<string, unknown> | null, ip: string, plat?: unknown): Promise<Response> {
+  const kind = typeof body?.kind === "string" ? body.kind : "";
+  if (kind !== "file" && kind !== "audio" && kind !== "text") return err("درخواست نامعتبر است.", 400);
+  const tgId = await linkedFor(env, String(user.id), plat);
+  if (!tgId) return err("حساب پیام‌رسان شما پیدا نشد؛ برنامک را از داخل ربات باز کن.", 409);
+  if (isEitaaId(tgId)) return err("در ایتا ارسال فایل به چت ممکن نیست؛ دکمه‌ی «دانلود» را بزن.", 409);
+  if (await hitLimit(env, `tsd:${user.id}`, 30, 3600) || await hitLimit(env, `tsd:ip:${ip}`, 90, 3600)) return err("تعداد ارسال‌ها زیاد بود؛ کمی بعد دوباره امتحان کن.", 429);
+
+  let name: string, data: Uint8Array, mime: string;
+  if (kind === "text") {
+    const text = typeof body?.text === "string" ? body.text : "";
+    if (!text || text.length > TDL_TEXT_MAX) return err("متن خالی است یا بیش از حد بلند است.", 400);
+    name = safeDlName(body?.name, "text.txt");
+    if (!TDL_TEXT_MIMES[(name.split(".").pop() ?? "").toLowerCase()]) name = name.replace(/\.[^.]*$/, "") + ".txt";
+    data = new TextEncoder().encode("\ufeff" + text);
+    mime = `${TDL_TEXT_MIMES[(name.split(".").pop() ?? "").toLowerCase()]}; charset=utf-8`;
+  } else {
+    const f = await loadToolBytes(env, String(user.id), kind, typeof body?.id === "string" ? body.id : "");
+    if (!f) return err("فایل منقضی شد؛ دوباره بساز.", 404);
+    data = new Uint8Array(f.data); mime = f.mime;
+    const ext = f.mime === "audio/wav" ? "wav" : f.mime === "audio/mpeg" ? "mp3" : f.mime === "image/png" ? "png" : f.mime === "image/jpeg" ? "jpg" : f.mime === "image/webp" ? "webp" : "xlsx";
+    name = safeDlName(body?.name, `file.${ext}`).replace(/\.[^.]*$/, "") + "." + ext; // پسوند همان نوعِ واقعیِ فایل
+  }
+  try {
+    if (kind === "audio") await sendAudio(env, tgId, data, name, "🗣 صدای متن به صدا", { title: name.replace(/\.[^.]*$/, "") });
+    else await sendDocument(env, tgId, data, name, `📥 ${esc(name.slice(0, 120))}`, { mime });
+  } catch (e) {
+    console.error("tools send", String(e).slice(0, 200));
+    return err("ارسال فایل به چت ناموفق بود؛ مطمئن شو ربات را مسدود نکرده‌ای و دوباره امتحان کن.", 502);
+  }
+  return json({ ok: true });
 }
 
 // ---------- OCR (عکس/PDF ← متن یا جدول اکسل) ----------
