@@ -195,9 +195,9 @@ async function exa(env: Env, query: string, limit: number): Promise<Hit[]> {
   const type = EXA_TYPES.has(want) ? want : "deep";
   const base = { query: query.slice(0, 380), numResults: limit, excludeDomains: EXA_EXCLUDE, moderation: true, contents: { highlights: { maxCharacters: 1200 } } };
   let r = await exaFetch(env, "search", { ...base, type, systemPrompt: EXA_SYSTEM, outputSchema: EXA_OUTPUT }, EXA_TIMEOUT_MS);
-  if (r.status === 400 || r.status === 422) { // پارامتری رد شد (مثلاً نوع/ساختار تغییر کرده): یک بار با جستجوی ساده‌ی auto تا تحقیق از دست نرود
-    console.error("exa rich request rejected", r.status, (await r.text().catch(() => "")).slice(0, 300));
-    r = await exaFetch(env, "search", { ...base, type: "auto" }, 20_000);
+  if (r.status === 400 || r.status === 403 || r.status === 422) { // پارامتری رد شد یا برای این حساب مجاز نیست (Deep، systemPrompt، outputSchema، moderation…): یک بار با کمترین پارامتر تا تحقیق از دست نرود
+    console.error("exa rich request rejected", r.status, "type:", type, (await r.clone().text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300));
+    r = await exaFetch(env, "search", { query: base.query, numResults: limit, contents: { highlights: { maxCharacters: 1200 } } }, 20_000);
   }
   if (!r.ok) throw new Error(`exa ${r.status}`);
   const j = (await r.json()) as any;

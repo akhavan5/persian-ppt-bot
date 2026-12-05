@@ -15,7 +15,7 @@ const MAX_KEYS = 20;
 const FAILOVER = new Set([401, 402, 403, 429]);
 
 /** کولدان به ثانیه: ۴۲۹ فقط یک دقیقه؛ تمام شدن اعتبار (۴۰۲) ۶ ساعت؛ کلید نامعتبر یک ساعت (حداقل TTL در KV ۶۰ ثانیه است) */
-const cooldownFor = (status: number) => (status === 429 ? 60 : status === 402 ? 6 * 3600 : 3600);
+const cooldownFor = (status: number) => (status === 429 ? 60 : status === 402 ? 6 * 3600 : status === 403 ? 300 : 3600); // ۴۰۳ ممکن است فقط «این قابلیت برای این حساب مجاز نیست» باشد، پس کولدان کوتاه
 
 export function exaKeys(env: Env): string[] {
   const raw = String(env.EXA_API_KEY ?? "").replace(/#[^\n]*/g, " ");
@@ -55,7 +55,8 @@ export async function exaFetch(env: Env, path: "search" | "contents", payload: u
       if (cooled[i] && r.ok) await env.KV.delete(CD_PREFIX + prints[i]).catch(() => {}); // دوباره سالم شد
       return r;
     }
-    console.error("exa key skipped", path, `#${i + 1}/${keys.length}`, r.status);
+    const why = (await r.clone().text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300); // متن خطای Exa برای عیب‌یابی (کلید در آن نیست)
+    console.error("exa key skipped", path, `#${i + 1}/${keys.length}`, r.status, why);
     await env.KV.put(CD_PREFIX + prints[i], String(r.status), { expirationTtl: cooldownFor(r.status) }).catch(() => {});
     if (last) await last.body?.cancel().catch(() => {});
     last = r;
