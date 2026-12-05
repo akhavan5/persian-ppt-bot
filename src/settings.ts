@@ -472,6 +472,17 @@ export async function bumpStat(env: Env, name: StatName, plat?: Platform) {
   ).bind(k, exp)));
 }
 
+/** شمارنده‌ی روزانه‌ی ابزارهای پولی (tts / stt / ocr / img) برای گزارش هفتگی پنل مدیر: tst:<ابزار>:<started|fail>:<روز>.
+ *  «موفق» جدا ثبت نمی‌شود و در گزارش = شروع‌شده − ناموفق است (هر شکست یک‌بار refund می‌شود). */
+export type ToolStatTool = "stt" | "tts" | "ocr" | "img";
+export const TOOL_STAT_TOOLS: ToolStatTool[] = ["tts", "stt", "ocr", "img"];
+export async function bumpToolStat(env: Env, tool: ToolStatTool, name: "started" | "fail") {
+  const db = await rawDb(env);
+  await db.prepare(
+    "INSERT INTO kv (k, v, exp) VALUES (?1, '1', ?2) ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT), exp = excluded.exp",
+  ).bind(`tst:${tool}:${name}:${statDay()}`, nowSec() + STAT_TTL).run();
+}
+
 /** آمار روزانه ۱۰۰ روز (≈ ۳ ماه) نگه داشته می‌شود؛ پیش‌تر ۴۰۰ روز بود.
  *  ردیف‌های قدیمی‌تر خودبه‌خود با purgeExpired پاک می‌شوند و پرس‌وجوهای پنل مدیر روی ردیف‌های کمتری اجرا می‌شوند. */
 const STAT_TTL = 60 * 60 * 24 * 100;

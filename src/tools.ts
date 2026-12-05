@@ -34,7 +34,7 @@ import { editSupported, generateArt, nearestAspect, type Aspect } from "./images
 import { POSTERS, isPosterTpl, posterBgPrompt, posterEnabled, posterValues, renderPoster } from "./poster";
 import { OCR_PAGE_SEP, ocrSmart } from "./vision-ocr";
 import { XLSX_MIME, buildXlsx, type XCell } from "./xlsx";
-import { getCredit, spendCredit, today, type Uid } from "./settings";
+import { bumpToolStat, getCredit, spendCredit, today, type ToolStatTool, type Uid } from "./settings";
 
 export const TOOL_RUNS_PER_CREDIT = 2;
 /** سقف پردازش روزانه‌ی هر کاربر (ضدسوءاستفاده؛ هزینه‌ی Deepgram به ازای دقیقه است نه به ازای پردازش) */
@@ -87,7 +87,7 @@ export async function toolStatus(env: Env, uid: Uid): Promise<ToolStatus> {
 }
 
 export type Charge =
-  | { ok: true; unlimited: boolean; /** این پردازش پولی بود (۱ اعتبار کم شد یا پردازش پولیِ برگشتی مصرف شد) */ creditSpent: boolean; /** پردازش رایگان تا پردازش پولیِ بعدی */ runsLeft: number }
+  | { ok: true; unlimited: boolean; /** این پردازش پولی بود (۱ اعتبار کم شد یا پردازش پولیِ برگشتی مصرف شد) */ creditSpent: boolean; /** پردازش رایگان تا پردازش پولیِ بعدی */ runsLeft: number; /** ابزاری که شارژ شد (برای آمار شکست در refundToolRun) */ tool: ToolStatTool }
   | { ok: false; error: string; status: number; noCredit?: boolean };
 
 /** پیش‌شرط‌ها + کسر یک پردازش. بعد از موفقیت، اگر کار شکست خورد حتماً refundToolRun صدا زده شود. */
@@ -95,7 +95,14 @@ export const ocrEnabled = (env: Env): boolean => parseAccounts(env).length > 0;
 export const imgEnabled = (env: Env): boolean => parseAccounts(env).length > 0;
 export const toolEnabled = (env: Env, tool: "stt" | "tts" | "ocr" | "img"): boolean => tool === "tts" ? ttsEnabled(env) : tool === "ocr" ? ocrEnabled(env) : tool === "img" ? imgEnabled(env) : deepgramEnabled(env);
 
-export async function chargeToolRun(env: Env, uid: Uid, tool: "stt" | "tts" | "ocr" | "img" = "stt"): Promise<Charge> {
+export async function chargeToolRun(env: Env, uid: Uid, tool: ToolStatTool = "stt"): Promise<Charge> {
+  const c = await chargeToolCore(env, uid, tool);
+  if (!c.ok) return c;
+  await bumpToolStat(env, tool, "started").catch((e) => console.error("tool stat", e)); // گزارش هفتگی پنل مدیر
+  return { ...c, tool };
+}
+
+async function chargeToolCore(env: Env, uid: Uid, tool: ToolStatTool): Promise<Omit<Extract<Charge, { ok: true }>, "tool"> | Extract<Charge, { ok: false }>> {
   if (!toolEnabled(env, tool)) return { ok: false, error: "این ابزار فعلاً فعال نیست.", status: 404 };
   if (await hitLimit(env, `toolday:${uid}:${today()}`, TOOL_DAILY_MAX, 172_800)) {
     return { ok: false, error: "سقف پردازش امروزت برای ابزارها تمام شد؛ فردا دوباره امتحان کن.", status: 429 };
@@ -124,7 +131,8 @@ export async function chargeToolRun(env: Env, uid: Uid, tool: "stt" | "tts" | "o
 }
 
 /** برگرداندن یک پردازش بعد از شکست (اتمی). برای مدیر (نامحدود) بی‌اثر است. */
-export async function refundToolRun(env: Env, uid: Uid, charge: { unlimited: boolean; creditSpent?: boolean }): Promise<void> {
+export async function refundToolRun(env: Env, uid: Uid, charge: { unlimited: boolean; creditSpent?: boolean; tool?: ToolStatTool }): Promise<void> {
+  if (charge.tool) await bumpToolStat(env, charge.tool, "fail").catch((e) => console.error("tool stat", e)); // هر شکست = یک refund (مدیر نامحدود هم شمرده می‌شود)
   if (charge.unlimited) return;
   const db = await rawDb(env);
   if (charge.creditSpent) {

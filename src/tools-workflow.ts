@@ -119,7 +119,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     if (!out.ok) {
       if (!alerted) { const failed = out; await step.do("alert-fail", () => alertToolError(this.env, tool, { user: String(p.uid), detail: `${tool} ${p.kind ?? p.ocr?.mode ?? p.img?.kind ?? ""} ${p.ext ?? p.ocr?.mime ?? ""}`, reason: failed.error })).catch(() => {}); }
       // پردازش برمی‌گردد (گام جدا ⇒ در بازپخش Workflow دوباره اجرا نمی‌شود)
-      await step.do("refund", async () => { await refundToolRun(this.env, p.uid, { unlimited: p.unlimited, creditSpent: p.creditSpent }); return true; }).catch((e) => { console.error("refund tool", e); return alertToolError(this.env, tool, { user: String(p.uid), detail: "refund", reason: e }); });
+      await step.do("refund", async () => { await refundToolRun(this.env, p.uid, { unlimited: p.unlimited, creditSpent: p.creditSpent, tool }); return true; }).catch((e) => { console.error("refund tool", e); return alertToolError(this.env, tool, { user: String(p.uid), detail: "refund", reason: e }); });
       if (!out.error.includes(NOT_CHARGED)) out = { ok: false, error: `${out.error} ${NOT_CHARGED}.` };
     }
 

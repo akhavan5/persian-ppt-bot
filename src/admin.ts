@@ -7,7 +7,7 @@ import { editMessage, esc, sendAudio, sendDocument, sendMessage, tg } from "./te
 import { audioSeconds, isAudioName } from "./wav";
 import {
   PLAN_MAX_IMAGES, PLAN_MAX_SLIDES, FREE_MAX_IMAGES, FREE_MAX_SLIDES, getBonus, getCredit, adminIds, botPlatform, getStats, getSub, getUserSeen, isAdmin, isBanned, isLocked, releaseLock,
-  setBanned, setBonus, REF_CREDITS, REF_MAX, REF_EVERY, ABS_MAX_SLIDES, ABS_MAX_IMAGES, PLATFORMS, isPlatform, statDay, type Platform, type Uid,
+  setBanned, setBonus, REF_CREDITS, REF_MAX, REF_EVERY, ABS_MAX_SLIDES, ABS_MAX_IMAGES, PLATFORMS, isPlatform, statDay, TOOL_STAT_TOOLS, type Platform, type ToolStatTool, type Uid,
 } from "./settings";
 import { getUserById, googleEnabled, otpEnabled, type WebUser } from "./auth";
 import { resolveUid } from "./link";
@@ -187,6 +187,22 @@ async function platformReport(env: Env, days: number, st: Record<string, Record<
   return lines.join("\n") + (rest > 0 ? "\n<i>ℹ️ بخشی از این بازه مربوط به پیش از ثبت پلتفرم است و فقط در جمع کل می‌آید.</i>" : "");
 }
 
+/** یک خط گزارش هفتگی برای ۴ ابزار پولی (tts / stt / ocr / img) در بازه‌ی days روز اخیر؛ شمارنده‌ها را bumpToolStat (settings.ts) در tst:<ابزار>:<نام>:<روز> می‌نویسد.
+ *  موفق = شروع‌شده − ناموفق (هر شکستِ ثبت‌شده یک refund دارد). */
+const TOOL_LABEL: Record<ToolStatTool, string> = { tts: "🔊 TTS", stt: "🎙 STT", ocr: "📝 OCR", img: "🖼 IMG" };
+async function toolsReport(env: Env, days: number): Promise<string> {
+  const c: Record<ToolStatTool, { started: number; fail: number }> = { tts: { started: 0, fail: 0 }, stt: { started: 0, fail: 0 }, ocr: { started: 0, fail: 0 }, img: { started: 0, fail: 0 } };
+  for (const r of await rows(env,
+    "SELECT k, v FROM kv WHERE k >= ?1 AND k < ?2 AND substr(k, -10) >= ?3 AND substr(k, -10) <= ?4 AND (exp IS NULL OR exp > ?5)",
+    "tst:", "tst:" + MAXC, dayStr(days - 1), dayStr(0), nowSec())) {
+    const [, tool, name] = r.k.split(":");
+    if (!TOOL_STAT_TOOLS.includes(tool as ToolStatTool) || (name !== "started" && name !== "fail")) continue;
+    c[tool as ToolStatTool][name] += Number(r.v) || 0;
+  }
+  const part = (t: ToolStatTool) => `${TOOL_LABEL[t]} ▶️ ${fa(c[t].started)} · ✅ <b>${fa(Math.max(0, c[t].started - c[t].fail))}</b> · ❌ ${fa(c[t].fail)}`;
+  return "🧰 <b>ابزارهای پولی</b>: " + TOOL_STAT_TOOLS.map(part).join(" | ");
+}
+
 /** تکمیل پروفایل: حساب‌هایی که «بعداً» موبایل یا ایمیل اضافه و با کد تایید کرده‌اند (قفل‌های هدیه‌ی pcr:u:<حساب>:mobile|email در settings.ts).
  *  فقط ثبت‌های بعد از فعال شدن هدیه شمرده می‌شود؛ شماره/ایمیلی که قبلاً برای حساب دیگری هدیه گرفته بود قفل ندارد و در شمار نمی‌آید. */
 async function profileCompletion(env: Env): Promise<{ accounts: number; mobile: number; email: number; both: number }> {
@@ -243,13 +259,14 @@ async function homeScreen(env: Env): Promise<Screen> {
   ]);
   const n = daysIntoWeek(); // شنبه تا امروز
   const week = await platformReport(env, n, st);
+  const toolsLine = await toolsReport(env, n).catch(() => "");
   const range = `${fmtDay(Date.now() - (n - 1) * 86_400_000)} تا ${fmtDay(Date.now())}`;
   return {
     text:
       "🛠 <b>پنل مدیریت</b>\n\n" +
       `👑 پلن فعال: <b>${fa(subs)}</b> · ⛔️ مسدود: <b>${fa(banned)}</b>\n` +
       (payIssues ? `🚨 <b>${fa(payIssues)} پرداخت موفق از درگاه، تاییدنشده</b> ← «💰 پرداخت‌ها»\n` : "") +
-      `\n📅 <b>گزارش هفتگی</b> (شنبه تا امروز، ${range})\n${week}\n` +
+      `\n📅 <b>گزارش هفتگی</b> (شنبه تا امروز، ${range})\n${week}\n${toolsLine ? toolsLine + "\n" : ""}` +
       "<i>▶️ شروع‌شده · ✅ موفق · ❌ ناموفق · 🆕 کاربر جدید. هفته از شنبه شروع می‌شود.</i>\n\n" +
       "<i>یک بخش را انتخاب کن. برای مدیریت یک کاربر، شناسه یا نامش را در «جستجو» بنویس.</i>",
     kb: [
