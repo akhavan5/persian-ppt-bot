@@ -43,7 +43,7 @@
     var req = opts.request;
     var S = { info: null, kind: "stt", lang: "fa", blob: null, name: "", busy: false, recorder: null, url: "", result: null, err: null,
       ts: null, spk: false, sum: false, terms: "", view: "text",
-      open: { stt: true, tts: false, ocr: false, img: false }, // ابزار اول باز است
+      open: { stt: false, tts: false, ocr: false, img: false }, // همه‌ی ابزارها در ابتدا بسته‌اند
       i: { mode: "gen", prompt: "", style: "auto", aspect: "1:1", enhance: true, busy: false, result: null, resultMode: "gen", err: null, url: "", file: null, thumb: "", preset: "bg_studio", editPrompt: "", tpl: "", values: {}, extra: "" },
       o: { mode: "text", digits: "keep", reflow: false, numbers: true, blob: null, name: "", thumb: "", busy: false, result: null, err: null },
       t: { text: "", voice: "Kore", style: "natural", pace: "normal", lang: "fa", busy: false, result: null, err: null, url: "" } };
