@@ -281,7 +281,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     const list = await listFiles(env, user.id);
     // زیر هر ارائه (نه پوستر/جزوه/صدا) دکمه‌ی همراه‌هایی که هنوز ساخته نشده‌اند و روی سرویس روشن‌اند: extras = ["audio","podcast","handout","poster"] (زیرمجموعه)
     const extras = await Promise.all(list.map((f) => (!isMainDeck(f.id, f.name) ? Promise.resolve([]) : missingExtras(env, user.id, f.id, list).catch(() => []))));
-    const mine = list.map((f, i) => ({ id: f.id, title: f.title, slides: f.slides, t: f.t, poster: isPosterFile(f.name), handout: isHandoutFile(f.name), ...(audioKind(f.id) ? { audio: audioKind(f.id) } : {}), ...(extras[i].length ? { extras: extras[i] } : {}) }));
+    const mine = list.map((f, i) => ({ id: f.id, title: f.title, slides: f.slides, t: f.t, poster: isPosterFile(f.name), handout: isHandoutFile(f.name), ...(toolDocKind(f.name) ? { doc: toolDocKind(f.name) } : {}), ...(audioKind(f.id) === "slides" && !f.slides && /\.(mp3|wav)$/i.test(f.name) && !/-s\d+$/.test(f.id) ? { speech: true } : {}), ...(audioKind(f.id) ? { audio: audioKind(f.id) } : {}), ...(extras[i].length ? { extras: extras[i] } : {}) }));
     // نمونه‌ها دائمی‌اند و همیشه بعد از فایل‌های خود کاربر می‌آیند؛ sample=true ⇒ برچسب «نمونه»، بدون شمارش‌معکوس ۲۴ ساعت و بدون دکمه‌ی ساخت جداگانه
     const samples = (await listSamples(env)).map((s) => ({ id: s.id, title: s.title, slides: s.slides, t: 0, sample: true, label: sampleLabel(s), poster: s.kind === "poster", handout: s.kind === "handout", pdf: s.kind === "pdf",
       ...(s.kind === "podcast" ? { audio: "podcast" } : s.kind === "audio" ? { audio: "slides" } : {}) }));
@@ -775,7 +775,10 @@ async function audioJobStatus(env: Env, id: string): Promise<Response> {
 const isWavFile = (name: string) => isAudioName(name); // WAV یا MP3
 
 /** پوستر به‌صورت تصویر PNG/JPG ذخیره می‌شود (پسوند تصویر)؛ ارائه‌ها PPTX */
-const isPosterFile = (name: string) => /\.(png|jpe?g)$/i.test(name);
+const isPosterFile = (name: string) => /\.(png|jpe?g|webp)$/i.test(name); // خروجی ابزار تولید/ویرایش عکس هم همین‌جاست (webp هم ممکن است)
+/** خروجی ابزارهای پولی: متن (صدا به متن و OCR) و جدول اکسل؛ در فهرست با doc = "text" | "table" مشخص می‌شوند */
+const toolDocKind = (name: string): "text" | "table" | undefined => (/\.(txt|srt)$/i.test(name) ? "text" : /\.xlsx$/i.test(name) ? "table" : undefined);
+const XLSX_FILE_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const isHandoutFile = (name: string) => /\.docx$/i.test(name);
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
@@ -800,13 +803,14 @@ async function download(env: Env, user: WebUser, id: string, inline = false, ran
   if (/^sample-.*-pdf$/.test(id)) // نمونه‌ی PDF: همان بایت‌های اصلی، بدون تغییر
     return new Response(f.data, { headers: { "content-type": "application/pdf", "content-disposition": `${inline ? "inline" : "attachment"}; filename="sample-${siteHost(env)}.pdf"; filename*=UTF-8''${encodeURIComponent(f.entry.name)}`, ...SEC_HEADERS } });
   const poster = isPosterFile(f.entry.name);
-  const png = /\.png$/i.test(f.entry.name);
+  const png = /\.png$/i.test(f.entry.name), webp = /\.webp$/i.test(f.entry.name);
+  const doc = toolDocKind(f.entry.name);
   const docx = isHandoutFile(f.entry.name);
   const wav = isWavFile(f.entry.name);
   const mp3 = /\.mp3$/i.test(f.entry.name);
-  const ascii = poster ? `poster-${siteHost(env)}.${png ? "png" : "jpg"}` : docx ? `handout-${siteHost(env)}.docx` : wav ? `audio-${siteHost(env)}.${mp3 ? "mp3" : "wav"}` : audioKind(id) === "slides" ? `audio-presentation-${siteHost(env)}.pptx` : `presentation-${siteHost(env)}.pptx`;
+  const ascii = doc ? (doc === "table" ? `table-${siteHost(env)}.xlsx` : `text-${siteHost(env)}.${/\.srt$/i.test(f.entry.name) ? "srt" : "txt"}`) : poster ? `poster-${siteHost(env)}.${png ? "png" : webp ? "webp" : "jpg"}` : docx ? `handout-${siteHost(env)}.docx` : wav ? `audio-${siteHost(env)}.${mp3 ? "mp3" : "wav"}` : audioKind(id) === "slides" ? `audio-presentation-${siteHost(env)}.pptx` : `presentation-${siteHost(env)}.pptx`;
   const headers: Record<string, string> = {
-    "content-type": poster ? (png ? "image/png" : "image/jpeg") : docx ? DOCX_MIME : wav ? (mp3 ? "audio/mpeg" : "audio/wav") : "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "content-type": doc ? (doc === "table" ? XLSX_FILE_MIME : "text/plain; charset=utf-8") : poster ? (png ? "image/png" : webp ? "image/webp" : "image/jpeg") : docx ? DOCX_MIME : wav ? (mp3 ? "audio/mpeg" : "audio/wav") : "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "content-disposition": `${(poster || wav) && inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(f.entry.name)}`,
     ...SEC_HEADERS,
   };

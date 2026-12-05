@@ -37,7 +37,7 @@ export const isGammaAdmin = (env: Env, tgId: unknown): boolean =>
 /** نوع فایل صوتی از روی شناسه: اسلاید صوتی (…-audio و …-audio-sN) یا پادکست (…-podcast) */
 export const audioKind = (id: string): "slides" | "podcast" | undefined => (/-audio(-s\d+)?$/.test(id) ? "slides" : /-podcast(-\d+)?$/.test(id) ? "podcast" : undefined);
 /** فقط «ارائه‌ی اصلی» (نه پوستر/جزوه/اسلاید صوتی/پادکست): دکمه‌ی PDF و دکمه‌های ساخت همراه فقط برای این است */
-export const isMainDeck = (id: string, name: string) => !/\.(png|jpe?g|docx|wav|mp3)$/i.test(name) && !audioKind(id) && !/-(poster|handout)$/.test(id);
+export const isMainDeck = (id: string, name: string) => !/\.(png|jpe?g|webp|docx|wav|mp3|txt|srt|xlsx)$/i.test(name) && !audioKind(id) && !/-(poster|handout)$/.test(id);
 export const EXTRA_NAME: Record<ExtraKind, string> = {
   poster: "پوستر", handout: "جزوه", audio: "اسلاید صوتی", podcast: "پادکست",
   ...(Object.fromEntries(GAMMA_SPECS.map((g) => [g.kind, `${g.name} Gamma`])) as Record<GammaKind, string>),

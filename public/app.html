@@ -1842,7 +1842,7 @@ async function loadFiles() {
   if (!list.length) { box.replaceChildren(h("span", { class: "muted" }, "فایلی نداری. فایل هر ارائه تا ۲۴ ساعت اینجا می‌ماند.")); return; }
   box.replaceChildren(...list.map((f) => {
     const hrs = Math.max(1, Math.ceil((f.t + 86400000 - Date.now()) / 3600000));
-    const kind = f.sample ? f.label : f.poster ? "🖼 پوستر" : f.handout ? "📝 جزوه (Word)" : f.audio === "podcast" ? "🎙 پادکست" : f.audio === "slides" ? (f.slides ? `🔊 اسلاید صوتی · ${fa(f.slides)} اسلاید` : "🔊 صدای یک اسلاید") : `📊 ${fa(f.slides)} اسلاید`;
+    const kind = f.sample ? f.label : f.poster ? "🖼 پوستر" : f.handout ? "📝 جزوه (Word)" : f.doc === "text" ? "📝 متن (txt)" : f.doc === "table" ? "📊 جدول (اکسل)" : f.speech ? "🗣 صدای متن به صدا" : f.audio === "podcast" ? "🎙 پادکست" : f.audio === "slides" ? (f.slides ? `🔊 اسلاید صوتی · ${fa(f.slides)} اسلاید` : "🔊 صدای یک اسلاید") : `📊 ${fa(f.slides)} اسلاید`;
     const slot = f.audio === "podcast" ? h("div", { class: "pp-slot" }) : null;
     const playBtn = slot ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => {
       if (slot.firstChild) { slot.firstChild.dispose && slot.firstChild.dispose(); slot.replaceChildren(); e.currentTarget.textContent = "▶ پخش"; return; }
@@ -1854,10 +1854,10 @@ async function loadFiles() {
         playBtn,
         h("button", { class: "btn ghost sm", type: "button", onclick: (e) => sendToChat(f.id, e.currentTarget) }, "📥 ارسال به چت"),
         TG.canDownload ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => dlFile(f.id, e.currentTarget) }, "⬇️ دانلود") : null,
-        !f.sample && !f.poster && !f.handout && !f.audio && cfg.poster ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => sendToChat(f.id, e.currentTarget, "pdf") }, "📄 PDF") : null,
-        IS_EITAA && !f.sample && !f.poster && !f.handout && !f.audio && cfg.poster ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => viewPdf(f.id, e.currentTarget) }, "👁 مشاهده PDF") : null,
+        !f.sample && !f.poster && !f.handout && !f.audio && !f.doc && cfg.poster ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => sendToChat(f.id, e.currentTarget, "pdf") }, "📄 PDF") : null,
+        IS_EITAA && !f.sample && !f.poster && !f.handout && !f.audio && !f.doc && cfg.poster ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => viewPdf(f.id, e.currentTarget) }, "👁 مشاهده PDF") : null,
         !f.sample ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => openOnSite(f.id, e.currentTarget) }, "🌐 مشاهده در سایت") : null,
-        cfg.googleClientId && !f.sample && !f.poster && !f.handout && !f.audio ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => openOnSite(f.id, e.currentTarget, null, GS_NOTE) }, "📑 Google Slides") : null),
+        cfg.googleClientId && !f.sample && !f.poster && !f.handout && !f.audio && !f.doc ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => openOnSite(f.id, e.currentTarget, null, GS_NOTE) }, "📑 Google Slides") : null),
       f.extras && f.extras.length
         ? h("div", { class: "fx" },
           h("span", { class: "xl" }, "ساخت جداگانه برای همین ارائه (۱ اعتبار برای هر مورد):"),

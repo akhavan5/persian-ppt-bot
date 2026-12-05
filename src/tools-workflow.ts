@@ -14,6 +14,8 @@ import { alertAdmins } from "./admin-alert";
 import { editMessage, envFor, esc, sendAudio, sendDocument, sendMessage, sendPhoto } from "./telegram";
 import { downloadWithRetry, type TgFileRef } from "./tg-file";
 import { withStore } from "./store";
+import { saveFile } from "./files";
+import { fileNameWithSite } from "./deck-service";
 import { OCR_MODES, XLSX_MIME, refundToolRun, runEdit, runImg, runOcr, runPoster, runStt, runTts, runsNote, toolAudioKey, toolBlobKey, toolFileKey, type ImgOpts, type OcrMode, type OcrOpts, type Segment, type SttKind, type ToolOpts, type TtsOpts } from "./tools";
 import type { Uid } from "./settings";
 
@@ -118,9 +120,51 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
       if (!out.error.includes(NOT_CHARGED)) out = { ok: false, error: `${out.error} ${NOT_CHARGED}.` };
     }
 
+    // خروجی همه‌ی ابزارهای پولی (متن، صدا، عکس، جدول) در «فایل‌ها» هم ذخیره می‌شود (۲۴ ساعت)؛ قبل از تحویل چون تحویل ربات فایل موقت را پاک می‌کند
+    if (out.ok) {
+      const done = out;
+      await step.do("save-file", { retries: { limit: 1, delay: "2 seconds" }, timeout: "2 minutes" }, async () => { await this.saveOutput(p, done); return true; })
+        .catch((e) => console.error("tool save file", e instanceof Error ? e.message.slice(0, 200) : e));
+    }
+
     if (p.src === "bot" && p.chatId) await step.do("deliver", { retries: { limit: 1, delay: "3 seconds" }, timeout: "3 minutes" }, async () => { await this.deliver(env, p, out); return true; }).catch((e) => console.error("tool deliver", e));
     if (p.src === "web" && (tool === "stt" || tool === "ocr" || (tool === "img" && p.img?.kind === "edit"))) await step.do("cleanup", async () => { await this.env.FILES.delete(toolBlobKey(String(p.uid), p.jobId)).catch(() => {}); return true; });
     return out;
+  }
+
+  /** ذخیره‌ی خروجی در فهرست «فایل‌ها»؛ شناسه ثابت است (شناسه‌ی کار + پسوند نوع) پس تکرار گام فایل دوباره نمی‌سازد.
+   *  صدا با پسوند -audio (اپ‌ها آن را فایل صوتی می‌شناسند و پخش می‌کنند)، عکس با پسوند تصویر (مثل پوستر)، متن و جدول با txt/xlsx. */
+  private async saveOutput(p: ToolsParams, out: Extract<ToolsOut, { ok: true }>): Promise<void> {
+    const base = p.jobId.replace(/[^\w-]/g, "x");
+    const short = (s: string, n = 60) => s.replace(/\s+/g, " ").trim().slice(0, n);
+    const put = async (suffix: string, bytes: Uint8Array, ext: string, part: string, title: string) => {
+      const ok = await saveFile(this.env, p.uid, `${base}-${suffix}`, bytes, fileNameWithSite(this.env, title, ext, part), title, 0);
+      if (!ok) console.error("tool output not saved (too large?)", out.tool);
+    };
+    const txt = (s: string) => new TextEncoder().encode("\uFEFF" + s); // BOM: ویندوز/نوت‌پد فارسی را درست بخواند
+
+    if (out.tool === "tts") {
+      const bytes = (await this.env.FILES.get(toolAudioKey(String(p.uid), p.jobId), "arrayBuffer")) as ArrayBuffer | null;
+      if (!bytes) return;
+      await put("audio", new Uint8Array(bytes), out.audio.name.endsWith(".wav") ? "wav" : "mp3", "صدا", short(p.tts?.text ?? "") || "متن به صدا");
+    } else if (out.tool === "img") {
+      const bytes = (await this.env.FILES.get(toolFileKey(String(p.uid), p.jobId), "arrayBuffer")) as ArrayBuffer | null;
+      if (!bytes) return;
+      const ext = /\.(png|jpe?g|webp)$/i.exec(out.file.name)?.[1]?.toLowerCase().replace("jpeg", "jpg") ?? "png";
+      const title = p.img?.kind === "poster" ? short(Object.values(p.img.poster?.values ?? {}).find((v) => v?.trim()) ?? "") || "پوستر" : short(p.img?.text ?? "") || (p.img?.kind === "edit" ? "ویرایش عکس" : "عکس هوش مصنوعی");
+      await put("image", new Uint8Array(bytes), ext, "عکس", title);
+    } else if (out.tool === "ocr") {
+      if (out.table) {
+        const bytes = (await this.env.FILES.get(toolFileKey(String(p.uid), p.jobId), "arrayBuffer")) as ArrayBuffer | null;
+        if (bytes) await put("table", new Uint8Array(bytes), "xlsx", "جدول", short(out.table.headers.join(" ")) || "جدول از عکس");
+        return;
+      }
+      if (out.text.trim()) await put("ocr", txt(out.text), "txt", "متن", short(out.text, 50) || "متن OCR");
+    } else if (out.tool === "stt") {
+      if (!out.text.trim()) return;
+      const body = out.summary ? `${out.text}\n\n— خلاصه‌ی هوشمند —\n${out.summary}` : out.text;
+      await put("stt", txt(body), "txt", p.kind === "meeting" ? "جلسه" : "متن صدا", short(out.text, 50) || "متن صدا");
+    }
   }
 
   /** متن ← صدا؛ فایل در FILES می‌ماند (وب: GET /api/tools/audio/<id>؛ ربات: در گام تحویل خوانده و فرستاده می‌شود) */

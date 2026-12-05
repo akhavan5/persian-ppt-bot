@@ -156,6 +156,8 @@ const MIME: Record<string, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg",
   wav: "audio/wav", mp3: "audio/mpeg", pdf: "application/pdf",
+  webp: "image/webp", txt: "text/plain; charset=utf-8", srt: "application/x-subrip",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", // خروجی ابزارهای پولی
 };
 
 /** POST /api/miniapp/send {id} — فایل (pptx، جزوه، پوستر، اسلاید صوتی، پادکست) را ربات به چت تلگرام خود کاربر می‌فرستد.
