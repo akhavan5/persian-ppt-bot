@@ -179,7 +179,7 @@ const platLine = (label: string, c: PlatCounts) =>
 async function platformReport(env: Env, days: number, st: Record<string, Record<string, number>>): Promise<string> {
   const cur = await platStats(env, days - 1, 0);
   const total = sumDaysOf(st, 0, days - 1);
-  const lines = PLATFORMS.map((p) => platLine(PLAT_LABEL[p], cur[p]));
+  const lines = PLATFORMS.filter((p) => p !== "app").map((p) => platLine(PLAT_LABEL[p], cur[p])); // اپ قدیمی اندروید (app) دیگر ورودی ندارد و نمایش داده نمی‌شود؛ شمارنده‌هایش هنوز در جمع کل هست
   lines.push(platLine("📊 <b>جمع کل</b>", total));
   // سهمی از جمع کل که پلتفرمش ثبت نشده (قبل از اضافه شدن این گزارش)
   const attributed = (n: string) => PLATFORMS.reduce((a, p) => a + (cur[p][n] ?? 0), 0);
@@ -238,12 +238,12 @@ async function totalsScreen(env: Env): Promise<Screen> {
   return {
     text:
       "👥 <b>آمار کاربران</b>\n\n" +
-      `🆕 <b>کاربران جدید این هفته:</b> ✈️ <b>${fa(nu.tg ?? 0)}</b> · 🟢 <b>${fa(nu.bale ?? 0)}</b> · 🟣 <b>${fa(nu.rubika ?? 0)}</b> · 🟠 <b>${fa(nu.eitaa ?? 0)}</b> · 🔵 <b>${fa(nu.splus ?? 0)}</b> · 🌐 <b>${fa(nu.web ?? 0)}</b> · 📱 بازار <b>${fa(nu.bazaar ?? 0)}</b> · 📱 مایکت <b>${fa(nu.myket ?? 0)}</b> · 📱 اپ قدیمی <b>${fa(nu.app ?? 0)}</b>  <i>(تلگرام · بله · روبیکا · ایتا · سروش‌پلاس · وب · اپ بازار · اپ مایکت · اپ قدیمی)</i>\n` +
+      `🆕 <b>کاربران جدید این هفته:</b> ✈️ <b>${fa(nu.tg ?? 0)}</b> · 🟢 <b>${fa(nu.bale ?? 0)}</b> · 🟣 <b>${fa(nu.rubika ?? 0)}</b> · 🟠 <b>${fa(nu.eitaa ?? 0)}</b> · 🔵 <b>${fa(nu.splus ?? 0)}</b> · 🌐 <b>${fa(nu.web ?? 0)}</b> · 📱 بازار <b>${fa(nu.bazaar ?? 0)}</b> · 📱 مایکت <b>${fa(nu.myket ?? 0)}</b> <i>(تلگرام · بله · روبیکا · ایتا · سروش‌پلاس · وب · اپ بازار · اپ مایکت)</i>\n` +
       `🍎 <b>جدید این هفته (iOS و PWA):</b> اپ iOS <b>${fa(nu.ios ?? 0)}</b> · 🍏 PWA آیفون/آیپد <b>${fa(nu.pwa_ios ?? 0)}</b> · 📲 PWA بقیه <b>${fa(nu.pwa ?? 0)}</b>\n` +
       (pc ? `🎁 <b>تکمیل پروفایل</b> (بعداً موبایل/ایمیل افزوده‌اند): <b>${fa(pc.accounts)}</b> حساب · 📱 موبایل ${fa(pc.mobile)} · ✉️ ایمیل ${fa(pc.email)} · هر دو ${fa(pc.both)}\n` : "") +
       "\n" +
       `✈️ تلگرام ${fa(tgUsers)} · 🟢 بله ${fa(baleUsers)} · 🟣 روبیکا ${fa(rubikaUsers)} · 🟠 ایتا ${fa(eitaaUsers)} · 🔵 سروش‌پلاس ${fa(splusUsers)} · 🌐 وب ${fa(webUsers)}\n` +
-      `📱 اندروید ${fa(appUsers)} (بازار ${fa(bazaarUsers)} · مایکت ${fa(myketUsers)}؛ بقیه از نسخه‌ی قدیمی)\n` +
+      `📱 اندروید ${fa(appUsers)} (بازار ${fa(bazaarUsers)} · مایکت ${fa(myketUsers)})\n` +
       `🍎 اپ iOS ${fa(iosUsers)} · 🍏 PWA آیفون/آیپد ${fa(pwaIosUsers)} · 📲 PWA بقیه ${fa(pwaOtherUsers)}\n` +
       `💬 کاربرانِ دارای گفتگو: <b>${fa(chatUsers)}</b>`,
     kb: [[cb("🔄 تازه‌سازی", "ad:tt"), ...backHome]],
