@@ -9,6 +9,8 @@ import PhotosUI
 final class ToolsModel: ObservableObject {
     @Published var info: Api.ToolsInfo?
     @Published var loadError: String?
+    /// کارت‌های بازِ تب ابزارها (stt | tts | ocr | img)؛ مثل برنامک‌ها همه در ابتدا بسته‌اند و هر کارت مستقل با لمس عنوانش باز/بسته می‌شود
+    @Published var open: Set<String> = []
     @Published var kind = "stt"
     @Published var lang = "fa" { didSet { save() } }
     @Published var ts: Bool? { didSet { save() } }          // nil = پیش‌فرض (جلسه روشن، ویس خاموش)
@@ -291,7 +293,7 @@ struct ToolsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     toolCard
-                    if let r = t.result { resultCard(r) }
+                    if t.open.contains("stt"), let r = t.result { resultCard(r) }
                     if t.info?.ttsEnabled == true { ttsCard }
                     if t.info?.ocrEnabled == true { ocrCard }
                     if t.info?.imgEnabled == true { imgCard }
@@ -352,7 +354,12 @@ struct ToolsView: View {
                     Text("صدا به متن").font(.headline)
                     Text("هر ۲ پردازش = ۱ اعتبار؛ ناموفق حساب نمی‌شود").font(.caption).foregroundColor(.secondary)
                 }
+                Spacer()
+                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundColor(.secondary).rotationEffect(.degrees(t.open.contains("stt") ? 180 : 0))
             }
+            .contentShape(Rectangle()).onTapGesture { withAnimation(.easeInOut(duration: 0.2)) { if t.open.contains("stt") { t.open.remove("stt") } else { t.open.insert("stt") } } }
+            .accessibilityAddTraits(.isButton)
+            if t.open.contains("stt") {
             if t.info == nil, let e = t.loadError {
                 Text(e).font(.subheadline).foregroundColor(.red)
                 Button("تلاش دوباره") { Task { await t.loadInfo() } }.buttonStyle(SoftButtonStyle())
@@ -364,6 +371,7 @@ struct ToolsView: View {
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity)
+            }
             }
         }
         .card()
@@ -475,7 +483,12 @@ struct ToolsView: View {
                     Text("تولید عکس با هوش مصنوعی").font(.headline)
                     Text("تصویر دلخواهت را فارسی یا انگلیسی توصیف کن.").font(.caption).foregroundColor(.secondary)
                 }
+                Spacer()
+                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundColor(.secondary).rotationEffect(.degrees(t.open.contains("img") ? 180 : 0))
             }
+            .contentShape(Rectangle()).onTapGesture { withAnimation(.easeInOut(duration: 0.2)) { if t.open.contains("img") { t.open.remove("img") } else { t.open.insert("img") } } }
+            .accessibilityAddTraits(.isButton)
+            if t.open.contains("img") {
             let info = t.info
             let modes: [(String, String)] = [("gen", "🎨 ساخت عکس")] + (info?.imgEdit == true ? [("edit", "🖌 ویرایش عکس")] : []) + (info?.imgPoster == true ? [("poster", "📣 پوستر با متن فارسی")] : [])
             if modes.count > 1 {
@@ -557,6 +570,7 @@ struct ToolsView: View {
                 Button { UIPasteboard.general.string = r.prompt; m.toast("پرامپت کپی شد") } label: { Label("کپی پرامپت نهایی", systemImage: "doc.on.doc") }.buttonStyle(SoftButtonStyle())
                 if !r.note.isEmpty { Text(r.note).font(.caption).foregroundColor(.secondary) }
             }
+            }
         }
         .card()
     }
@@ -572,7 +586,12 @@ struct ToolsView: View {
                     Text("عکس و PDF اسکن به متن (OCR)").font(.headline)
                     Text("عکس، جزوه، دست‌نوشته و PDF اسکن را به متن تبدیل کن؛ عکس جدول را به اکسل بگیر.").font(.caption).foregroundColor(.secondary)
                 }
+                Spacer()
+                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundColor(.secondary).rotationEffect(.degrees(t.open.contains("ocr") ? 180 : 0))
             }
+            .contentShape(Rectangle()).onTapGesture { withAnimation(.easeInOut(duration: 0.2)) { if t.open.contains("ocr") { t.open.remove("ocr") } else { t.open.insert("ocr") } } }
+            .accessibilityAddTraits(.isButton)
+            if t.open.contains("ocr") {
             Text("نوع کار").font(.subheadline.weight(.semibold))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) { ForEach(ocrModes, id: \.0) { x in Chip(text: x.1, selected: t.ocrMode == x.0) { if !t.ocrBusy { t.ocrMode = x.0; t.ocrResult = nil; t.ocrError = nil } } } }
@@ -635,6 +654,7 @@ struct ToolsView: View {
                 }
                 if !r.note.isEmpty { Text(r.note).font(.caption).foregroundColor(.secondary) }
             }
+            }
         }
         .card()
     }
@@ -653,7 +673,12 @@ struct ToolsView: View {
                     Text("متن به صدا").font(.headline)
                     Text("متن فارسی یا انگلیسی را با صدای طبیعی به فایل صوتی تبدیل کن.").font(.caption).foregroundColor(.secondary)
                 }
+                Spacer()
+                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundColor(.secondary).rotationEffect(.degrees(t.open.contains("tts") ? 180 : 0))
             }
+            .contentShape(Rectangle()).onTapGesture { withAnimation(.easeInOut(duration: 0.2)) { if t.open.contains("tts") { t.open.remove("tts") } else { t.open.insert("tts") } } }
+            .accessibilityAddTraits(.isButton)
+            if t.open.contains("tts") {
             TextEditor(text: Binding(get: { t.ttsText }, set: { t.ttsText = String($0.prefix(max)) }))
                 .frame(minHeight: 130).padding(6)
                 .background(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.35)))
@@ -695,6 +720,7 @@ struct ToolsView: View {
                     if let u = t.ttsFile { ShareLink(item: u) { Label("اشتراک‌گذاری فایل", systemImage: "square.and.arrow.up") }.buttonStyle(SoftButtonStyle()) }
                 }
                 if !r.note.isEmpty { Text(r.note).font(.caption).foregroundColor(.secondary) }
+            }
             }
         }
         .card()

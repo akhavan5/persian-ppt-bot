@@ -68,8 +68,8 @@ private object ToolsModel {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     var info by mutableStateOf<Api.ToolsInfo?>(null)
     var loadErr by mutableStateOf<String?>(null)
-    /** کارت بازِ تب ابزارها (stt | tts | ocr | img | null = همه بسته)؛ با لمس عنوان باز/بسته می‌شود و با باز شدن یکی، بقیه بسته می‌شوند */
-    var openTool by mutableStateOf<String?>(null)
+    /** کارت‌های بازِ تب ابزارها (stt | tts | ocr | img)؛ مثل برنامک‌ها همه در ابتدا بسته‌اند و هر کارت مستقل با لمس عنوانش باز/بسته می‌شود */
+    val open = mutableStateMapOf<String, Boolean>()
     var kind by mutableStateOf("stt")
     var lang by mutableStateOf("fa")
     var ts by mutableStateOf<Boolean?>(null)   // null = پیش‌فرض (جلسه روشن، ویس خاموش)
@@ -416,15 +416,15 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             SurfaceCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth().clickable { m.openTool = if (m.openTool == "stt") null else "stt" }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth().clickable { m.open["stt"] = m.open["stt"] != true }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         IconTile(AppIcons.Mic, LocalExtra.current.brand, 36.dp)
                         Column(Modifier.weight(1f)) {
                             Text("صدا به متن", style = MaterialTheme.typography.titleMedium)
                             Text("ویس، فایل صوتی و جلسه را به متن تبدیل کن.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         }
-                        AppIcon(AppIcons.ChevronDown, modifier = Modifier.rotate(if (m.openTool == "stt") 180f else 0f), tint = cs.onSurfaceVariant, size = 24.dp)
+                        AppIcon(AppIcons.ChevronDown, modifier = Modifier.rotate(if (m.open["stt"] == true) 180f else 0f), tint = cs.onSurfaceVariant, size = 24.dp)
                     }
-                    if (m.openTool == "stt") {
+                    if (m.open["stt"] == true) {
                     when {
                         info == null && m.loadErr != null -> {
                             Text(m.loadErr ?: "", color = cs.error, style = MaterialTheme.typography.bodyMedium)
@@ -491,15 +491,15 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
             }
             if (info?.ttsEnabled == true) SurfaceCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth().clickable { m.openTool = if (m.openTool == "tts") null else "tts" }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth().clickable { m.open["tts"] = m.open["tts"] != true }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         IconTile(AppIcons.Sparkles, LocalExtra.current.brand, 36.dp)
                         Column(Modifier.weight(1f)) {
                             Text("متن به صدا", style = MaterialTheme.typography.titleMedium)
                             Text("متن فارسی یا انگلیسی را با صدای طبیعی به فایل صوتی تبدیل کن.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         }
-                        AppIcon(AppIcons.ChevronDown, modifier = Modifier.rotate(if (m.openTool == "tts") 180f else 0f), tint = cs.onSurfaceVariant, size = 24.dp)
+                        AppIcon(AppIcons.ChevronDown, modifier = Modifier.rotate(if (m.open["tts"] == true) 180f else 0f), tint = cs.onSurfaceVariant, size = 24.dp)
                     }
-                    if (m.openTool == "tts") {
+                    if (m.open["tts"] == true) {
                     val max = info.ttsMax
                     OutlinedTextField(
                         value = m.ttsText, onValueChange = { m.ttsText = it.take(max) }, enabled = !m.ttsBusy,
@@ -556,15 +556,15 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
             }
             if (info?.ocrEnabled == true) SurfaceCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth().clickable { m.openTool = if (m.openTool == "ocr") null else "ocr" }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth().clickable { m.open["ocr"] = m.open["ocr"] != true }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         IconTile(AppIcons.Camera, LocalExtra.current.brand, 36.dp)
                         Column(Modifier.weight(1f)) {
                             Text("عکس و PDF اسکن به متن (OCR)", style = MaterialTheme.typography.titleMedium)
                             Text("عکس، جزوه، دست‌نوشته و PDF اسکن را به متن تبدیل کن؛ عکس جدول را به اکسل بگیر.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         }
-                        AppIcon(AppIcons.ChevronDown, modifier = Modifier.rotate(if (m.openTool == "ocr") 180f else 0f), tint = cs.onSurfaceVariant, size = 24.dp)
+                        AppIcon(AppIcons.ChevronDown, modifier = Modifier.rotate(if (m.open["ocr"] == true) 180f else 0f), tint = cs.onSurfaceVariant, size = 24.dp)
                     }
-                    if (m.openTool == "ocr") {
+                    if (m.open["ocr"] == true) {
                     Text("نوع کار", style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("text" to "عکس/PDF به متن", "notes" to "جزوه و کتاب", "handwriting" to "دست‌نوشته", "table" to "جدول به اکسل").forEach { (id, label) ->
@@ -637,15 +637,15 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
             }
             if (info?.imgEnabled == true) SurfaceCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth().clickable { m.openTool = if (m.openTool == "img") null else "img" }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth().clickable { m.open["img"] = m.open["img"] != true }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         IconTile(AppIcons.Sparkles, LocalExtra.current.brand, 36.dp)
                         Column(Modifier.weight(1f)) {
                             Text("تولید عکس با هوش مصنوعی", style = MaterialTheme.typography.titleMedium)
                             Text("تصویر دلخواهت را فارسی یا انگلیسی توصیف کن.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         }
-                        AppIcon(AppIcons.ChevronDown, modifier = Modifier.rotate(if (m.openTool == "img") 180f else 0f), tint = cs.onSurfaceVariant, size = 24.dp)
+                        AppIcon(AppIcons.ChevronDown, modifier = Modifier.rotate(if (m.open["img"] == true) 180f else 0f), tint = cs.onSurfaceVariant, size = 24.dp)
                     }
-                    if (m.openTool == "img") {
+                    if (m.open["img"] == true) {
                     val modes = buildList { add("gen" to "🎨 ساخت عکس"); if (info.imgEdit) add("edit" to "🖌 ویرایش عکس"); if (info.imgPoster) add("poster" to "📣 پوستر با متن فارسی") }
                     if (modes.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         modes.forEach { (id, label) -> FilterChip(selected = m.imgMode == id, enabled = !m.imgBusy, onClick = { m.imgMode = id; m.imgResult = null; m.imgBitmap = null; m.imgErr = null }, label = { Text(label) }) }
@@ -740,7 +740,7 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
                     }
                 }
             }
-            if (m.openTool == "stt") m.result?.let { r ->
+            if (m.open["stt"] == true) m.result?.let { r ->
                 SurfaceCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         val meta = buildList {
