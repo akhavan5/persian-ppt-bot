@@ -154,6 +154,11 @@ final class Api {
         try await call("POST", "/api/app/site-link", ["id": id])["url"].str
     }
 
+    /// لینک ورود یک‌بارمصرف به سایت که مستقیم پنجره‌ی پلن‌ها را باز می‌کند (مثل «خرید پلن در سایت» ربات)
+    func siteBuyLink() async throws -> String {
+        try await call("POST", "/api/app/site-link", ["to": "buy"])["url"].str
+    }
+
     func logout() async {
         _ = try? await call("POST", "/api/auth/logout")
         clearSession()

@@ -697,12 +697,17 @@ final class AppModel: ObservableObject {
             return
         }
         do {
-            let u = try await api.payStart(plan: plan.id)
-            payURL = IdentURL(url: u)
+            // خرید مثل ربات و سایت: اول سایت (با ورود خودکار) باز می‌شود و کاربر همان‌جا پلن را می‌زند؛
+            // رفتن مستقیم به /api/pay/go بدون صفحه‌ی مبدأ، Referer نمی‌فرستاد و آقای پرداخت خطای -16 می‌داد
+            let link = try await api.siteBuyLink()
+            if let u = URL(string: link) { payURL = IdentURL(url: u) }
+            else { toast("اتصال به سایت ممکن نشد.") }
         } catch {
             if let e = error as? ApiError, e.needMobile {
                 needMobile = true
                 toast(e.message)
+            } else if let u = URL(string: Api.base + "/?buy=1") {
+                payURL = IdentURL(url: u) // لینک ورود نشد: همان سایت باز می‌شود و کاربر خودش وارد می‌شود
             } else {
                 report(error)
             }

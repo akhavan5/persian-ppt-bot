@@ -536,11 +536,13 @@ async function tgLogin(env: Env, req: Request, url: URL): Promise<Response> {
   });
 }
 
-/** POST /api/app/site-link {id} ← {url} — اپ اندروید/iOS: لینک ورود یک‌بارمصرف به سایت، مستقیم روی همان ارائه (برای ساخت Google Slides در مرورگر بدون ورود دوباره). فایل باید مال خود کاربر باشد (وگرنه فقط بخش فایل‌ها). */
+/** POST /api/app/site-link {id} یا {to:"buy"} ← {url} — اپ اندروید/iOS: لینک ورود یک‌بارمصرف به سایت، مستقیم روی همان ارائه (یا پنجره‌ی پلن‌ها با to=buy) (برای ساخت Google Slides در مرورگر بدون ورود دوباره). فایل باید مال خود کاربر باشد (وگرنه فقط بخش فایل‌ها). */
 async function appSiteLink(env: Env, user: WebUser, body: Record<string, unknown> | null): Promise<Response> {
+  const buy = body?.to === "buy"; // خرید پلن: لینک ورود یک‌بارمصرف که کاربر را به پنجره‌ی پلن‌های سایت می‌برد (مثل دکمه‌ی «خرید پلن در سایت» ربات)
   const id = typeof body?.id === "string" ? body.id : "";
-  if (!/^[\w-]{1,100}$/.test(id)) return err("فایل نامعتبر است.", 400);
+  if (!buy && !/^[\w-]{1,100}$/.test(id)) return err("فایل نامعتبر است.", 400);
   if (await hitLimit(env, `asite:${user.id}`, 30, 3600)) return err("تعداد درخواست زیاد بود؛ کمی بعد دوباره امتحان کن.", 429);
+  if (buy) return json({ url: `${siteUrl(env)}/api/auth/web?t=${await createWebLoginToken(env, user.id)}&to=buy` });
   const owned = await loadFileDirect(env, user.id, id).catch(() => null);
   const t = await createWebLoginToken(env, user.id);
   return json({ url: `${siteUrl(env)}/api/auth/web?t=${t}&f=${owned ? encodeURIComponent(id) : "1"}` });
@@ -549,7 +551,7 @@ async function appSiteLink(env: Env, user: WebUser, body: Record<string, unknown
 /** GET /api/auth/web?t=توکن[&f=شناسه‌ی فایل] — توکن یک‌بارمصرف و ۵ دقیقه‌ای؛ نشست ۳۰ روزه ساخته می‌شود و کاربر روی همان فایل می‌رود */
 async function webLogin(env: Env, req: Request, url: URL): Promise<Response> {
   const fid = url.searchParams.get("f") ?? "";
-  const to = `/?files=${/^[\w-]{1,100}$/.test(fid) ? encodeURIComponent(fid) : "1"}`;
+  const to = url.searchParams.get("to") === "buy" ? "/?buy=1" : `/?files=${/^[\w-]{1,100}$/.test(fid) ? encodeURIComponent(fid) : "1"}`;
   const noStore = { "cache-control": "no-store", "referrer-policy": "no-referrer" };
   const uid = await consumeWebLoginToken(env, url.searchParams.get("t") ?? "");
   if (!uid || (await isBanned(env, uid))) {
