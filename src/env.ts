@@ -233,6 +233,10 @@ export interface Env {
   /** جستجوی آنلاین پشت‌صحنه (رایگان: ویکی‌پدیا + DuckDuckGo): WEB_SEARCH=off خاموش می‌کند؛ TAVILY_API_KEY اختیاری (سطح رایگان tavily.com)؛ چند کلید هم مجاز است (هر خط یا «;» یا «,»): با پر شدن سهمیه‌ی یک کلید خودکار کلید بعدی استفاده می‌شود (tavily.ts) */
   WEB_SEARCH?: string;
   TAVILY_API_KEY?: string;
+  /** اختیاری: Exa (exa.ai) کنار Tavily برای جستجوی پشت‌صحنه؛ یک یا چند کلید (هر خط یا «;» یا «,»)، با تمام شدن اعتبار/محدودیت نرخ یک کلید خودکار کلید بعدی استفاده می‌شود (exa.ts) */
+  EXA_API_KEY?: string;
+  /** نوع جستجوی Exa: deep (پیش‌فرض، عمیق‌تر؛ ۴ تا ۱۵ ثانیه، حدود ۰٫۰۱۲ دلار) | deep-lite (سبک‌تر، ~۴ ثانیه) | auto | lite (ارزان‌ترین) */
+  EXA_SEARCH_TYPE?: string;
   /** ساخت ارائه از روی لینک (Tavily Extract): با داشتن TAVILY_API_KEY فعال است؛ LINK_SOURCE=off خاموش می‌کند.
    *  LINK_DAILY_LIMIT: سقف لینک در روز برای هر کاربر (پیش‌فرض ۱۰)؛ LINK_GLOBAL_DAILY: سقف کل سایت در روز (اختیاری، خالی = بدون سقف) */
   LINK_SOURCE?: string;

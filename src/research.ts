@@ -5,17 +5,19 @@
  *   ۱) ویکی‌پدیای فارسی + انگلیسی (API رسمی، بدون کلید): چکیده‌ی مقاله‌های مرتبط — متن واقعی، نه فقط عنوان
  *   ۲) DuckDuckGo (نسخه‌ی HTML، بدون کلید): عنوان و خلاصه‌ی نتایج عمومی وب
  *   ۳) اختیاری: Tavily (۱۰۰۰ جستجوی رایگان در ماه) — فقط اگر TAVILY_API_KEY را در داشبورد کلودفلر بگذارید
+ *   ۴) اختیاری: Exa (جستجوی معنایی؛ برای متن فارسی هم خوب است) — فقط اگر EXA_API_KEY را بگذارید؛ هر دو (Tavily و Exa) چند کلیدی و چرخشی‌اند
  *
  * خروجی یک یادداشت کوتاه متنی است که فقط به پرامپت مدل اضافه می‌شود. هر خطا/خالی بودن ⇒ رشته‌ی خالی؛
  * یعنی جستجو هرگز ساخت ارائه را خراب یا کند نمی‌کند.
  *
- * متغیرهای اختیاری: WEB_SEARCH=off (خاموش کردن کامل)، TAVILY_API_KEY
+ * متغیرهای اختیاری: WEB_SEARCH=off (خاموش کردن کامل)، TAVILY_API_KEY، EXA_API_KEY
  */
 import type { Env } from "./env";
 import { askQuick } from "./llm";
 import { tavilyEnabled, tavilyFetch } from "./tavily";
+import { exaEnabled, exaFetch } from "./exa";
 
-interface Hit { src: string; title: string; text: string; /** موتور جستجو: wiki-fa | wiki-en | ddg | tavily */ via: string }
+interface Hit { src: string; title: string; text: string; /** موتور جستجو: wiki-fa | wiki-en | ddg | tavily | exa */ via: string }
 
 /** تصویر مرتبط با موضوع (برای اسلایدهای تصویری)؛ desc برای تطبیق با اسلاید */
 export interface FoundImage { url: string; desc: string; via: string }
@@ -178,6 +180,40 @@ async function tavily(env: Env, query: string, limit: number, sink?: FoundImage[
   });
 }
 
+/** Exa (اختیاری) در حالت Deep: چند جستجوی پی‌درپی + بررسی شواهد + خلاصه‌ی پژوهشی مستند (گران‌تر و کندتر از Tavily basic، ولی عمیق‌تر).
+ *  نوع جستجو با EXA_SEARCH_TYPE عوض می‌شود (deep | deep-lite | auto | lite؛ پیش‌فرض deep). چند کلید: با تمام شدن اعتبار یا محدودیت نرخ، خودکار کلید بعدی (exa.ts) */
+const EXA_TYPES = new Set(["deep", "deep-lite", "auto", "lite"]);
+/** Deep بین ۴ تا ۱۵ ثانیه طول می‌کشد؛ زیر سقف ۴۵ ثانیه‌ی مرحله‌ی research در workflow */
+const EXA_TIMEOUT_MS = 30_000;
+const EXA_EXCLUDE = ["facebook.com", "instagram.com", "x.com", "twitter.com", "t.me", "youtube.com", "youtu.be", "tiktok.com", "pinterest.com", "aparat.com", "eitaa.com", "rubika.ir"]; // هم‌سو با BAD_HOSTS
+const EXA_SYSTEM = "Research this topic for a Persian-language presentation. Prefer authoritative, educational, official and encyclopedic sources (universities, government, textbooks, reputable news and reference sites), and include Persian-language sources when the topic is Iranian or in Persian. Avoid social media, forums, shops and ad-driven pages. Be factual and specific: key definitions, figures, dates, names and examples. Do not pad with generic advice.";
+const EXA_OUTPUT = { type: "text", description: "A concise, factual research brief written in Persian (Farsi): the most important facts, figures, dates and examples about the topic, grounded in the sources found." };
+
+async function exa(env: Env, query: string, limit: number): Promise<Hit[]> {
+  if (!exaEnabled(env)) return [];
+  const want = (env.EXA_SEARCH_TYPE ?? "").trim().toLowerCase();
+  const type = EXA_TYPES.has(want) ? want : "deep";
+  const base = { query: query.slice(0, 380), numResults: limit, excludeDomains: EXA_EXCLUDE, moderation: true, contents: { highlights: { maxCharacters: 1200 } } };
+  let r = await exaFetch(env, "search", { ...base, type, systemPrompt: EXA_SYSTEM, outputSchema: EXA_OUTPUT }, EXA_TIMEOUT_MS);
+  if (r.status === 400 || r.status === 422) { // پارامتری رد شد (مثلاً نوع/ساختار تغییر کرده): یک بار با جستجوی ساده‌ی auto تا تحقیق از دست نرود
+    console.error("exa rich request rejected", r.status, (await r.text().catch(() => "")).slice(0, 300));
+    r = await exaFetch(env, "search", { ...base, type: "auto" }, 20_000);
+  }
+  if (!r.ok) throw new Error(`exa ${r.status}`);
+  const j = (await r.json()) as any;
+  const hits: Hit[] = [];
+  const brief = typeof j?.output?.content === "string" ? clean(j.output.content, 3000) : ""; // خلاصه‌ی مستندِ Exa؛ اول از همه می‌آید
+  if (brief) hits.push({ src: "exa.ai", title: "خلاصه‌ی پژوهشی (Exa Deep)", text: brief, via: "exa" });
+  for (const x of Array.isArray(j?.results) ? j.results : []) {
+    let host = ""; try { host = new URL(x.url).hostname.replace(/^www\./, ""); } catch { /* */ }
+    const hl = Array.isArray(x?.highlights) ? x.highlights.join(" ") : "";
+    const text = clean(hl || x.summary || x.text, 1000);
+    if (text) hits.push({ src: host || "web", title: clean(x.title, 110), text, via: "exa" });
+  }
+  console.log("exa", type, `results:${hits.length - (brief ? 1 : 0)}`, brief ? "brief:yes" : "brief:no", j?.costDollars?.total ?? "");
+  return hits;
+}
+
 /** نرمال‌سازی فارسی: ی/ک عربی، نیم‌فاصله، اعراب، حروف بزرگ */
 const norm = (s: string) => s.toLowerCase().replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/[\u064B-\u065F\u0640]/g, "").replace(/\u200c/g, " ");
 const STOP = new Set(["و", "در", "به", "از", "که", "با", "برای", "این", "آن", "را", "یا", "درباره", "مورد", "ارائه", "پاورپوینت", "اسلاید", "دیدگاه", "دیدگاهها", "نگاه", "نظر", "نظرات", "استاد", "دکتر", "آقای", "بررسی", "تحلیل", "چیست", "چگونه", "آخرین", "وضعیت", "سناریو", "سناریوها", "سناریوی", "سناریوهای", "پیش", "رو", "روی", "پیشرو", "آینده", "تحولات", "چشم", "انداز", "اخیر", "جدید", "مورد", "بین", "رابطه", "خصوص", "زمینه", "پیرامون", "موضوع", "مسئله", "مساله", "ماجرا", "خبر", "اخبار", "علت", "دلایل", "دلیل", "همه", "چه", "چرا", "the", "of", "and", "in", "to", "for", "a", "about", "presentation"]);
@@ -206,26 +242,29 @@ const safe = (name: string, p: Promise<Hit[]>): Promise<Hit[]> => p.catch((e) =>
 
 async function researchNotes(env: Env, q: string, sink: FoundImage[]): Promise<string> {
   try {
-    // هر سه منبع (Tavily، ویکی‌پدیا، DuckDuckGo) موازی اجرا می‌شوند. اگر کلید Tavily تنظیم باشد، Tavily اولویت دارد
-    // (۸ نتیجه، اولین نوبت و بدون فیلتر)؛ نتیجه‌های ویکی/DDG همیشه از فیلتر ارتباط رد می‌شوند.
+    // همه‌ی منبع‌ها (Tavily، Exa، ویکی‌پدیا، DuckDuckGo) موازی اجرا می‌شوند. اگر کلید Tavily یا Exa تنظیم باشد، آن‌ها اولویت دارند
+    // (اولین نوبت و بدون فیلتر)؛ نتیجه‌های ویکی/DDG همیشه از فیلتر ارتباط رد می‌شوند.
     const useTav = tavilyEnabled(env);
-    const [wfa, wen, ddg, tav] = await Promise.all([
+    const useExa = exaEnabled(env);
+    const useWeb = useTav || useExa;
+    const [wfa, wen, ddg, tav, exr] = await Promise.all([
       WIKI_NOTES ? safe("wiki-fa", wikipedia("fa", q, 3)) : Promise.resolve([] as Hit[]),
       WIKI_NOTES && /[A-Za-z]{3}/.test(q) ? safe("wiki-en", wikipedia("en", q, 2)) : Promise.resolve([] as Hit[]), // پرسش کاملاً فارسی در ویکی انگلیسی نتیجه‌ی مفیدی ندارد
       DDG_NOTES ? safe("ddg", duckduckgo(q, 5)) : Promise.resolve([] as Hit[]),
       safe("tavily", tavily(env, q, useTav ? 10 : 5, sink)),
+      safe("exa", exa(env, q, useTav ? 8 : 10)),
     ]);
     const tokens = keyTokens(q);
-    const raw: Record<string, Hit[]> = { "wiki-fa": wfa, tavily: tav, ddg, "wiki-en": wen };
-    const order = useTav ? ["tavily", "wiki-fa", "ddg", "wiki-en"] : ["wiki-fa", "tavily", "ddg", "wiki-en"]; // از هر منبع به‌نوبت برداشته می‌شود تا یکی بقیه را پر نکند
-    const lists = order.map((k) => (useTav && k === "tavily") ? raw[k] : raw[k].filter((h) => { // Tavily بدون فیلتر؛ ویکی‌پدیا و DuckDuckGo فقط با فیلتر ارتباط (جستجوی متنی‌شان گاهی فقط یک کلمه‌ی مشترک دارد)
+    const raw: Record<string, Hit[]> = { "wiki-fa": wfa, tavily: tav, exa: exr, ddg, "wiki-en": wen };
+    const order = useWeb ? ["tavily", "exa", "wiki-fa", "ddg", "wiki-en"] : ["wiki-fa", "tavily", "exa", "ddg", "wiki-en"]; // از هر منبع به‌نوبت برداشته می‌شود تا یکی بقیه را پر نکند
+    const lists = order.map((k) => ((k === "tavily" || k === "exa") && useWeb) ? raw[k] : raw[k].filter((h) => { // Tavily و Exa بدون فیلتر؛ ویکی‌پدیا و DuckDuckGo فقط با فیلتر ارتباط (جستجوی متنی‌شان گاهی فقط یک کلمه‌ی مشترک دارد)
       const ok = relevant(tokens, h);
       if (!ok) console.log("research-drop", h.via, h.src, `${matchCount(tokens, h)}/${tokens.length}`, "|", h.title.slice(0, 70)); // برای عیب‌یابی: چرا نتیجه‌ای کنار گذاشته شد
       return ok;
     }));
     console.log("research-tokens", tokens.join(","));
     // فقط در لاگ Worker (داشبورد کلودفلر ← Logs): هر منبع چند نتیجه آورد → چند تا ماند
-    console.log("research", JSON.stringify(Object.fromEntries(order.map((k, i) => [k, `${raw[k].length}→${lists[i].length}`]))), useTav ? "mode:tavily-first" : "mode:filtered", "q:", q.slice(0, 80));
+    console.log("research", JSON.stringify(Object.fromEntries(order.map((k, i) => [k, `${raw[k].length}→${lists[i].length}`]))), useWeb ? "mode:web-first" : "mode:filtered", "q:", q.slice(0, 80));
     const lines: string[] = [];
     const seen = new Set<string>();
     let used = 0;
