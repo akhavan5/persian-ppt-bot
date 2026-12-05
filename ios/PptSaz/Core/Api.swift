@@ -21,7 +21,7 @@ final class Api {
     static let shared = Api()
     static let base = "https://pptsaz.ir"
 
-    private static let noNet = "اتصال برقرار نشد. اینترنت خود را بررسی کنید."
+    static let noNet = "اتصال برقرار نشد. اینترنت خود را بررسی کنید."
     private static let cookieKey = "pptsaz.cookies.v1"
 
     private let session: URLSession

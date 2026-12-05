@@ -227,7 +227,7 @@ final class ToolsModel: ObservableObject {
         return nil
     }
 
-    func toggleRecord(toast: (String) -> Void) async {
+    func toggleRecord(toast: @escaping (String) -> Void) async {
         if busy { return }
         if recorder.recording { stopRecording(toast: toast); return }
         if let e = await recorder.start() { toast(e) }
@@ -261,7 +261,7 @@ final class ToolsModel: ObservableObject {
             } catch let e as ApiError {
                 error = e.message; noCredit = e.noCredit
             } catch {
-                error = Api.noNet
+                self.error = Api.noNet // داخل catch بی‌قیدوشرط «error» همان خطای ضمنی است؛ با self به پروپرتی می‌رسیم
             }
             busy = false
             await loadInfo()
