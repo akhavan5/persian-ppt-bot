@@ -642,6 +642,7 @@ address{font-style:normal}
           <div class="muted" id="modeHint" style="margin:6px 0 4px;font-size:.82rem"></div>
           <label class="sw"><span>ارقام فارسی</span><input type="checkbox" id="digits"></label>
           <label class="sw"><span>اسلاید منابع</span><input type="checkbox" id="sources"></label>
+          <label class="sw"><span>مقالات پژوهشی (OpenAlex)</span><input type="checkbox" id="papers"></label>
           <label class="sw"><span>اسلاید پرسش‌های پایانی</span><input type="checkbox" id="questions"></label>
           <label class="sw"><span>یادداشت سخنرانی</span><input type="checkbox" id="notes"></label>
         </div>
@@ -1521,6 +1522,7 @@ function syncSettings() {
   const srcForced = s.mode === "student" || s.mode === "thesis";
   $("#sources").checked = !!s.sources || srcForced;
   $("#sources").disabled = srcForced;
+  $("#papers").checked = typeof s.papers === "boolean" ? s.papers : srcForced; // انتخاب کاربر، وگرنه پیش‌فرض: روشن فقط در حالت دانشجویی و پایان‌نامه (قابل خاموش شدن)
   $("#questions").checked = !!s.questions || s.mode === "teacher";
   $("#questions").disabled = s.mode === "teacher";
   renderModels();
@@ -1570,7 +1572,7 @@ $("#mode").onchange = (e) => {
   if (e.target.value !== "normal" && !(me && me.premium)) { e.target.value = me ? me.settings.mode : "normal"; openBuy(MODE_LOCK_MSG); return; }
   saveSetting({ mode: e.target.value });
 };
-for (const k of ["digits", "sources", "questions", "notes"]) $("#" + k).onchange = (e) => saveSetting({ [k]: e.target.checked });
+for (const k of ["digits", "sources", "questions", "papers", "notes"]) $("#" + k).onchange = (e) => saveSetting({ [k]: e.target.checked });
 
 // ---------- مدل‌های هوش مصنوعی (روی صفحه‌ی اصلی) ----------
 // لوگوی اختیاری: فایل /models/<brand>.svg را در public/models بگذار و نام برند را به LOGO_FILES اضافه کن (مثلاً ["qwen", "openai"])؛

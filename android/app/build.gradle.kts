@@ -71,8 +71,8 @@ android {
         applicationId = "ir.pptsaz.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.1.1"
+        versionCode = 13
+        versionName = "1.1.2"
         manifestPlaceholders["TapsellMediationAppKey"] = if (tapsellReal) tapsellKeyEnv else tapsellTestKey
         // اعلان FCM: از متغیرهای محیطی (GitHub Secrets) می‌آید؛ خالی = اعلان خاموش. فایل google-services.json لازم نیست.
         // آنالیتیکس (GA4/Firebase): SDK شناسه‌ی اپ را از منبع google_app_id می‌خواند؛ چون پلاگین google-services نداریم، از همان FIREBASE_APP_ID می‌سازیم

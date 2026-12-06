@@ -1228,6 +1228,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         "digits" -> s.copy(digits = value as Boolean)
         "sources" -> s.copy(sources = value as Boolean)
         "questions" -> s.copy(questions = value as Boolean)
+        "papers" -> s.copy(papers = value as Boolean)
         "notes" -> s.copy(notes = value as Boolean)
         "lang" -> s.copy(lang = value as String)
         else -> s
@@ -1255,6 +1256,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     "digits" -> before.digits
                     "sources" -> before.sources
                     "questions" -> before.questions
+                    "papers" -> before.papers ?: (before.mode == "student" || before.mode == "thesis")
                     "notes" -> before.notes
                     "lang" -> before.lang
                     else -> value

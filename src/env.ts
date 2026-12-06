@@ -235,6 +235,10 @@ export interface Env {
   TAVILY_API_KEY?: string;
   /** اختیاری: Exa (exa.ai) کنار Tavily برای جستجوی پشت‌صحنه؛ یک یا چند کلید (هر خط یا «;» یا «,»)، با تمام شدن اعتبار/محدودیت نرخ یک کلید خودکار کلید بعدی استفاده می‌شود (exa.ts) */
   EXA_API_KEY?: string;
+  /** اختیاری: مقالات پژوهشی واقعی از OpenAlex (openalex.org؛ کلید رایگان از openalex.org/settings/api). فقط برای تنظیم «مقالات پژوهشی» و حالت‌های دانشجویی/پایان‌نامه. فقط یک کلید (قوانین OpenAlex چرخش چند کلید رایگان را ممنوع کرده)؛ بودجه‌ی رایگان ~۱ دلار در روز (نیمه‌شب UTC ریست) ≈ ۱۰۰۰ جستجو (openalex.ts) */
+  OPENALEX_API_KEY?: string;
+  /** سقف نرم جستجوی روزانه‌ی OpenAlex در KV، کمتر از بودجه‌ی واقعی (پیش‌فرض ۹۵۰) */
+  OPENALEX_DAILY_CAP?: string;
   /** نوع جستجوی Exa: deep (پیش‌فرض، عمیق‌تر؛ ۴ تا ۱۵ ثانیه، حدود ۰٫۰۱۲ دلار) | deep-lite (سبک‌تر، ~۴ ثانیه) | auto | lite (ارزان‌ترین) */
   EXA_SEARCH_TYPE?: string;
   /** اختیاری: اگر فایروال Exa درخواست مستقیم Worker را بلاک کرد (۴۰۳ «Attention Required | Cloudflare»)، آدرس یک رله‌ی ساده (مثلاً Deno Deploy) که به api.exa.ai می‌فرستد؛ پیش‌فرض https://api.exa.ai. EXA_RELAY_TOKEN: رمز مشترک با رله (هدر x-relay-token) */

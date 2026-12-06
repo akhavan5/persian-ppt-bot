@@ -57,6 +57,7 @@ export async function getSettings(env: Env, userId: Uid): Promise<Settings> {
   if (isPlanMode(s.mode) && !(await hasPlanAccess(env, userId))) s.mode = "normal"; // حالت‌های دارای حداقل اسلاید فقط برای پلن‌دارها؛ بقیه به «عادی» برمی‌گردند
   s.sources = !!s.sources;
   s.questions = !!s.questions;
+  s.papers = typeof s.papers === "boolean" ? s.papers : undefined; // سه‌حالته: ذخیره نشده ⇒ پیش‌فرض حالت (wantPapers)
   s.notes = s.notes !== false; // کاربران قدیمی (بدون این فیلد) هم روشن
   const models = modelList(env);
   s.model = models.some((m) => m.id === s.model) ? s.model : defaultModelId(env); // کاربر جدید / مدل نامعتبر ⇒ اولین مدل custom

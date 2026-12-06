@@ -56,6 +56,8 @@ export interface Settings {
   /** افزودن اسلاید منابع / پرسش‌های پایانی */
   sources: boolean;
   questions: boolean;
+  /** مقالات پژوهشی واقعی (OpenAlex) برای یادداشت‌های پژوهشی و اسلاید منابع. undefined = پیش‌فرض حالت (در حالت‌های دانشجویی/دفاع پایان‌نامه روشن، در بقیه خاموش)؛ true/false = انتخاب صریح کاربر که همیشه برنده است (wantPapers در openalex.ts) */
+  papers?: boolean;
   /** یادداشت سخنرانی زیر هر اسلاید (در PPTX، پیش‌نمایش و PDF)؛ پیش‌فرض روشن (undefined = روشن) */
   notes?: boolean;
   /** نام مدل انتخابی (از فهرست OPENAI_MODELS)؛ خالی = مدل اول */

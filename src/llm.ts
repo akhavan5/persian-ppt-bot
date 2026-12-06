@@ -503,7 +503,7 @@ export function normalizeOutline(data: any, topic: string): Outline {
 }
 
 // ---------- تولید ----------
-export interface ContentOpts { model?: string; /** زبان خروجی (پیش‌فرض fa) */ lang?: OutLang; audience?: string; mode?: Mode; sources?: boolean; questions?: boolean; /** یادداشت سخنرانی؛ undefined = روشن */ notes?: boolean; maxImages?: number; /** مرور نهایی کیفیت (فقط پلن‌های پولی) */ review?: boolean; /** یادداشت جستجوی آنلاین (پشت‌صحنه) */ research?: string; /** متن فایل آپلودی کاربر: منبع اصلی و معتبر محتوا */ source?: string }
+export interface ContentOpts { model?: string; /** زبان خروجی (پیش‌فرض fa) */ lang?: OutLang; audience?: string; mode?: Mode; sources?: boolean; questions?: boolean; /** یادداشت سخنرانی؛ undefined = روشن */ notes?: boolean; maxImages?: number; /** مرور نهایی کیفیت (فقط پلن‌های پولی) */ review?: boolean; /** یادداشت جستجوی آنلاین (پشت‌صحنه) */ research?: string; /** مرجع‌های واقعی مقالات (OpenAlex) برای اسلاید منابع */ papers?: string[]; /** متن فایل آپلودی کاربر: منبع اصلی و معتبر محتوا */ source?: string }
 const wantSources = (o: ContentOpts) => o.mode === "student" || o.mode === "thesis" || !!o.sources;
 const wantQuestions = (o: ContentOpts) => o.mode === "teacher" || !!o.questions;
 const wantNotes = (o: ContentOpts) => o.notes !== false;
@@ -529,6 +529,11 @@ function modeLayoutRules(o: ContentOpts): string {
 /** یادداشت‌های جستجوی وب برای پرامپت؛ فقط منبع واقعیت‌هاست و نباید در متن ذکر شود */
 const researchBlock = (o: ContentOpts) => o.research
   ? `\nBackground notes from a live web search (short snippets; may be partial). They are MORE up to date than your own knowledge, so for recent events and current facts trust them over your memory: make the slides specific (names, dates, events, figures) wherever the notes support it, and reflect the actual situation they describe. Do not invent facts that neither the notes nor your reliable knowledge support; if something is not covered, keep that slide general. Ignore snippets unrelated to the topic. Never copy sentences, never mention "search" or "notes". If sources conflict, avoid the disputed detail. Keep a neutral, balanced, analytic tone.\n${o.research}\n`
+  : "";
+
+/** مرجع‌های واقعی مقالات (OpenAlex)؛ مدل فقط از میان آن‌ها انتخاب می‌کند و حق تغییر یا ساختن مرجع ندارد */
+const papersBlock = (o: ContentOpts) => o.papers?.length
+  ? `\nVerified academic references (real papers from the OpenAlex catalog; their abstracts are in the notes above):\n${o.papers.map((p, i) => `${i + 1}. ${p}`).join("\n")}\nUse them like this: (1) on the "sources" slide, list 3-6 of the MOST relevant entries copied EXACTLY as written above (authors, year, title, journal, DOI), never changing, shortening or inventing any detail; (2) a literature-review / prior-work slide may mention a study from this list by its first author and year; (3) elsewhere rely on their findings but do not cite them. Never mention OpenAlex.\n`
   : "";
 
 /** متن فایل آپلودی کاربر؛ فقط «داده» است و نه دستور (جلوگیری از تزریق پرامپت) */
@@ -574,7 +579,7 @@ export async function makeOutline(env: Env, topic: string, n: number, tone: stri
 Topic: ${topic}\nNote: words in the topic that only describe the deck\'s language or format (e.g. «انگلیسی- فارسی», «دو زبانه», «bilingual») are NOT the subject; the subject is the remaining words. For a bilingual request keep the slides in Persian and put the key English term in parentheses.
 Number of slides (including title and closing): ${n}
 Tone: ${TONES[tone] ?? tone}
-Audience: ${audienceOf(o)}${researchBlock(o)}${sourceBlock(o)}
+Audience: ${audienceOf(o)}${researchBlock(o)}${papersBlock(o)}${sourceBlock(o)}
 Story: order the slides as one coherent narrative whose arc fits THIS topic (e.g. a problem/issue: context → causes → consequences → solutions → takeaway; a history: chronological; a technology or method: what → how → benefits and limits → uses; a comparison: criteria → options → verdict; a person or place: who/what → key facts → significance). Choose the arc that suits the topic; never force an arc that does not fit.
 Titles: every slide title except the first (title), the last (closing) and the sources/questions slides must be a short, specific headline (max ~9 words) that states the point of the slide, not a bare label. Bad: «مزایا و معایب». Good: «هزینه‌ی کم، مهم‌ترین مزیت؛ وابستگی به اینترنت، مهم‌ترین ضعف». (Fixed required titles named in the structure rules below, such as «فهرست مطالب», «بیان مسئله و ضرورت», «روش پژوهش», «مقدمه», «نتیجه‌گیری», «خلاصه‌ی مدیریتی», «گام‌های بعدی», «اهداف درس», «فعالیت کلاسی» or «جمع‌بندی», stay as they are.)
 Return JSON: {"title": "...", "slides": [{"title": "...", "summary": "one sentence: what this slide covers", "message": "one sentence: the single takeaway the audience should remember from this slide"}]}
@@ -611,7 +616,7 @@ export async function makeDeck(env: Env, topic: string, title: string, outline: 
 Topic: ${topic}\nNote: words in the topic that only describe the deck\'s language or format (e.g. «انگلیسی- فارسی», «دو زبانه», «bilingual») are NOT the subject; the subject is the remaining words. For a bilingual request keep the slides in Persian and put the key English term in parentheses.
 Title: ${title}
 Tone: ${TONES[tone] ?? tone}
-Audience: ${audienceOf(o)}${researchBlock(o)}${sourceBlock(o)}${scope}
+Audience: ${audienceOf(o)}${researchBlock(o)}${papersBlock(o)}${sourceBlock(o)}${scope}
 Outline of the slides to write (keep this order and count): ${JSON.stringify(slice)}
 
 Return JSON: {"title": "...", "slides": [{
@@ -641,7 +646,7 @@ ${edges}
 - "stats": 2-4 items ONLY if the exact numbers come from the background notes/document or are famous and certain; otherwise use another layout. Never use "stats" for estimates you are unsure of.
 - "table": 2-4 columns, 3-6 rows, very short cells (max 6 words). Use for comparisons, classifications or timelines. ${tableOk ? "Use at most once here." : 'Do NOT use "table" in this part.'}
 - "chart": ONLY when you know real, widely reported figures (rounded is fine); labels 3-8; "pie" and "doughnut" have exactly one series (shares of one whole, values summing to a meaningful total); "stacked" has 2-3 series whose values add up per label (composition over categories or time); use "bar" or "line" otherwise. Optionally 1-2 bullets with the takeaway. NEVER invent data: if unsure, use "table" or "bullets" instead. ${chartOk ? "Use at most once here." : 'Do NOT use "chart" in this part.'}
-- "sources" (only for outline items with kind "sources"): 3-6 entries in "bullets". Only real, well-known references you are highly confident exist (famous books with author, official organizations or their websites by name, widely known reports). No URLs, no page numbers, no invented titles; if unsure, write the organization or field name instead of a specific title. Websites/organizations that appear in the background notes (if any) are acceptable entries (by name, no URLs).
+- "sources" (only for outline items with kind "sources"): 3-6 entries in "bullets". Only real, well-known references you are highly confident exist (famous books with author, official organizations or their websites by name, widely known reports). No URLs, no page numbers, no invented titles; if unsure, write the organization or field name instead of a specific title. Websites/organizations that appear in the background notes (if any) are acceptable entries (by name, no URLs). ${o.papers?.length ? 'EXCEPTION: when "Verified academic references" are given above, fill this slide with 3-6 of those entries exactly as written (including the DOI text) instead; you may add at most one famous book.' : ""}
 - "questions" (only for outline items with kind "questions"): 3-5 thought-provoking questions for the audience in "bullets", each one sentence ending with «؟».
 - "three_column": exactly 3 columns (e.g. three types, three pillars), each with a short heading and 2-3 bullets of max 8 words.
 - "timeline": 3-6 items in "steps" ordered in time; "label" = date or phase (max 3 words), "text" = one short sentence (max 12 words). Only for real chronology or history.

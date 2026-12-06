@@ -5,6 +5,7 @@ import type { DeckParams } from "./types";
 import { LlmError, makeDeck, makeOutline, type ContentOpts } from "./llm";
 import { fetchImages } from "./images";
 import { researchTopic, type Research } from "./research";
+import { wantPapers } from "./openalex";
 import { buildPptx } from "./pptx";
 import { editMessage, esc, sendDocument, sendMessage, sendPhoto } from "./telegram";
 import { getUserById } from "./auth";
@@ -93,8 +94,9 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
       const found: Research = event.payload.source
         ? { notes: "", images: [] }
         : await step.do("research", { retries: { limit: 0, delay: "1 second" }, timeout: "45 seconds" },
-          () => researchTopic(this.env, topic, settings.model)).catch((): Research => ({ notes: "", images: [] }));
+          () => researchTopic(this.env, topic, settings.model, { papers: wantPapers(settings) })).catch((): Research => ({ notes: "", images: [] }));
       contentOpts.research = found.notes;
+      contentOpts.papers = found.papers;
 
       const outline = await step.do("outline", LLM_STEP, () =>
         guard(async () => {

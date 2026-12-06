@@ -33,7 +33,7 @@ data class Config(
 )
 
 data class Settings(val theme: String, val template: String, val tone: String, val font: String, val slides: Int, val model: String = "",
-    val mode: String = "normal", val digits: Boolean = false, val sources: Boolean = false, val questions: Boolean = false,
+    val mode: String = "normal", val digits: Boolean = false, val sources: Boolean = false, val questions: Boolean = false, val papers: Boolean? = null,
     val images: Boolean = true,
     /** تصویر «زیاد» (فقط پلن‌دارها): تعداد نرمال + ۱ */
     val imagesMany: Boolean = false,
@@ -162,7 +162,7 @@ fun parseMe(j: JSONObject): Me? {
             theme = st.str("theme"), template = st.str("template"), tone = st.str("tone"), font = st.str("font"),
             slides = st.optInt("slides", 6), model = st.str("model"),
             mode = st.str("mode").ifEmpty { "normal" },
-            digits = st.optBoolean("digits"), sources = st.optBoolean("sources"), questions = st.optBoolean("questions"),
+            digits = st.optBoolean("digits"), sources = st.optBoolean("sources"), questions = st.optBoolean("questions"), papers = if (st.has("papers") && !st.isNull("papers")) st.optBoolean("papers") else null,
             images = st.optBoolean("images", true), imagesMany = st.optBoolean("imagesMany", false), notes = st.optBoolean("notes", true),
             lang = if (st.str("lang") == "en") "en" else "fa",
         ),

@@ -16,12 +16,14 @@ import type { Env } from "./env";
 import { askQuick } from "./llm";
 import { tavilyEnabled, tavilyFetch } from "./tavily";
 import { exaEnabled, exaErrBrief, exaFetch } from "./exa";
+import { fetchPapers, openalexEnabled } from "./openalex";
 
 interface Hit { src: string; title: string; text: string; /** موتور جستجو: wiki-fa | wiki-en | ddg | tavily | exa */ via: string }
 
 /** تصویر مرتبط با موضوع (برای اسلایدهای تصویری)؛ desc برای تطبیق با اسلاید */
 export interface FoundImage { url: string; desc: string; via: string }
-export interface Research { notes: string; images: FoundImage[] }
+/** papers: مرجع‌های واقعی OpenAlex (نویسندگان، سال، عنوان، مجله، DOI) برای اسلاید منابع؛ چکیده‌ی همان مقاله‌ها داخل notes است */
+export interface Research { notes: string; images: FoundImage[]; papers?: string[] }
 const EMPTY: Research = { notes: "", images: [] };
 /** لوگو، آیکن، بنر و فرمت‌هایی که PowerPoint/PptxGenJS درست نمایش نمی‌دهد */
 const BAD_IMG = /\.(svg|gif|webp|ico|avif)(\?|$)|logo|icon|sprite|avatar|banner|placeholder|favicon|emoji|badge/i;
@@ -332,16 +334,20 @@ async function wikiImages(q: string): Promise<FoundImage[]> {
 }
 
 /** پژوهش پشت‌صحنه: یادداشت متنی برای مدل + تصاویر مرتبط برای اسلایدها. در هر مشکلی خالی. */
-export async function researchTopic(env: Env, topic: string, modelId?: string): Promise<Research> {
-  if (!searchEnabled(env)) return EMPTY;
-  const q = await extractQuery(env, topic, modelId); // یک بار؛ برای یادداشت‌ها و تصاویر
+export async function researchTopic(env: Env, topic: string, modelId?: string, opts: { papers?: boolean } = {}): Promise<Research> {
+  const web = searchEnabled(env);
+  const wantPapers = !!opts.papers && openalexEnabled(env); // مقاله‌ها از WEB_SEARCH مستقل‌اند (WEB_SEARCH=off فقط جستجوی وب را می‌بندد)
+  if (!web && !wantPapers) return EMPTY;
+  const q = await extractQuery(env, topic, modelId); // یک بار؛ برای یادداشت‌ها، تصاویر و مقاله‌ها
   const sink: FoundImage[] = [];
-  const [notes, wiki] = await Promise.all([
-    researchNotes(env, q, sink).catch(() => ""),
-    wikiImages(q).catch((e) => { console.error("wikiImages", e instanceof Error ? e.message : e); return [] as FoundImage[]; }),
+  const [webNotes, wiki, papers] = await Promise.all([
+    web ? researchNotes(env, q, sink).catch(() => "") : Promise.resolve(""),
+    web ? wikiImages(q).catch((e) => { console.error("wikiImages", e instanceof Error ? e.message : e); return [] as FoundImage[]; }) : Promise.resolve([] as FoundImage[]),
+    wantPapers ? fetchPapers(env, q, modelId).catch(() => null) : Promise.resolve(null),
   ]);
+  const notes = [webNotes, papers?.notes ? `Peer-reviewed papers (OpenAlex), most relevant first:\n${papers.notes}` : ""].filter(Boolean).join("\n");
   const seen = new Set<string>();
   const images = [...sink, ...wiki].filter((i) => !seen.has(i.url) && seen.add(i.url)).slice(0, 14);
   console.log("research-images", JSON.stringify(images.map((i) => `${i.via}:${new URL(i.url).hostname}`)));
-  return { notes, images };
+  return { notes, images, papers: papers?.refs };
 }
