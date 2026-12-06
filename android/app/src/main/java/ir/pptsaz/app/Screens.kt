@@ -534,7 +534,7 @@ fun MainScreen(st: UiState, vm: AppViewModel) {
                 Column {
                     // بنر استاندارد در همه‌ی تب‌ها و وسط‌چین؛ برای کاربر پولی یا «۲۴ ساعت بدون تبلیغ» ترسیم نمی‌شود (فاصله‌ی خالی هم نمی‌ماند)
                     if (Ads.bannerOn && !(me.premium || me.planId != null)) {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
                             Ads.Banner(paid = me.premium || me.planId != null, modifier = Modifier.width(320.dp))
                         }
                     }
@@ -693,7 +693,7 @@ fun CreateTab(st: UiState, me: Me, vm: AppViewModel, form: CreateForm) {
     LaunchedEffect(job?.id) { if (job != null) scroll.animateScrollTo(0) }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 112.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 106.dp)) {
             ScreenHeader(
                 title = if (firstName.isBlank()) "سلام 👋" else "سلام $firstName 👋",
                 subtitle = "امروز چه ارائه‌ای بسازیم؟",
@@ -909,7 +909,7 @@ fun CreateTab(st: UiState, me: Me, vm: AppViewModel, form: CreateForm) {
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(cs.background.copy(alpha = 0f), cs.background)))
-                .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 12.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 6.dp),
         ) {
             GradientButton(
                 text = if (running) "در حال ساخت…" else "ساخت ارائه",

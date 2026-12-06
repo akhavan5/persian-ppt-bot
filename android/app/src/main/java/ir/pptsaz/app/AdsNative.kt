@@ -1,7 +1,6 @@
 package ir.pptsaz.app
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 
@@ -22,6 +21,20 @@ object AdsNative {
     }
     val videoZone: String get() = if (TapsellAds.nativeOn(TapsellAds.nativeVideoZone)) TapsellAds.nativeVideoZone else ""
 
+    private var nativeCtx: android.content.Context? = null
+    private var nativeAdivery = false
+
+    /** true = ادیوری. برای هر Context (اکتیویتی) یک‌بار انتخاب و شمرده می‌شود و تا عوض‌شدن اکتیویتی ثابت می‌ماند. */
+    private fun pickNative(ctx: android.content.Context): Boolean {
+        if (nativeCtx !== ctx) {
+            val t = Ads.tapsellFirst(ctx, "native")
+            Ads.countShown(ctx, "native", t)
+            nativeCtx = ctx
+            nativeAdivery = !t
+        }
+        return nativeAdivery
+    }
+
     fun on(zone: String) = BuildConfig.ADS_ENABLED && zone.isNotEmpty()
 
     @Composable
@@ -29,16 +42,12 @@ object AdsNative {
         if (!on(zone) || paid || Ads.adFree()) return
         val ctx = LocalContext.current
         // هر دو شبکه روشن (both): جایگاه «بنر همسان» بین تپسل و ادیوری به ازای هر نمایش تقسیم می‌شود (ویدئو همسان فقط تپسل است)
-        val useAdivery = remember {
-            when {
-                zone == ADIVERY -> true
-                zone == TapsellAds.nativeBannerZone && AdiveryAds.nativeOn -> {
-                    val t = Ads.tapsellFirst(ctx, "native")
-                    Ads.countShown(ctx, "native", t)
-                    !t
-                }
-                else -> false
-            }
+        // انتخاب شبکه برای هر اکتیویتی فقط یک‌بار انجام می‌شود (نه در remember)؛ با remember، هر بار برگشتن به تب «فایل‌ها» دوباره قرعه‌کشی می‌شد
+        // و گاهی شبکه‌ی دیگر می‌آمد و تبلیغ تازه بارگذاری می‌شد.
+        val useAdivery = when {
+            zone == ADIVERY -> true
+            zone == TapsellAds.nativeBannerZone && AdiveryAds.nativeOn -> pickNative(ctx)
+            else -> false
         }
         if (useAdivery) AdiveryAds.NativeCard(modifier) else TapsellAds.NativeCard(zone, modifier)
     }

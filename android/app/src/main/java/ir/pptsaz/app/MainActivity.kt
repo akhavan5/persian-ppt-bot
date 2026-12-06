@@ -314,21 +314,26 @@ class MainActivity : ComponentActivity() {
                 AppTheme {
                     val st by vm.state.collectAsState()
                     val ctx = LocalContext.current
-                    // تبلیغ آنی بعد از آماده‌شدن ارائه؛ فقط برای کاربر بدون پلن پولی و فقط وقتی اپ جلوی چشم است
-                    val deckDoneId = st.job?.takeIf { it.done }?.id
-                    LaunchedEffect(deckDoneId) {
-                        if (deckDoneId != null) {
-                            delay(2500)
-                            val me = st.me
-                            if (AppForeground.on && me != null) Ads.onDeckDone(this@MainActivity, me.premium || me.planId != null)
+                    // تبلیغ آنی: تا وقتی هر نوع فایلی در «فایل‌ها» هست (ارائه، اکسترا، خروجی ابزارها، نسخه‌ی روی گوشی) هر ۵ دقیقه یک‌بار؛
+                    // با اضافه‌شدن فایل جدید هم چرخه شروع می‌شود (hasFiles از false به true می‌رود یا شمار فایل‌ها بیشتر می‌شود).
+                    // فاصله‌ی ۵ دقیقه، کاربر پولی و آماده‌بودن تبلیغ در Ads.maybeShowInterstitial بررسی می‌شود؛ اینجا فقط هر ۱۵ ثانیه نوبت را چک می‌کنیم.
+                    val fileCount = st.files.size + st.localFiles.count { lf -> st.files.none { it.id == lf.id } }
+                    val paidUser = st.me?.let { it.premium || it.planId != null }
+                    LaunchedEffect(fileCount > 0, paidUser) {
+                        if (fileCount <= 0 || paidUser != false) return@LaunchedEffect
+                        while (true) {
+                            delay(15_000)
+                            if (AppForeground.on) Ads.maybeShowInterstitial(this@MainActivity, false)
                         }
                     }
-                    // بعد از ساخت اکسترا (پوستر، جزوه، صوت، پادکست) هم تبلیغ آنی؛ فاصله‌ی ۵ دقیقه‌ای بین دو تبلیغ آنی (ارائه یا اکسترا) در Ads.onDeckDone مشترک است
-                    LaunchedEffect(st.extraDoneTick) {
-                        if (st.extraDoneTick > 0) {
+                    // فایل تازه اضافه شد: بدون منتظر ماندن برای نوبت بعدیِ حلقه، اگر ۵ دقیقه از آخرین نمایش گذشته باشد همین حالا امتحان می‌شود
+                    var lastFileCount by remember { mutableStateOf(fileCount) }
+                    LaunchedEffect(fileCount) {
+                        val grew = fileCount > lastFileCount
+                        lastFileCount = fileCount
+                        if (grew && paidUser == false) {
                             delay(2500)
-                            val me = st.me
-                            if (AppForeground.on && me != null) Ads.onDeckDone(this@MainActivity, me.premium || me.planId != null)
+                            if (AppForeground.on) Ads.maybeShowInterstitial(this@MainActivity, false)
                         }
                     }
                     val snack = remember { SnackbarHostState() }

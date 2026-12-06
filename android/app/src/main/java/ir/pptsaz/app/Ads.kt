@@ -73,11 +73,15 @@ object Ads {
         AdiveryAds.start(activity)
     }
 
-    /** بعد از پایان موفق ساخت هر ارائه (از همان ارائه‌ی اول). [paid] = کاربر پلن پولی دارد ⇒ تبلیغ ندارد. اگر تبلیغ هنوز آماده نباشد یا از آخرین نمایش کمتر از ۵ دقیقه گذشته باشد، نمایش داده نمی‌شود. */
-    fun onDeckDone(activity: Activity, paid: Boolean) {
+    /**
+     * تبلیغ آنیِ زمان‌بندی‌شده؛ دیگر به آماده‌شدن ارائه/اکسترا وابسته نیست.
+     * MainActivity تا وقتی هر فایلی در تب «فایل‌ها» هست (ارائه، اکسترا، خروجی ابزارها، نسخه‌ی روی گوشی) هر چند ثانیه این تابع را صدا می‌زند؛
+     * خود تابع فاصله‌ی ۵ دقیقه‌ای از آخرین نمایش را رعایت می‌کند (زمان آخرین نمایش در گوشی ذخیره می‌شود تا با بستن اپ هم حفظ شود).
+     * [paid] = کاربر پلن پولی دارد ⇒ تبلیغ ندارد. اگر تبلیغ هنوز آماده نباشد چیزی نمایش داده نمی‌شود و نوبت بعدی دوباره امتحان می‌کند.
+     */
+    fun maybeShowInterstitial(activity: Activity, paid: Boolean) {
         if (!BuildConfig.ADS_ENABLED || paid) return
         try {
-            // حداقل فاصله بین دو نمایش آنی؛ زمان آخرین نمایش در گوشی ذخیره می‌شود تا با بستن اپ هم حفظ شود
             val prefs = activity.getSharedPreferences("ads", Context.MODE_PRIVATE)
             val now = System.currentTimeMillis()
             val last = prefs.getLong("interstitial_at", 0L)
