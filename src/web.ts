@@ -7,7 +7,7 @@ import { FONTS, THEMES, TONES, isMode } from "./themes";
 import { TEMPLATES, isTemplate } from "./template";
 import {
   DAILY_FREE_CREDITS, FREE_MAX_IMAGES, FREE_MAX_SLIDES, SUPPORT_CONTACT, botPlatform, grantDailyFree, WEB_SLIDE_CHOICES, clampSlides, getActiveSub, getCredit, getSettings,
-  AD_REWARD_CREDITS, AD_REWARD_EVERY, adRewardProgress, adRewardLeft, claimAdView, CONTACT_REWARD_NOTE, EXTRA_IMAGES_MSG, EXTRA_MODE_MSG, EXTRA_MODEL_MSG, canUseMode, canUseModel, isAdmin, isAllowed, isBanned, hasPlanAccess, maxImagesFor, maxSlidesFor, planLink, saveSettings, getDeckCount,
+  AD_REWARD_CREDITS, AD_REWARD_EVERY, adRewardProgress, adRewardLeft, claimAdView, CONTACT_REWARD_NOTE, EXTRA_IMAGES_MSG, EXTRA_MODE_MSG, EXTRA_MODEL_MSG, canUseMode, canUseModel, isAdmin, isAllowed, isBanned, hasPlanAccess, maxImagesFor, maxSlidesFor, planLink, saveSettings, getDeckCount, type Platform,
 } from "./settings";
 import { modelList } from "./llm";
 import { supportHistory, supportSend } from "./support-chat";
@@ -261,11 +261,11 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === "/api/link" && method === "POST") return linkSource(req, env, user);
   // ابزارهای پولی (تب «ابزارها»؛ هر ۲ پردازش = ۱ اعتبار): کاتالوگ، شروع صدا به متن/جلسه، وضعیت کار
   if (path === "/api/tools" && method === "GET") return toolsInfo(env, user);
-  if (path === "/api/tools/stt" && method === "POST") return toolsStart(req, env, user, url);
-  if (path === "/api/tools/tts" && method === "POST") return toolsTtsStart(req, env, user);
-  if (path === "/api/tools/ocr" && method === "POST") return toolsOcrStart(req, env, user, url);
-  if (path === "/api/tools/img" && method === "POST") return toolsImgStart(req, env, user);
-  if (path === "/api/tools/img-edit" && method === "POST") return toolsImgEditStart(req, env, user, url);
+  if (path === "/api/tools/stt" && method === "POST") return toolsStart(req, env, user, url, toolPlat(req));
+  if (path === "/api/tools/tts" && method === "POST") return toolsTtsStart(req, env, user, toolPlat(req));
+  if (path === "/api/tools/ocr" && method === "POST") return toolsOcrStart(req, env, user, url, toolPlat(req));
+  if (path === "/api/tools/img" && method === "POST") return toolsImgStart(req, env, user, toolPlat(req));
+  if (path === "/api/tools/img-edit" && method === "POST") return toolsImgEditStart(req, env, user, url, toolPlat(req));
   if (path === "/api/tools/send" && method === "POST") return toolsSend(env, user, await readBody(req, 2_000_000), clientIp(req), req.headers.get("x-plat"));
   if (path === "/api/tools/dl" && method === "POST") return toolsDlLink(env, user, await readBody(req, 2_000_000));
   if (path.startsWith("/api/tools/file/") && method === "GET") return toolsFile(env, user, path.slice("/api/tools/file/".length), url);
@@ -343,6 +343,8 @@ const appUA = (req: Request) => parseAppUA(req.headers.get("user-agent"));
 const fromApp = (req: Request) => appUA(req) !== null;
 /** وب‌اپ نصب‌شده (PWA)؛ فقط وقتی اپ بومی نباشد (اپ بومی خودش پلتفرم دارد) */
 const pwaReq = (req: Request) => (appUA(req) ? null : pwaOf(req));
+/** پلتفرم مبدأ درخواست ابزار (اپ اندروید/iOS، PWA یا وب) برای اعلان «آماده شد» به بقیه‌ی کانال‌ها */
+const toolPlat = (req: Request): Platform => { const ua = appUA(req); return ua ? appPlatform(ua) : pwaReq(req) ? pwaPlatform(pwaReq(req)!) : "web"; };
 
 /** علامت «کاربر اپ» + سیستم‌عامل/فروشگاه/نسخه‌ی اپ/نسخه‌ی سیستم‌عامل (اندروید یا iOS) یا علامت «کاربر PWA» روی حساب؛ فقط وقتی چیزی عوض شده باشد نوشته می‌شود */
 async function noteApp(env: Env, user: WebUser, req: Request): Promise<void> {

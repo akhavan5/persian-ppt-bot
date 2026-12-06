@@ -17,7 +17,9 @@ import { withStore } from "./store";
 import { saveFile } from "./files";
 import { fileNameWithSite } from "./deck-service";
 import { OCR_MODES, XLSX_MIME, refundToolRun, runEdit, runImg, runOcr, runPoster, runStt, runTts, runsNote, toolAudioKey, toolBlobKey, toolFileKey, type ImgOpts, type OcrMode, type OcrOpts, type Segment, type SttKind, type ToolOpts, type TtsOpts } from "./tools";
-import type { Uid } from "./settings";
+import type { Platform, Uid } from "./settings";
+import { sendWebPush } from "./webpush";
+import { notifyOtherChannels } from "./notify-done";
 
 export interface ToolsParams {
   /** پیش‌فرض stt (برای کارهای قدیمی) */
@@ -49,6 +51,8 @@ export interface ToolsParams {
     poster?: { tpl: string; values: Record<string, string>; extra?: string };
     edit?: { preset: string; mime: string };
   };
+  /** پلتفرم مبدأ (فقط وب/اپ): برای اعلان «آماده شد» به بقیه‌ی کانال‌ها؛ خالی = وب */
+  plat?: Platform;
   // فقط ربات
   chatId?: number;
   waitId?: number;
@@ -124,50 +128,87 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     }
 
     // خروجی همه‌ی ابزارهای پولی (متن، صدا، عکس، جدول) در «فایل‌ها» هم ذخیره می‌شود (۲۴ ساعت)؛ قبل از تحویل چون تحویل ربات فایل موقت را پاک می‌کند
+    let savedId: string | null = null;
     if (out.ok) {
       const done = out;
-      await step.do("save-file", { retries: { limit: 1, delay: "2 seconds" }, timeout: "2 minutes" }, async () => { await this.saveOutput(p, done); return true; })
-        .catch((e) => { console.error("tool save file", e instanceof Error ? e.message.slice(0, 200) : e); return alertToolError(this.env, tool, { user: String(p.uid), detail: "save-file", reason: e }); });
+      savedId = await step.do("save-file", { retries: { limit: 1, delay: "2 seconds" }, timeout: "2 minutes" }, async () => await this.saveOutput(p, done))
+        .catch((e) => { console.error("tool save file", e instanceof Error ? e.message.slice(0, 200) : e); return alertToolError(this.env, tool, { user: String(p.uid), detail: "save-file", reason: e }).then(() => null); });
     }
 
     if (p.src === "bot" && p.chatId) await step.do("deliver", { retries: { limit: 1, delay: "3 seconds" }, timeout: "3 minutes" }, async () => { await this.deliver(env, p, out); return true; }).catch((e) => { console.error("tool deliver", e); return alertToolError(this.env, tool, { user: String(p.uid), detail: "deliver", reason: e }); });
+    // اعلان «آماده شد» به همه‌ی کانال‌های کاربر (مثل ارائه و همراه‌ها)؛ بعد از تحویل، بدون تلاش مجدد و بی‌اثر روی اعتبار و نتیجه
+    if (out.ok) {
+      const done = out;
+      const label = this.doneLabel(p, done);
+      const saved = !!savedId;
+      const note = saved ? "نتیجه در تب «فایل‌ها» ذخیره شد؛ ۲۴ ساعت نگه داشته می‌شود." : "نتیجه آماده است؛ برای دیدنش اپ را باز کن.";
+      const plat = p.plat ?? "web";
+      const appOrigin = plat === "bazaar" || plat === "myket" || plat === "app" || plat === "ios";
+      // اعلان مرورگر (PWA): کاربر وب که تب را بسته خبردار می‌شود؛ اگر تب باز و دیده‌شدنی باشد سرویس‌ورکر نشانش نمی‌دهد (sw.js)
+      if (p.src === "web" && !appOrigin && typeof p.uid === "string") {
+        await step.do("notify-webpush", { retries: { limit: 0, delay: "1 second" }, timeout: "30 seconds" }, async () => {
+          await sendWebPush(this.env, p.uid as string, { title: `${label} آماده شد ✅`, body: note, url: "/", tag: "tool-done" });
+        }).catch((e) => console.error("notify-webpush", String(e).slice(0, 200)));
+      }
+      await step.do("notify-others", { retries: { limit: 0, delay: "1 second" }, timeout: "60 seconds" }, async () => {
+        await notifyOtherChannels(this.env, p.uid, {
+          title: `${label} آماده شد ✅`,
+          body: note,
+          html: `✅ ${esc(label)} آماده شد.\n${esc(note)}`,
+          tag: "tool-done", fileId: savedId ?? undefined,
+          web: p.src === "web", viaMiniApp: false, plat,
+          originChat: p.src === "bot" ? p.chatId ?? null : null,
+          keepApp: true, // اپ اندروید خودش در تب ابزارها منتظر نتیجه نیست؛ اگر بسته یا در پس‌زمینه باشد اعلان FCM لازم دارد (اپِ جلوی‌چشم آن را نشان نمی‌دهد)
+        });
+      }).catch((e) => console.error("notify-others", String(e).slice(0, 200)));
+    }
     if (p.src === "web" && (tool === "stt" || tool === "ocr" || (tool === "img" && p.img?.kind === "edit"))) await step.do("cleanup", async () => { await this.env.FILES.delete(toolBlobKey(String(p.uid), p.jobId)).catch(() => {}); return true; });
     return out;
   }
 
   /** ذخیره‌ی خروجی در فهرست «فایل‌ها»؛ شناسه ثابت است (شناسه‌ی کار + پسوند نوع) پس تکرار گام فایل دوباره نمی‌سازد.
    *  صدا با پسوند -audio (اپ‌ها آن را فایل صوتی می‌شناسند و پخش می‌کنند)، عکس با پسوند تصویر (مثل پوستر)، متن و جدول با txt/xlsx. */
-  private async saveOutput(p: ToolsParams, out: Extract<ToolsOut, { ok: true }>): Promise<void> {
+  private async saveOutput(p: ToolsParams, out: Extract<ToolsOut, { ok: true }>): Promise<string | null> {
     const base = p.jobId.replace(/[^\w-]/g, "x");
     const short = (s: string, n = 60) => s.replace(/\s+/g, " ").trim().slice(0, n);
-    const put = async (suffix: string, bytes: Uint8Array, ext: string, part: string, title: string) => {
-      const ok = await saveFile(this.env, p.uid, `${base}-${suffix}`, bytes, fileNameWithSite(this.env, title, ext, part), title, 0);
+    const put = async (suffix: string, bytes: Uint8Array, ext: string, part: string, title: string): Promise<string | null> => {
+      const id = `${base}-${suffix}`;
+      const ok = await saveFile(this.env, p.uid, id, bytes, fileNameWithSite(this.env, title, ext, part), title, 0);
       if (!ok) console.error("tool output not saved (too large?)", out.tool);
+      return ok ? id : null;
     };
     const txt = (s: string) => new TextEncoder().encode("\uFEFF" + s); // BOM: ویندوز/نوت‌پد فارسی را درست بخواند
 
     if (out.tool === "tts") {
       const bytes = (await this.env.FILES.get(toolAudioKey(String(p.uid), p.jobId), "arrayBuffer")) as ArrayBuffer | null;
-      if (!bytes) return;
-      await put("audio", new Uint8Array(bytes), out.audio.name.endsWith(".wav") ? "wav" : "mp3", "صدا", short(p.tts?.text ?? "") || "متن به صدا");
+      if (!bytes) return null;
+      return await put("audio", new Uint8Array(bytes), out.audio.name.endsWith(".wav") ? "wav" : "mp3", "صدا", short(p.tts?.text ?? "") || "متن به صدا");
     } else if (out.tool === "img") {
       const bytes = (await this.env.FILES.get(toolFileKey(String(p.uid), p.jobId), "arrayBuffer")) as ArrayBuffer | null;
-      if (!bytes) return;
+      if (!bytes) return null;
       const ext = /\.(png|jpe?g|webp)$/i.exec(out.file.name)?.[1]?.toLowerCase().replace("jpeg", "jpg") ?? "png";
       const title = p.img?.kind === "poster" ? short(Object.values(p.img.poster?.values ?? {}).find((v) => v?.trim()) ?? "") || "پوستر" : short(p.img?.text ?? "") || (p.img?.kind === "edit" ? "ویرایش عکس" : "عکس هوش مصنوعی");
-      await put("image", new Uint8Array(bytes), ext, "عکس", title);
+      return await put("image", new Uint8Array(bytes), ext, "عکس", title);
     } else if (out.tool === "ocr") {
       if (out.table) {
         const bytes = (await this.env.FILES.get(toolFileKey(String(p.uid), p.jobId), "arrayBuffer")) as ArrayBuffer | null;
-        if (bytes) await put("table", new Uint8Array(bytes), "xlsx", "جدول", short(out.table.headers.join(" ")) || "جدول از عکس");
-        return;
+        return bytes ? await put("table", new Uint8Array(bytes), "xlsx", "جدول", short(out.table.headers.join(" ")) || "جدول از عکس") : null;
       }
-      if (out.text.trim()) await put("ocr", txt(out.text), "txt", "متن", short(out.text, 50) || "متن OCR");
+      return out.text.trim() ? await put("ocr", txt(out.text), "txt", "متن", short(out.text, 50) || "متن OCR") : null;
     } else if (out.tool === "stt") {
-      if (!out.text.trim()) return;
+      if (!out.text.trim()) return null;
       const body = out.summary ? `${out.text}\n\n— خلاصه‌ی هوشمند —\n${out.summary}` : out.text;
-      await put("stt", txt(body), "txt", p.kind === "meeting" ? "جلسه" : "متن صدا", short(out.text, 50) || "متن صدا");
+      return await put("stt", txt(body), "txt", p.kind === "meeting" ? "جلسه" : "متن صدا", short(out.text, 50) || "متن صدا");
     }
+    return null;
+  }
+
+  /** برچسب خروجی برای اعلان «آماده شد» */
+  private doneLabel(p: ToolsParams, out: Extract<ToolsOut, { ok: true }>): string {
+    if (out.tool === "tts") return "🗣 صدا";
+    if (out.tool === "img") return p.img?.kind === "poster" ? "🖼 پوستر" : p.img?.kind === "edit" ? "✏️ ویرایش عکس" : "🎨 عکس";
+    if (out.tool === "ocr") return out.table ? "📊 جدول اکسل" : "📷 متن عکس";
+    return p.kind === "meeting" ? "👥 پیاده‌سازی جلسه" : "🎙 متن صدا";
   }
 
   /** متن ← صدا؛ فایل در FILES می‌ماند (وب: GET /api/tools/audio/<id>؛ ربات: در گام تحویل خوانده و فرستاده می‌شود) */

@@ -30,6 +30,7 @@ export interface DoneNotice {
   /** کانال تحویل وب بود؟ (سایت، اپ یا مینی‌اپ) */ web: boolean;
   /** فقط وب: از مینی‌اپ/ایتا بود؟ */ viaMiniApp: boolean;
   /** پلتفرم مبدأ (bazaar/myket/app/ios = اپ) */ plat?: string;
+  /** اپ اندروید هم اعلان سرور (FCM) بگیرد، حتی اگر مبدأ خود اپ باشد (ابزارها: کار در تب ابزارها منتظر نمی‌ماند؛ اپِ جلوی‌چشم اعلان را نشان نمی‌دهد) */ keepApp?: boolean;
   /** چتی که همین حالا پیام همین رویداد را گرفته (ربات: همان چت؛ مینی‌اپ: چت پیام مینی‌اپ) */ originChat?: number | null;
 }
 
@@ -59,7 +60,7 @@ export async function notifyOtherChannels(env: Env, uid: Uid, d: DoneNotice): Pr
     const appOrigin = d.plat === "bazaar" || d.plat === "myket" || d.plat === "app" || d.plat === "ios"; // اپ خودش اعلان محلی نشان می‌دهد
     const except: NotifyKind[] = [];
     if (!d.slides) except.push("email"); // ایمیل فقط برای ارائه (با پیوست PPTX)؛ پوستر/جزوه/صوت/پادکست ایمیل ندارند
-    if (appOrigin) except.push("app");
+    if (appOrigin && !d.keepApp) except.push("app");
     if (d.web && !d.viaMiniApp) except.push("web"); // وب‌پوش همین کاربر قبلاً رفته
     const r = await notifyUser(env, uid, {
       title: d.title, body: d.body, html: d.html, tag: d.tag, url: "/",

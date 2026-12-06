@@ -28,6 +28,8 @@ class PptFcmService : FirebaseMessagingService() {
         if (body.isBlank()) return
         // پیام خودکار سرور (tag دارد): اگر همتای محلی‌اش همین الان نشان داده شده، دوباره نشان داده نمی‌شود؛ tab = مقصد با زدن اعلان
         val tag = d["tag"].orEmpty()
+        // «خروجی ابزار آماده شد»: وقتی اپ جلوی چشم است کاربر نتیجه را همان‌جا می‌بیند؛ اعلان فقط برای اپِ بسته یا در پس‌زمینه است
+        if (tag == "tool-done" && AppForeground.on) return
         val tab = if (tag.isEmpty()) -1 else (Reminders.onServerPush(this, tag) ?: return)
         Push.showPromo(this, title, body, d["url"], tab)
     }

@@ -7,7 +7,7 @@
 import type { Env } from "./env";
 import { alertToolError } from "./admin-alert";
 import { hitLimit, randomToken, type WebUser } from "./auth";
-import { isAllowed, isBanned } from "./settings";
+import { isAllowed, isBanned, type Platform } from "./settings";
 import { linkedFor } from "./link";
 import { isEitaaId } from "./eitaa-format";
 import { esc, sendAudio, sendDocument } from "./telegram";
@@ -92,7 +92,7 @@ export async function toolsInfo(env: Env, user: WebUser): Promise<Response> {
   });
 }
 
-export async function toolsStart(req: Request, env: Env, user: WebUser, url: URL): Promise<Response> {
+export async function toolsStart(req: Request, env: Env, user: WebUser, url: URL, plat?: Platform): Promise<Response> {
   if (!isAllowed(env, user.id)) return err("این سرویس خصوصی است و دسترسی نداری.", 403);
   if (await isBanned(env, user.id)) return err("دسترسی شما مسدود شده است.", 403);
   if (!deepgramEnabled(env)) return err("این ابزار فعلاً فعال نیست.", 404);
@@ -117,7 +117,7 @@ export async function toolsStart(req: Request, env: Env, user: WebUser, url: URL
   if (env.TOOLS_WORKFLOW) {
     try {
       await env.FILES.put(toolBlobKey(String(user.id), jobId), bytes, { expirationTtl: 3600 });
-      await env.TOOLS_WORKFLOW.create({ id: jobId, params: { src: "web", uid: user.id, jobId, kind, lang, opts, ext, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft } });
+      await env.TOOLS_WORKFLOW.create({ id: jobId, params: { src: "web", ...(plat ? { plat } : {}), uid: user.id, jobId, kind, lang, opts, ext, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft } });
       return json({ jobId, runsLeft: c.runsLeft, creditSpent: c.creditSpent });
     } catch (e) {
       console.error("tools workflow create", e instanceof Error ? e.message : e); // ناموفق ⇒ مسیر درون‌خطی
@@ -170,7 +170,7 @@ export async function toolsJob(env: Env, user: WebUser, id: string): Promise<Res
 
 // ---------- متن به صدا ----------
 /** POST /api/tools/tts  بدنه‌ی JSON: { text, voice?, style?, pace?, lang? } ← { jobId } */
-export async function toolsTtsStart(req: Request, env: Env, user: WebUser): Promise<Response> {
+export async function toolsTtsStart(req: Request, env: Env, user: WebUser, plat?: Platform): Promise<Response> {
   if (!isAllowed(env, user.id)) return err("این سرویس خصوصی است و دسترسی نداری.", 403);
   if (await isBanned(env, user.id)) return err("دسترسی شما مسدود شده است.", 403);
   if (!ttsEnabled(env)) return err("این ابزار فعلاً فعال نیست.", 404);
@@ -187,7 +187,7 @@ export async function toolsTtsStart(req: Request, env: Env, user: WebUser): Prom
   const jobId = `${user.id}-tool-${randomToken(8).replace(/[^A-Za-z0-9]/g, "x")}`;
   if (env.TOOLS_WORKFLOW) {
     try {
-      await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "tts", src: "web", uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, tts: { text, o } } });
+      await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "tts", src: "web", ...(plat ? { plat } : {}), uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, tts: { text, o } } });
       return json({ jobId, runsLeft: c.runsLeft, creditSpent: c.creditSpent });
     } catch (e) { console.error("tools tts workflow create", e instanceof Error ? e.message : e); await alertToolError(env, "tts", { user: user.id, detail: "workflow create", reason: e }); } // ناموفق ⇒ مسیر درون‌خطی
   }
@@ -335,7 +335,7 @@ export async function toolsSend(env: Env, user: WebUser, body: Record<string, un
 
 // ---------- OCR (عکس/PDF ← متن یا جدول اکسل) ----------
 /** POST /api/tools/ocr?mode=text|notes|handwriting|table&digits=keep|fa|en&reflow=0|1&numbers=0|1  بدنه = بایت‌های خام عکس/PDF ← { jobId } */
-export async function toolsOcrStart(req: Request, env: Env, user: WebUser, url: URL): Promise<Response> {
+export async function toolsOcrStart(req: Request, env: Env, user: WebUser, url: URL, plat?: Platform): Promise<Response> {
   if (!isAllowed(env, user.id)) return err("این سرویس خصوصی است و دسترسی نداری.", 403);
   if (await isBanned(env, user.id)) return err("دسترسی شما مسدود شده است.", 403);
   if (!ocrEnabled(env)) return err("این ابزار فعلاً فعال نیست.", 404);
@@ -357,7 +357,7 @@ export async function toolsOcrStart(req: Request, env: Env, user: WebUser, url: 
   if (env.TOOLS_WORKFLOW) {
     try {
       await env.FILES.put(toolBlobKey(String(user.id), jobId), bytes, { expirationTtl: 3600 });
-      await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "ocr", src: "web", uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, ocr: { mode, mime, o } } });
+      await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "ocr", src: "web", ...(plat ? { plat } : {}), uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, ocr: { mode, mime, o } } });
       return json({ jobId, runsLeft: c.runsLeft, creditSpent: c.creditSpent });
     } catch (e) {
       console.error("tools ocr workflow create", e instanceof Error ? e.message : e);
@@ -389,7 +389,7 @@ export async function toolsFile(env: Env, user: WebUser, id: string, url: URL): 
 
 // ---------- تولید عکس ----------
 /** POST /api/tools/img  بدنه‌ی JSON: { prompt, style?, aspect?, enhance? } ← { jobId } */
-export async function toolsImgStart(req: Request, env: Env, user: WebUser): Promise<Response> {
+export async function toolsImgStart(req: Request, env: Env, user: WebUser, plat?: Platform): Promise<Response> {
   if (!isAllowed(env, user.id)) return err("این سرویس خصوصی است و دسترسی نداری.", 403);
   if (await isBanned(env, user.id)) return err("دسترسی شما مسدود شده است.", 403);
   if (!imgEnabled(env)) return err("این ابزار فعلاً فعال نیست.", 404);
@@ -412,7 +412,7 @@ export async function toolsImgStart(req: Request, env: Env, user: WebUser): Prom
   const jobId = `${user.id}-tool-${randomToken(8).replace(/[^A-Za-z0-9]/g, "x")}`;
   if (env.TOOLS_WORKFLOW) {
     try {
-      await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "img", src: "web", uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft,
+      await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "img", src: "web", ...(plat ? { plat } : {}), uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft,
         img: poster
           ? { kind: "poster", poster: { tpl: b.template as string, values: (b.values && typeof b.values === "object" ? b.values : {}) as Record<string, string>, extra: typeof b.extra === "string" ? b.extra.slice(0, 200) : "" } }
           : { kind: "gen", text, o } } });
@@ -426,7 +426,7 @@ export async function toolsImgStart(req: Request, env: Env, user: WebUser): Prom
 }
 
 /** POST /api/tools/img-edit?preset=bg_studio|bg_white|bg_lifestyle|stage_room|custom&prompt=…  بدنه = بایت‌های خام عکس (jpg/png/webp، ≤ ۴ مگابایت) ← { jobId } */
-export async function toolsImgEditStart(req: Request, env: Env, user: WebUser, url: URL): Promise<Response> {
+export async function toolsImgEditStart(req: Request, env: Env, user: WebUser, url: URL, plat?: Platform): Promise<Response> {
   if (!isAllowed(env, user.id)) return err("این سرویس خصوصی است و دسترسی نداری.", 403);
   if (await isBanned(env, user.id)) return err("دسترسی شما مسدود شده است.", 403);
   if (!imgEditEnabled(env)) return err("ویرایش عکس روی این سرویس فعال نیست.", 404);
@@ -448,7 +448,7 @@ export async function toolsImgEditStart(req: Request, env: Env, user: WebUser, u
   if (env.TOOLS_WORKFLOW) {
     try {
       await env.FILES.put(toolBlobKey(String(user.id), jobId), bytes, { expirationTtl: 3600 });
-      await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "img", src: "web", uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, img: { kind: "edit", text, edit: { preset: presetQ, mime } } } });
+      await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "img", src: "web", ...(plat ? { plat } : {}), uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, img: { kind: "edit", text, edit: { preset: presetQ, mime } } } });
       return json({ jobId, runsLeft: c.runsLeft, creditSpent: c.creditSpent });
     } catch (e) {
       console.error("tools img-edit workflow create", e instanceof Error ? e.message : e);
