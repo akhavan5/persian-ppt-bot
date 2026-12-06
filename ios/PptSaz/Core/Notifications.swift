@@ -14,6 +14,9 @@ struct NotifyRoute {
 /// خود iOS اجازه نمی‌دهد اپ بسته شده بدون Push چیزی اجرا کند، پس برای ساخت‌های طولانی سه لایه داریم:
 /// ۱) پرسش از سرور تا ~۳۰ ثانیه بعد از رفتن به پس‌زمینه، ۲) BGTask (هر وقت iOS اجازه دهد)،
 /// ۳) یک اعلان «احتمالاً آماده است» که اگر ساخت زودتر تمام شود لغو می‌شود.
+/// جعبه‌ی شناسه‌ی کار پس‌زمینه (برای ثبت و پایان‌دادنش از closure)
+final class BackgroundBox { var id: UIBackgroundTaskIdentifier = .invalid }
+
 final class Notify: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Notify()
     static let jobCategory = "ir.pptsaz.job"
@@ -130,6 +133,73 @@ final class Notify: NSObject, UNUserNotificationCenterDelegate {
         await post(id: "extra.fail.\(deckId).\(kind)", title: "ساخت \(extraName(kind)) ناموفق بود",
                    body: message.isEmpty ? "اعتبارش برگشت؛ دوباره تلاش کن." : String(message.prefix(120)),
                    delay: 1, info: ["tab": 1], thread: "jobs")
+    }
+
+    // MARK: ابزارها (صدا به متن، متن به صدا، OCR، عکس)
+
+    /// نام خروجی ابزار برای اعلان؛ kind: stt | meeting | tts | ocr | table | img | edit | poster
+    private func toolName(_ kind: String) -> String {
+        switch kind {
+        case "meeting": return "پیاده‌سازی جلسه"
+        case "tts": return "صدا"
+        case "ocr": return "متن عکس"
+        case "table": return "جدول اکسل"
+        case "img": return "عکس"
+        case "edit": return "ویرایش عکس"
+        case "poster": return "پوستر"
+        default: return "متن صدا"
+        }
+    }
+
+    /// اجرای یک کار ابزار با اعلان محلی «آماده شد» (مثل ارائه):
+    /// ۱) تا ~۳۰ ثانیه بعد از رفتن به پس‌زمینه پیگیری ادامه دارد (beginBackgroundTask)،
+    /// ۲) اعلان پشتیبان «احتمالاً آماده است» بعد از ۴ دقیقه، که با پایان کار لغو می‌شود،
+    /// ۳) پایان موفق در پس‌زمینه ← «آماده شد ✓»؛ خطای سرور ← «ناموفق بود». قطع اینترنت (خطای غیر ApiError) اعلان پشتیبان را نگه می‌دارد
+    ///    چون کار روی سرور ادامه دارد و نتیجه‌اش در تب «فایل‌ها» ذخیره می‌شود.
+    /// اپِ جلوی‌چشم هیچ اعلانی نمی‌گیرد؛ خود صفحه نتیجه را نشان می‌دهد.
+    func trackTool<T>(_ kind: String, _ work: () async throws -> T) async throws -> T {
+        let id = UUID().uuidString
+        let box = BackgroundBox()
+        await MainActor.run {
+            box.id = UIApplication.shared.beginBackgroundTask(withName: "pptsaz.tool") {
+                let b = box.id; box.id = .invalid
+                if b != .invalid { UIApplication.shared.endBackgroundTask(b) }
+            }
+        }
+        if Pref.bool(Pref.jobNotify, true) {
+            await post(id: "tool.wait.\(id)", title: "\(toolName(kind)) احتمالاً آماده است",
+                       body: "برای دیدن نتیجه اپ را باز کن؛ نتیجه در «فایل‌ها» ۲۴ ساعت می‌ماند.",
+                       delay: 240, info: ["tab": 1])
+        }
+        func endBackground() async {
+            await MainActor.run {
+                let b = box.id; box.id = .invalid
+                if b != .invalid { UIApplication.shared.endBackgroundTask(b) }
+            }
+        }
+        do {
+            let r = try await work()
+            center.removePendingNotificationRequests(withIdentifiers: ["tool.wait.\(id)"])
+            if Pref.bool(Pref.jobNotify, true), await inBackground() {
+                await post(id: "tool.done.\(id)", title: "\(toolName(kind)) آماده شد ✓",
+                           body: "نتیجه در تب «فایل‌ها» ذخیره شد؛ ۲۴ ساعت نگه داشته می‌شود.",
+                           delay: 1, info: ["tab": 1], thread: "jobs")
+            }
+            await endBackground()
+            return r
+        } catch let e as ApiError {
+            center.removePendingNotificationRequests(withIdentifiers: ["tool.wait.\(id)"])
+            if Pref.bool(Pref.jobNotify, true), await inBackground() {
+                await post(id: "tool.fail.\(id)", title: "\(toolName(kind)) ناموفق بود",
+                           body: e.message.isEmpty ? "اعتبارت برگشت؛ دوباره تلاش کن." : String(e.message.prefix(120)),
+                           delay: 1, info: ["tab": 4], thread: "jobs")
+            }
+            await endBackground()
+            throw e
+        } catch {
+            await endBackground() // اعلان پشتیبان می‌ماند
+            throw error
+        }
     }
 
     // MARK: یادآورها

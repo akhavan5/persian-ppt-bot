@@ -79,7 +79,7 @@ final class ToolsModel: ObservableObject {
         let mode = ocrMode, o = ocrOpts, mime = ocrMime
         Task {
             do {
-                let r = try await Api.shared.ocrRun(d, mime: mime, mode: mode, opts: o)
+                let r = try await Notify.shared.trackTool(mode == "table" ? "table" : "ocr") { try await Api.shared.ocrRun(d, mime: mime, mode: mode, opts: o) }
                 if let x = r.xlsx {
                     let u = FileManager.default.temporaryDirectory.appendingPathComponent("table.xlsx")
                     try x.write(to: u, options: .atomic)
@@ -127,11 +127,12 @@ final class ToolsModel: ObservableObject {
         let o = imgOpts, mode = imgMode, ed = editData, preset = editPreset, ep = editPrompt, tpl = posterTpl, vals = posterValues, extra = posterExtra
         Task {
             do {
-                let r: Api.ImgResult
-                switch mode {
-                case "edit": r = try await Api.shared.imgEditRun(ed ?? Data(), preset: preset, prompt: ep)
-                case "poster": r = try await Api.shared.imgPosterRun(template: tpl, values: vals, extra: extra)
-                default: r = try await Api.shared.imgRun(text, opts: o)
+                let r: Api.ImgResult = try await Notify.shared.trackTool(mode == "edit" ? "edit" : (mode == "poster" ? "poster" : "img")) {
+                    switch mode {
+                    case "edit": return try await Api.shared.imgEditRun(ed ?? Data(), preset: preset, prompt: ep)
+                    case "poster": return try await Api.shared.imgPosterRun(template: tpl, values: vals, extra: extra)
+                    default: return try await Api.shared.imgRun(text, opts: o)
+                    }
                 }
                 let u = FileManager.default.temporaryDirectory.appendingPathComponent(r.name)
                 try r.data.write(to: u, options: .atomic)
@@ -179,7 +180,7 @@ final class ToolsModel: ObservableObject {
         let o = ttsOpts
         Task {
             do {
-                let r = try await Api.shared.ttsRun(text, opts: o)
+                let r = try await Notify.shared.trackTool("tts") { try await Api.shared.ttsRun(text, opts: o) }
                 let u = FileManager.default.temporaryDirectory.appendingPathComponent(r.name)
                 try r.data.write(to: u, options: .atomic)
                 ttsFile = u; ttsResult = r
@@ -257,7 +258,7 @@ final class ToolsModel: ObservableObject {
         showSummary = false
         Task {
             do {
-                result = try await Api.shared.sttRun(d, mime: mime, kind: k, lang: l, opts: o)
+                result = try await Notify.shared.trackTool(k == "meeting" ? "meeting" : "stt") { try await Api.shared.sttRun(d, mime: mime, kind: k, lang: l, opts: o) }
                 resultKind = k
                 Haptic.success()
             } catch let e as ApiError {
