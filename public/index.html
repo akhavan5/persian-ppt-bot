@@ -334,6 +334,27 @@ footer .wrap{position:relative}
 .ft-seal .seal{position:relative;flex:none;display:grid;place-items:center;min-width:92px;min-height:92px;border-radius:14px;background:#fff;padding:8px}
 .ft-seal .seal-aq img{margin:0!important;max-width:80px}
 .ft-seal .seal-sd img{margin:0!important;max-width:76px;height:auto}
+/* ابزارهای پولی (بالای «چرا پاورپوینت‌ساز فارسی؟») */
+.pt-wrap{position:relative;overflow:hidden;border-radius:24px;padding:34px 22px 28px;background:linear-gradient(135deg,#eef4ff 0%,#f3efff 55%,#e9fbff 100%);border:1px solid var(--line);box-shadow:var(--shadow)}
+.pt-wrap::before,.pt-wrap::after{content:"";position:absolute;border-radius:50%;filter:blur(40px);opacity:.45;pointer-events:none}
+.pt-wrap::before{width:220px;height:220px;background:#93c5fd;top:-80px;inset-inline-start:-60px}
+.pt-wrap::after{width:240px;height:240px;background:#c4b5fd;bottom:-100px;inset-inline-end:-70px}
+.pt-wrap>*{position:relative;z-index:1}
+.pt-badge{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,var(--primary),var(--primary-2));color:#fff;font-weight:700;font-size:.8rem;padding:5px 14px;border-radius:999px;margin-bottom:10px;box-shadow:0 6px 16px rgba(37,99,235,.25)}
+.pt-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+@media(max-width:980px){.pt-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.pt-grid{grid-template-columns:1fr}.pt-wrap{padding:26px 14px 22px}}
+.pt-card{display:flex;flex-direction:column;gap:6px;background:rgba(255,255,255,.82);backdrop-filter:blur(6px);border:1px solid rgba(37,99,235,.14);border-radius:18px;padding:18px 16px;text-decoration:none;color:inherit;transition:transform .18s,box-shadow .18s,border-color .18s}
+.pt-card:hover{transform:translateY(-4px);border-color:var(--primary);box-shadow:0 14px 30px rgba(37,99,235,.18)}
+.pt-card .pi{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;font-size:24px;margin-bottom:4px;background:linear-gradient(135deg,#dbeafe,#e0e7ff)}
+.pt-card:nth-child(2) .pi{background:linear-gradient(135deg,#fce7f3,#fae8ff)}
+.pt-card:nth-child(3) .pi{background:linear-gradient(135deg,#dcfce7,#d1fae5)}
+.pt-card:nth-child(4) .pi{background:linear-gradient(135deg,#fef3c7,#ffedd5)}
+.pt-card h3{margin:0;font-size:1rem}
+.pt-card p{margin:0;color:var(--muted);font-size:.88rem;line-height:1.8}
+.pt-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px 18px;margin-top:22px}
+.pt-price{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px dashed var(--primary);color:var(--primary);border-radius:999px;padding:7px 16px;font-size:.88rem;font-weight:700}
+
 .ft-seal .seal::before{content:"🛡️";position:absolute;inset:0;display:grid;place-items:center;font-size:36px;opacity:.35}
 .ft-seal .seal a{position:relative;z-index:1;display:grid;place-items:center;min-width:76px;min-height:76px}.ft-seal img{display:block;max-width:76px;height:auto}
 .copy{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid rgba(255,255,255,.12);padding:16px 0 20px;font-size:.84rem;color:#8ea2c4}
@@ -626,6 +647,26 @@ address{font-style:normal}
   </section>
 
   <!--REVIEWS-->
+
+  <section class="block" id="paid-tools" aria-labelledby="pth">
+    <div class="pt-wrap">
+      <div class="sec-head" style="margin-bottom:22px">
+        <span class="pt-badge">✨ ابزارهای هوشمند</span>
+        <h2 id="pth">ابزارهای پولی؛ فقط با اعتبار ساخت ارائه</h2>
+        <p class="muted">صدا، عکس و متن را با هوش مصنوعی پردازش کن؛ بدون پلن جدا و بدون خرید اضافه.</p>
+      </div>
+      <div class="pt-grid">
+        <a class="pt-card" href="/paid-tools.html"><div class="pi">🎙️</div><h3>صدا به متن و پیاده‌سازی جلسه</h3><p>ویس یا فایل صوتی را به متن فارسی تبدیل کن؛ با تفکیک گوینده، زمان‌بندی و خلاصه‌ی هوشمند.</p></a>
+        <a class="pt-card" href="/paid-tools.html"><div class="pi">🔊</div><h3>متن به صدا</h3><p>هر متن تا ۳۰۰۰ نویسه را با صدای طبیعی به فایل صوتی تبدیل کن.</p></a>
+        <a class="pt-card" href="/paid-tools.html"><div class="pi">📝</div><h3>عکس و دست‌نوشته به متن</h3><p>عکس جزوه، دست‌نوشته یا PDF اسکن‌شده را به متن بده و عکس جدول را به Excel تبدیل کن.</p></a>
+        <a class="pt-card" href="/paid-tools.html"><div class="pi">🎨</div><h3>ساخت و ویرایش عکس، پوستر</h3><p>از توضیح فارسی عکس بساز، عکس را ویرایش کن یا پوستر با متن فارسی خوانا بگیر.</p></a>
+      </div>
+      <div class="pt-foot">
+        <span class="pt-price">🎁 پردازش اول رایگان · هر ۲ پردازش = ۱ اعتبار</span>
+        <a class="btn" href="/paid-tools.html">🛠 ورود به ابزارها</a>
+      </div>
+    </div>
+  </section>
 
   <section class="block" id="features" aria-labelledby="fh">
     <div class="sec-head"><h2 id="fh">چرا پاورپوینت‌ساز فارسی؟</h2><p class="muted">ابزاری که برای زبان فارسی ساخته شده، نه ترجمه‌ی یک ابزار خارجی.</p></div>
