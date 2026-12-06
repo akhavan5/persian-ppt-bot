@@ -36,6 +36,8 @@ const WIKI_NOTES = false;
 /** DuckDuckGo از IPهای کلودفلر تایم‌اوت می‌شود (لاگ واقعی) و هر ارائه را ~۸ ثانیه کند می‌کرد؛ خاموش است. برای روشن کردن: true. */
 const DDG_NOTES = false;
 const MAX_NOTES_CHARS = 10000;
+/** سقف جداگانه‌ی «خلاصه‌ی پژوهشی Exa Deep»: از بودجه‌ی ۱۰ هزار کاراکتری بالا کسر نمی‌شود تا Tavily و بقیه‌ی منبع‌ها کم نیایند */
+const EXA_BRIEF_MAX = 7000;
 const TIMEOUT_MS = 8_000;
 /** Tavily با include_images کندتر است؛ زمان بیشتر می‌گیرد (زیر سقف ۴۵ ثانیه‌ی مرحله‌ی research در workflow) */
 const TAVILY_TIMEOUT_MS = 20_000;
@@ -206,9 +208,23 @@ async function exa(env: Env, query: string, limit: number): Promise<Hit[]> {
   if (!r.ok) throw new Error(`exa ${r.status}`);
   const j = (await r.json()) as any;
   const hits: Hit[] = [];
-  const briefAll = typeof j?.output?.content === "string" ? clean(j.output.content, 4500) : "";
+  // خلاصه‌ی Deep: شماره‌های درون‌متنی [1][2] در پاسخ API به هیچ لیستی وصل نیستند (در مستندات Exa فقط output.grounding[].citations = {url,title} هست و نگاشتی به این شماره‌ها ندارد)، پس حذف می‌شوند؛ به‌جایش منبع‌های واقعیِ grounding در انتهای خلاصه می‌آید
+  const rawBrief = typeof j?.output?.content === "string" ? String(j.output.content).replace(/(?:\s*\[\d+\])+/g, "") : "";
+  const briefAll = rawBrief ? clean(rawBrief, EXA_BRIEF_MAX) : "";
   const cut = Math.max(briefAll.lastIndexOf(". "), briefAll.lastIndexOf("؛ "), briefAll.lastIndexOf("] "));
-  const brief = typeof j?.output?.content === "string" && String(j.output.content).length > 4500 && cut > 3000 ? briefAll.slice(0, cut + 1) : briefAll; // اگر طولانی بود در پایان یک جمله قطع شود، نه وسط کلمه // خلاصه‌ی مستندِ Exa؛ اول از همه می‌آید
+  let brief = rawBrief.length > EXA_BRIEF_MAX && cut > EXA_BRIEF_MAX * 0.65 ? briefAll.slice(0, cut + 1) : briefAll; // اگر طولانی بود در پایان یک جمله قطع شود، نه وسط کلمه // خلاصه‌ی مستندِ Exa؛ اول از همه می‌آید
+  if (brief) {
+    // output.grounding: [{ field, citations: [{ url, title }], confidence: low|medium|high }] — منبع‌های هر فیلد (برای خروجی text فیلد «content»)
+    const hosts = new Set<string>();
+    let lowConf = false;
+    for (const g of Array.isArray(j?.output?.grounding) ? j.output.grounding : []) {
+      if (g?.confidence === "low") lowConf = true;
+      for (const c of Array.isArray(g?.citations) ? g.citations : []) {
+        try { hosts.add(new URL(c.url).hostname.replace(/^www\./, "")); } catch { /* */ }
+      }
+    }
+    if (hosts.size) brief += ` (منبع‌های این خلاصه: ${[...hosts].slice(0, 12).join("، ")}${lowConf ? " — اطمینان بخشی از آن پایین گزارش شده؛ ادعاهای دقیق عددی را با احتیاط بگیر" : ""})`;
+  }
   if (brief) hits.push({ src: "exa.ai", title: "خلاصه‌ی پژوهشی (Exa Deep)", text: brief, via: "exa" });
   for (const x of Array.isArray(j?.results) ? j.results : []) {
     let host = ""; try { host = new URL(x.url).hostname.replace(/^www\./, ""); } catch { /* */ }
@@ -284,10 +300,11 @@ async function researchNotes(env: Env, q: string, sink: FoundImage[]): Promise<s
         if (seen.has(key)) continue;
         seen.add(key);
         const line = `- [${h.src} · ${h.via}] ${h.title}: ${h.text}`;
-        if (used + line.length > MAX_NOTES_CHARS) continue;
+        const isBrief = h.via === "exa" && h.src === "exa.ai"; // خلاصه‌ی Deep: بودجه‌ی جدا (EXA_BRIEF_MAX)
+        if (!isBrief && used + line.length > MAX_NOTES_CHARS) continue;
         lines.push(line);
         console.log("research-hit", h.via, h.src, "|", h.title.slice(0, 90));
-        used += line.length;
+        if (!isBrief) used += line.length;
       }
       if (!any) break;
     }
