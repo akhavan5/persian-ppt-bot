@@ -113,3 +113,8 @@ input[type=checkbox],input[type=radio]{width:auto}
 .cta .btn.ghost{color:var(--text)}
 section.card[id]{scroll-margin-top:80px}
 @media(max-width:560px){.pnav a{font-size:.82rem;padding:5px 10px}}
+
+/* ابزار پولی داخل صفحه (tool-embed.js + tools-ui.js): رنگ‌های tools-ui.js را به متغیرهای این سایت وصل می‌کند */
+#tool-root{--btn:var(--primary);--fg:var(--text);--hint:var(--muted);--sec:#f1f5fb;--danger:#d14343;margin:0 0 18px;scroll-margin-top:80px}
+#tool-root .card{margin:0 0 12px}
+#tool-root details>summary{font-size:1.05rem}

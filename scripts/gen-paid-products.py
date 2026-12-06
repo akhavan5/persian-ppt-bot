@@ -16,13 +16,16 @@
 import html
 import json
 import re
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from paid_seo_data import SEO  # noqa: E402
 
 SITE = "https://pptsaz.ir"
 MOD = "2026-12-06"
 OUT = Path(__file__).resolve().parent.parent / "public"
 BOT = "https://t.me/pptsaz_bot"
-APP = "/paid-tools.html"
 
 PRICE = "هر ۲ پردازش ۱ اعتبار است؛ پردازش اولِ هر دوتایی رایگان است و پردازش ناموفق حساب نمی‌شود."
 SHARED = "شمارنده‌ی پردازش بین هر چهار محصول (صدا به متن، متن به صدا، عکس به متن، ساخت عکس) مشترک است و با همان اعتبار ساخت ارائه کار می‌کند."
@@ -40,6 +43,7 @@ PRODUCTS = [
 P = {}
 
 P["speech-to-text"] = dict(
+    sub=[('telegram-voice-to-text', 'تبدیل ویس تلگرام به متن', 'ویس فورواردشده در ربات تلگرام، بله، روبیکا، ایتا و سروش\u200cپلاس'), ('meeting-transcription', 'پیاده\u200cسازی جلسه', 'متن جلسه با تفکیک گوینده، زمان و فهرست اقدام\u200cها')],
     tool="stt",
     title="تبدیل صدا به متن فارسی آنلاین | ویس، جلسه و فایل صوتی به متن (SRT)",
     desc="ویس تلگرام، فایل صوتی یا ضبط جلسه را به متن فارسی تبدیل کن؛ با زمان‌بندی، تفکیک گوینده، خلاصه‌ی هوشمند و خروجی SRT. پردازش اول رایگان.",
@@ -50,10 +54,6 @@ P["speech-to-text"] = dict(
     lead="ویس، فایل صوتی یا ضبط جلسه را بفرست و متن فارسی (یا انگلیسی) را با زمان‌بندی، تفکیک گوینده و خلاصه‌ی هوشمند تحویل بگیر؛ برای جزوه‌ی کلاس، صورت‌جلسه و زیرنویس ویدئو.",
     badges=["🎙 فارسی و انگلیسی", "👥 تفکیک گوینده", "🧠 خلاصه و اقدام‌ها", "🎬 زیرنویس SRT"],
     quick="فایل صوتی را آپلود کن (یا ویس را به ربات فوروارد کن)، زبان را انتخاب کن و «تبدیل به متن» را بزن؛ متن را کپی کن یا با txt، SRT و VTT بگیر. پردازش اول رایگان است و پردازش ناموفق حساب نمی‌شود.",
-    cta_h="صدایت را به متن تبدیل کن",
-    cta_p="ثبت‌نام لازم است.",
-    cta_btn="🎙 شروع تبدیل صدا به متن",
-    cta_url=APP + "?tool=stt",
     cta2=("🤖 ویس را در تلگرام بفرست", BOT),
     steps=[
         "وارد حساب شو و «صدا به متن» را باز کن (سایت، Mini App یا اپ اندروید و iOS).",
@@ -62,17 +62,6 @@ P["speech-to-text"] = dict(
         "«تبدیل به متن» را بزن؛ متن را کپی کن یا با فرمت txt، SRT و VTT بگیر.",
     ],
     sections=[
-        ("voice", "تبدیل ویس تلگرام، بله و ایتا به متن",
-         "<p>ویس طولانی گروه یا کلاس را لازم نیست گوش بدهی. در ربات <a href=\"" + BOT + "\">@pptsaz_bot</a> دستور <code>/tools</code> را بفرست و «صدا به متن» را انتخاب کن، یا ویس را مستقیم فوروارد کن؛ ربات می‌پرسد تبدیل شود یا نه و متن را همان‌جا در چت می‌فرستد (اگر بلند باشد به‌صورت فایل txt و زیرنویس SRT).</p>"
-         "<ul><li>همین کار در ربات بله، روبیکا، ایتا و سروش‌پلاس هم با <code>/tools</code> انجام می‌شود.</li>"
-         "<li>ویسی که خودت می‌فرستی ممکن است «موضوع ارائه» حساب شود، مگر اینکه ابتدا ابزار «صدا به متن» را از <code>/tools</code> انتخاب کرده باشی؛ در آن حالت تا ۱۰ دقیقه هر صدایی بفرستی به متن تبدیل می‌شود.</li>"
-         "<li>حجم هر فایل در ربات تا ۲۰ مگابایت است؛ فایل بزرگ‌تر را از سایت یا اپ (تا ۲۴ مگابایت) بفرست.</li></ul>"),
-        ("meeting", "پیاده‌سازی جلسه و مصاحبه با تفکیک گوینده",
-         "<p>نوع کار را روی «پیاده‌سازی جلسه» بگذار تا متن با برچسب «گوینده ۱، ۲، …» و زمان هر بند بیاید. با روشن‌کردن «خلاصه‌ی هوشمند»، خلاصه، نکات کلیدی، تصمیم‌ها و اقدام‌ها هم نوشته می‌شود و برای صورت‌جلسه آماده است.</p>"
-         "<ul><li>نام واقعی افراد را خودت جایگزین «گوینده ۱ و ۲» می‌کنی؛ جداسازی تقریبی است و در صحبت هم‌زمان یا صدای شبیه ممکن است اشتباه شود.</li>"
-         "<li>اصطلاح و نام خاص جلسه (تا ۲۰ مورد) را در «واژگان تخصصی» بنویس تا تشخیص دقیق‌تر شود.</li>"
-         "<li>مناسب مدیر و دبیر جلسه، پژوهشگری که مصاحبه پیاده می‌کند و دانشجوی تحصیلات تکمیلی.</li></ul>"
-         "<p><a class=\"btn sm\" href=\"" + APP + "?tool=stt&amp;mode=meeting\">شروع پیاده‌سازی جلسه</a></p>"),
         ("subtitle", "زیرنویس SRT و VTT برای ویدئو و پادکست",
          "<p>خروجی با زمان‌بندی را به‌صورت SRT یا VTT دانلود کن و در ادیتور ویدئو، یوتیوب یا پلیر بگذار. زیرنویس خودکار همیشه یک بار مرور می‌خواهد؛ نام‌ها، عددها و اصطلاح‌ها را بررسی کن.</p>"),
     ],
@@ -139,10 +128,6 @@ P["text-to-speech"] = dict(
     lead="متن را بنویس یا بچسبان و با صدای طبیعی زنانه یا مردانه، سبک و سرعت دلخواه به فایل صوتی تبدیل کن؛ برای روایت ویدئو و ریلز، کتاب صوتی، پیام تبلیغاتی و ارائه.",
     badges=["🗣 ۸ صدای طبیعی", "🎭 ۵ سبک گفتار", "⏩ سرعت قابل تنظیم", "🎧 دانلود MP3"],
     quick="متن را وارد کن (تا ۳۰۰۰ نویسه در هر بار)، صدا، سبک و سرعت را انتخاب کن و «ساخت صدا» را بزن؛ فایل را همان‌جا پخش یا دانلود کن. پردازش اول رایگان است و پردازش ناموفق حساب نمی‌شود.",
-    cta_h="متنت را به صدا تبدیل کن",
-    cta_p="ثبت‌نام لازم است.",
-    cta_btn="🗣 شروع تبدیل متن به صدا",
-    cta_url=APP + "?tool=tts",
     cta2=("🤖 استفاده در ربات تلگرام", BOT),
     steps=[
         "وارد حساب شو و «متن به صدا» را باز کن (سایت، Mini App یا اپ).",
@@ -215,6 +200,7 @@ P["text-to-speech"] = dict(
 )
 
 P["image-to-text"] = dict(
+    sub=[('handwriting-to-text', 'تبدیل دست\u200cنوشته به متن', 'ناخوانا با [؟] مشخص می\u200cشود'), ('table-image-to-excel', 'تبدیل عکس جدول به اکسل', 'فایل xlsx راست\u200cبه\u200cچپ با عدد واقعی')],
     tool="ocr",
     title="تبدیل عکس به متن فارسی (OCR) | PDF اسکن، دست‌نوشته و جدول به اکسل",
     desc="عکس جزوه، کتاب، دست‌نوشته یا PDF اسکن را به متن فارسی قابل‌ویرایش تبدیل کن و عکس جدول را به Excel راست‌به‌چپ بگیر. پردازش اول رایگان.",
@@ -225,10 +211,6 @@ P["image-to-text"] = dict(
     lead="از جزوه، کتاب، برگه یا دست‌نوشته عکس بگیر یا PDF اسکن را بده و متن قابل‌ویرایش فارسی (و انگلیسی) تحویل بگیر؛ عکس جدول را هم به فایل Excel تبدیل کن.",
     badges=["📷 عکس و PDF اسکن", "✍️ دست‌نوشته", "📊 جدول به اکسل", "🔢 تبدیل ارقام"],
     quick="عکس یا PDF اسکن را آپلود کن، نوع کار (متن، جزوه، دست‌نوشته یا جدول) را انتخاب کن و «تبدیل به متن» را بزن؛ متن را کپی یا با txt بگیر و جدول را به‌صورت xlsx دانلود کن. پردازش اول رایگان است و پردازش ناموفق حساب نمی‌شود.",
-    cta_h="عکس را به متن تبدیل کن",
-    cta_p="ثبت‌نام لازم است.",
-    cta_btn="📷 شروع تبدیل عکس به متن",
-    cta_url=APP + "?tool=ocr",
     cta2=("🤖 عکس را در تلگرام بفرست", BOT),
     steps=[
         "وارد حساب شو و «عکس و PDF اسکن به متن» را باز کن.",
@@ -238,16 +220,9 @@ P["image-to-text"] = dict(
     ],
     sections=[
         ("photo", "عکس، جزوه و صفحه‌ی کتاب به متن",
-         "<p>در حالت «عکس به متن» متن عکس خوانده می‌شود؛ در حالت «جزوه و کتاب» ساختار هم حفظ می‌شود: هر سرفصل و هر آیتم فهرست در یک خط، فرمول و اصطلاح انگلیسی بدون تغییر، و جدول‌ها سطربه‌سطر با جداکننده. «یکپارچه‌سازی خط‌ها» خط‌های شکسته‌ی یک پاراگراف را می‌چسباند و سرفصل و فهرست را جدا نگه می‌دارد.</p>"
-         "<p><a class=\"btn sm\" href=\"" + APP + "?tool=ocr&amp;mode=notes\">شروع با حالت جزوه و کتاب</a></p>"),
-        ("handwriting", "تبدیل دست‌نوشته به متن",
-         "<p>یادداشت، جزوه‌ی دست‌نویس یا نامه را عکس بگیر و متن تایپ‌شده بگیر. کلمه‌ی ناخوانا یا مشکوک حدس زده نمی‌شود و با <strong>[؟]</strong> مشخص می‌شود تا نام، عدد یا کلمه‌ای اشتباه جا نیفتد؛ جاهای [؟] را با عکس اصلی تطبیق بده. خط خوانا، نور کافی و عکس صاف نتیجه را بهتر می‌کند و خط خیلی شکسته خطای زیاد دارد.</p>"
-         "<p><a class=\"btn sm\" href=\"" + APP + "?tool=ocr&amp;mode=handwriting\">شروع تبدیل دست‌نوشته</a></p>"),
+         "<p>در حالت «عکس به متن» متن عکس خوانده می‌شود؛ در حالت «جزوه و کتاب» ساختار هم حفظ می‌شود: هر سرفصل و هر آیتم فهرست در یک خط، فرمول و اصطلاح انگلیسی بدون تغییر، و جدول‌ها سطربه‌سطر با جداکننده. «یکپارچه‌سازی خط‌ها» خط‌های شکسته‌ی یک پاراگراف را می‌چسباند و سرفصل و فهرست را جدا نگه می‌دارد.</p>"),
         ("pdf-scan", "PDF اسکن‌شده به متن",
          "<p>صفحه‌های PDF اسکن‌شده (تا ۲۰ صفحه‌ی اول، حجم تا ۲۴ مگابایت) پشت‌سرهم و با سرتیتر «صفحه n» خوانده می‌شود. PDFهایی که خودشان متن قابل‌انتخاب دارند معمولاً OCR نمی‌خواهند؛ متنشان را با <a href=\"/tools/pdf/extract-pdf-text\">استخراج متن PDF (رایگان)</a> بردار.</p>"),
-        ("table", "عکس جدول به اکسل",
-         "<p>عکس جدول (فاکتور، لیست نمرات، گزارش یا برگه‌ی کاغذی) را بفرست و فایل xlsx راست‌به‌چپ با سرتیتر رنگی و ثابت و فیلتر بگیر. با «عدد اکسل» سلول‌های عددی (حتی با ارقام فارسی و جداکننده‌ی هزارگان) عدد واقعی می‌شوند تا جمع و فرمول کار کند؛ کد، شماره‌ی موبایل و مقدارهای با صفر اول متن می‌مانند. مقدار سلول ادغام‌شده در سلول‌های پوشش‌داده‌شده تکرار می‌شود و جدول چندصفحه‌ای را از PDF اسکن می‌دهی.</p>"
-         "<p><a class=\"btn sm\" href=\"" + APP + "?tool=ocr&amp;mode=table\">شروع تبدیل جدول به اکسل</a></p>"),
     ],
     table=[
         ("ورودی", "عکس jpg، png یا webp؛ PDF اسکن تا ۲۰ صفحه‌ی اول"),
@@ -303,6 +278,7 @@ P["image-to-text"] = dict(
 )
 
 P["ai-image-generator"] = dict(
+    sub=[('ai-photo-editor', 'ویرایش عکس با هوش مصنوعی', 'پس\u200cزمینه\u200cی محصول و مبله\u200cکردن مجازی اتاق'), ('persian-poster-maker', 'ساخت پوستر با متن فارسی', '۱۰ قالب با متن فارسی درست')],
     tool="img",
     title="ساخت عکس با هوش مصنوعی فارسی | تولید، ویرایش عکس و پوستر با متن فارسی",
     desc="تصویر را فارسی توصیف کن و بساز؛ پس‌زمینه‌ی عکس محصول را عوض کن، اتاق خالی را مبله کن و پوستر با متن فارسی درست بگیر. پردازش اول رایگان.",
@@ -313,10 +289,6 @@ P["ai-image-generator"] = dict(
     lead="تصویر را به فارسی توصیف کن و بساز؛ پس‌زمینه‌ی عکس محصول را عوض کن، اتاق خالی را مبله کن و پوستر و استوری با متن فارسی درست و خوانا بگیر.",
     badges=["🎨 ۸ سبک", "🖌 ویرایش عکس", "📣 ۱۰ قالب پوستر", "🔤 متن فارسی درست"],
     quick="توضیح عکس را بنویس، سبک و نسبت را انتخاب کن و «ساخت عکس» را بزن. برای ویرایش، عکس را بده و تغییر را بنویس؛ برای پوستر، قالب را انتخاب کن تا متن فارسی با فونت وزیرمتن روی پس‌زمینه‌ی هوش‌مصنوعی بنشیند. پردازش اول رایگان است و پردازش ناموفق حساب نمی‌شود.",
-    cta_h="عکس و پوستر بساز",
-    cta_p="ثبت‌نام لازم است.",
-    cta_btn="🎨 شروع ساخت عکس",
-    cta_url=APP + "?tool=img",
     cta2=("🤖 استفاده در ربات تلگرام", BOT),
     steps=[
         "وارد حساب شو و «تولید عکس» را باز کن؛ یکی از سه حالت ساخت عکس، ویرایش عکس یا پوستر را بزن.",
@@ -328,18 +300,6 @@ P["ai-image-generator"] = dict(
         ("generate", "ساخت عکس از توضیح فارسی",
          "<p>توضیح را فارسی یا انگلیسی بنویس (تا ۶۰۰ نویسه). با گزینه‌ی «بهبود خودکار»، توضیح تو به یک پرامپت انگلیسی دقیق‌تر (سوژه، محیط، نور، رنگ) تبدیل می‌شود و پرامپت نهایی را هم می‌بینی و می‌توانی کپی کنی. هشت سبک داری: خودکار، عکس واقع‌گرایانه، تصویرسازی، انیمه و کارتونی، آبرنگ و نقاشی، سه‌بعدی، مینیمال و فلت و تصویر ارائه؛ و پنج نسبت: مربع، افقی ۱۶:۹ و ۴:۳، عمودی ۹:۱۶ و ۳:۴ (اندازه‌ی دقیق به مدل فعال بستگی دارد).</p>"
          "<p><strong>نکته:</strong> نوشتن متن فارسی داخل عکس در این حالت قابل‌اعتماد نیست؛ برای متن از حالت پوستر پایین استفاده کن.</p>"),
-        ("edit", "ویرایش عکس: پس‌زمینه‌ی محصول و مبله‌کردن مجازی",
-         "<p>عکس را بده و بگو چه تغییری بدهد. حالت‌های آماده: پس‌زمینه‌ی استودیویی، پس‌زمینه‌ی سفید (مناسب آگهی در دیوار و ترب و مارکت‌پلیس)، پس‌زمینه‌ی خانه و آشپزخانه (لایف‌استایل) و مبله‌کردن اتاق خالی؛ یا «دستور دلخواه» را فارسی یا انگلیسی بنویس.</p>"
-         "<ul><li>در مبله‌کردن، دیوار، پنجره، کف و زاویه‌ی دوربین ثابت می‌ماند و مبل، میز، فرش و گیاه اضافه می‌شود؛ در آگهی ذکر کن که عکس مجازی است.</li>"
-         "<li>دستور آماده طوری نوشته شده که شکل، رنگ و لوگوی محصول عوض نشود، ولی تضمین صددرصد نیست؛ لوگو و متن روی بسته را در نتیجه بررسی کن.</li>"
-         "<li>ورودی jpg، png یا webp تا ۴ مگابایت؛ نسبت عکس تو حفظ می‌شود و ضلع بزرگ خروجی تا ۱۳۴۴ پیکسل است.</li></ul>"
-         "<p><a class=\"btn sm\" href=\"" + APP + "?tool=img&amp;mode=edit\">شروع ویرایش عکس</a></p>"),
-        ("poster", "پوستر، پست و استوری با متن فارسی درست",
-         "<p>مدل‌های ساخت تصویر حروف فارسی را جدا، وارونه یا اشتباه می‌نویسند. اینجا پس‌زمینه را هوش مصنوعی بدون متن می‌سازد و متن تو با فونت وزیرمتن، متصل و راست‌به‌چپ روی آن می‌نشیند. ده قالب داری: شب یلدا، نوروز، ماه رمضان، حراج استوری، تخفیف درصدی، بنر فروشگاه، منوی کافه، معرفی محصول با قیمت، آگهی املاک و لوگو.</p>"
-         "<ul><li>متن هر فیلد (عنوان، زیرعنوان، قیمت و …) تا ۶۰ نویسه است؛ اگر بلندتر باشد اندازه‌ی فونت خودکار کوچک می‌شود.</li>"
-         "<li>رنگ و جای متن هر قالب ثابت است؛ با «توضیح اضافه برای پس‌زمینه» (مثلاً «آبی و طلایی») فقط پس‌زمینه را تغییر می‌دهی.</li>"
-         "<li>نسبت‌ها بسته به قالب: مربع، ۴:۵، افقی ۱۶:۹ و استوری ۹:۱۶.</li></ul>"
-         "<p><a class=\"btn sm\" href=\"" + APP + "?tool=img&amp;mode=poster\">شروع ساخت پوستر</a></p>"),
     ],
     table=[
         ("ساخت عکس", "توضیح فارسی یا انگلیسی تا ۶۰۰ نویسه؛ ۸ سبک؛ ۵ نسبت تصویر؛ بهبود خودکار پرامپت"),
@@ -444,6 +404,9 @@ def render(slug: str, d: dict) -> str:
     badges = "".join(f"<li>{esc(b)}</li>" for b in d["badges"])
     fh, fp, fb, fu = d["final"]
     c2t, c2u = d["cta2"]
+    sub = d.get("sub", [])
+    toc_sub = '<a href="#uses">کاربردهای تخصصی</a>' if sub else ""
+    sub_html = ('<section class="card" id="uses"><h2>کاربردهای تخصصی این ابزار</h2><ul>' + "".join(f'<li><a href="/{u}">{esc(t)}</a>: {esc(b)}</li>' for u, t, b in sub) + "</ul></section>\n") if sub else ""
     foot_products = "".join(f'<a href="/{s}">{nm}</a>' for s, nm, _ in PRODUCTS)
 
     return f"""<!doctype html>
@@ -482,9 +445,9 @@ gtag('js',new Date());gtag('config','G-7W4KTFJGE9');
 <section class="hero"><h1><em>{esc(d["h1"])}</em></h1><p class="lead">{esc(d["lead"])}</p>
 <ul class="badges" aria-label="ویژگی‌ها">{badges}</ul></section>
 <p class="quick"><strong>پاسخ کوتاه:</strong> {esc(d["quick"])}</p>
-<div class="cta" style="margin:14px 0"><strong style="font-size:1.1rem">{esc(d["cta_h"])}</strong><p>{esc(d["cta_p"])} {esc(PRICE)}</p><a class="btn" href="{d["cta_url"]}">{esc(d["cta_btn"])}</a> <a class="btn ghost" href="{c2u}" rel="noopener">{esc(c2t)}</a></div>
-<nav class="toc" aria-label="فهرست این صفحه">{toc}<a href="#how">چطور استفاده کنم؟</a><a href="#pricing">قیمت</a><a href="#faq">پرسش‌های متداول</a></nav>
-{secs}<section class="card" id="how"><h2>چطور استفاده کنم؟</h2><ol>{steps}</ol></section>
+<section id="tool"><h2 style="margin:0 0 8px;font-size:1.15rem">{esc(d["name"])}؛ همین‌جا امتحان کن</h2><div id="tool-root" data-tool="{d["tool"]}"><div class="card" style="text-align:center"><p style="margin:0">در حال بارگذاری ابزار…</p><noscript><p>برای اجرای ابزار جاوااسکریپت لازم است. <a href="/?login=tool&amp;next=/{slug}">ورود / ثبت‌نام</a></p></noscript></div></div><p class="muted" style="margin:0 0 6px">{esc(PRICE)} <a href="{c2u}" rel="noopener">{esc(c2t)}</a></p></section>
+<nav class="toc" aria-label="فهرست این صفحه">{toc}{toc_sub}<a href="#how">چطور استفاده کنم؟</a><a href="#pricing">قیمت</a><a href="#faq">پرسش‌های متداول</a></nav>
+{secs}{sub_html}<section class="card" id="how"><h2>چطور استفاده کنم؟</h2><ol>{steps}</ol></section>
 <section class="card"><h2>امکانات و مشخصات</h2><div class="tablewrap"><table><thead><tr><th>امکان</th><th>توضیح</th></tr></thead><tbody>
 {rows}</tbody></table></div></section>
 <section class="card"><h2>این محصول به چه کاری می‌آید؟</h2><ul>{who}</ul></section>
@@ -493,6 +456,82 @@ gtag('js',new Date());gtag('config','G-7W4KTFJGE9');
 {faq}</section>
 <section class="card"><h2>محصولات و صفحه‌های مرتبط</h2><ul>{rel}</ul></section>
 <div class="cta"><strong style="font-size:1.1rem">{esc(fh)}</strong><p>{esc(fp)}</p><a class="btn" href="{fu}">{esc(fb)}</a></div>
+</main>
+<footer><div class="wrap"><a class="brand" href="/"><i>📊</i><span>پاورپوینت‌ساز فارسی</span></a><p>از یک موضوع ساده تا ارائه‌ای کامل و آماده‌ی نمایش؛ فارسی، راست‌به‌چپ و قابل‌ویرایش.</p><nav class="fnav" aria-label="پیوندها"><a href="/#features">ویژگی‌ها</a><a href="/#pricing">تعرفه</a>{foot_products}<a href="/tools">ابزارهای رایگان</a><a href="/blog">وبلاگ</a><a href="/telegram-bot">ربات تلگرام</a><a href="/#contact">تماس با ما</a></nav></div></footer>
+<script src="/tool-embed.js" defer></script>
+</body>
+</html>
+"""
+
+
+def render_seo(slug: str, d: dict) -> str:
+    """صفحه‌ی سئوی یک ابزار: ابزار را اجرا نمی‌کند؛ محتوای کامل می‌دهد و با دکمه به صفحه‌ی ابزار می‌برد"""
+    url = f"{SITE}/{slug}"
+    par = P[d["parent"]]
+    purl = f"{SITE}/{d['parent']}"
+    graph = [
+        {"@type": "WebPage", "@id": url, "url": url, "name": d["title"], "inLanguage": "fa-IR", "dateModified": MOD,
+         "isPartOf": {"@id": f"{SITE}/#website"}, "about": {"@id": f"{purl}#app"}},
+        {"@type": "BreadcrumbList", "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "پاورپوینت‌ساز فارسی", "item": f"{SITE}/"},
+            {"@type": "ListItem", "position": 2, "name": par["name"], "item": purl},
+            {"@type": "ListItem", "position": 3, "name": d["name"], "item": url}]},
+        {"@type": "FAQPage", "mainEntity": [
+            {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": strip(a)}} for q, a in d["faq"]]},
+        {"@type": "HowTo", "name": f"چطور {d['name']}؟", "inLanguage": "fa-IR",
+         "step": [{"@type": "HowToStep", "position": i + 1, "text": t} for i, t in enumerate(d["steps"])]},
+    ]
+    ld = jl({"@context": "https://schema.org", "@graph": graph})
+    pnav = "".join('<a href="/%s"%s>%s %s</a>' % (x, ' aria-current="page"' if x == d["parent"] else "", ic, nm) for x, nm, ic in PRODUCTS)
+    secs = "".join(f'<section class="card" id="{i}"><h2>{h}</h2>{b}</section>\n' for i, h, b in d["sections"])
+    steps = "".join(f"<li>{esc(t)}</li>" for t in d["steps"])
+    who = "".join(f"<li>{esc(w)}</li>" for w in d["who"])
+    faq = "".join(f"<details><summary>{esc(q)}</summary><p>{esc(a)}</p></details>\n" for q, a in d["faq"])
+    rel = "".join(f'<li><a href="{u}">{esc(t)}</a>: {esc(b)}</li>' for u, t, b in d["related"])
+    c2 = f' <a class="btn ghost" href="{d["cta2"][1]}" rel="noopener">{esc(d["cta2"][0])}</a>' if d.get("cta2") else ""
+    foot_products = "".join(f'<a href="/{x}">{nm}</a>' for x, nm, _ in PRODUCTS)
+    return f"""<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-7W4KTFJGE9"></script>
+<script>
+window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}
+gtag('js',new Date());gtag('config','G-7W4KTFJGE9');
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{esc(d["title"])}</title>
+<meta name="description" content="{esc(d["desc"])}">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="theme-color" content="#2563eb">
+<link rel="canonical" href="{url}">
+<link rel="alternate" hreflang="fa-IR" href="{url}">
+<link rel="alternate" hreflang="x-default" href="{url}">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<meta property="og:type" content="website"><meta property="og:locale" content="fa_IR"><meta property="og:site_name" content="پاورپوینت‌ساز فارسی">
+<meta property="og:title" content="{esc(d["og_title"])}"><meta property="og:description" content="{esc(d["desc"])}"><meta property="og:url" content="{url}">
+<meta property="og:image" content="{SITE}/og-image.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{esc(d["og_title"])} | پاورپوینت‌ساز فارسی">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{esc(d["og_title"])}"><meta name="twitter:description" content="{esc(d["desc"])}">
+<link rel="preload" href="/fonts/Vazirmatn-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/tools/tools.css">
+<script type="application/ld+json">{ld}</script>
+</head>
+<body>
+<header class="top"><div class="wrap in"><a class="brand" href="/" aria-label="پاورپوینت‌ساز فارسی"><i>📊</i><span>پاورپوینت‌ساز فارسی</span></a><nav class="links" aria-label="منوی اصلی"><a href="/#features">ویژگی‌ها</a><a href="/#smart-tools">ابزارهای هوشمند</a><a href="/tools">ابزارهای رایگان</a><a href="/#pricing">تعرفه</a><a href="/blog">وبلاگ</a><a href="/#contact">تماس با ما</a></nav><a class="btn sm" href="/">✨ ساخت پاورپوینت</a></div></header>
+<main class="wrap">
+<nav class="crumb" aria-label="مسیر"><a href="/">پاورپوینت‌ساز</a> › <a href="/{d["parent"]}">{esc(par["name"])}</a> › {esc(d["name"])}</nav>
+<nav class="pnav" aria-label="ابزارهای هوشمند">{pnav}</nav>
+<section class="hero"><h1><em>{esc(d["h1"])}</em></h1><p class="lead">{esc(d["lead"])}</p></section>
+<p class="quick"><strong>پاسخ کوتاه:</strong> {esc(d["quick"])}</p>
+<div class="cta" style="margin:14px 0"><strong style="font-size:1.1rem">همین حالا امتحان کن</strong><p>{esc(PRICE)}</p><a class="btn" href="{d["cta_link"]}">{esc(d["cta_text"])}</a>{c2}</div>
+{secs}<section class="card" id="how"><h2>چطور استفاده کنم؟</h2><ol>{steps}</ol></section>
+<section class="card"><h2>این صفحه به چه کسی کمک می‌کند؟</h2><ul>{who}</ul></section>
+<section class="card" id="pricing"><h2>قیمت</h2><p><strong>{esc(PRICE)}</strong></p><p>{esc(SHARED)} اعتبار را از بخش <a href="/#pricing">تعرفه‌ها</a> تهیه کن. همه‌ی امکانات و محدودیت‌ها در <a href="/{d["parent"]}">صفحه‌ی {esc(par["short"])}</a> آمده است.</p></section>
+<section class="card" id="faq"><h2>پرسش‌های متداول</h2>
+{faq}</section>
+<section class="card"><h2>صفحه‌های مرتبط</h2><ul><li><a href="/{d["parent"]}#tool">{esc(par["name"])}</a>: خودِ ابزار و همه‌ی امکاناتش</li>{rel}</ul></section>
 </main>
 <footer><div class="wrap"><a class="brand" href="/"><i>📊</i><span>پاورپوینت‌ساز فارسی</span></a><p>از یک موضوع ساده تا ارائه‌ای کامل و آماده‌ی نمایش؛ فارسی، راست‌به‌چپ و قابل‌ویرایش.</p><nav class="fnav" aria-label="پیوندها"><a href="/#features">ویژگی‌ها</a><a href="/#pricing">تعرفه</a>{foot_products}<a href="/tools">ابزارهای رایگان</a><a href="/blog">وبلاگ</a><a href="/telegram-bot">ربات تلگرام</a><a href="/#contact">تماس با ما</a></nav></div></footer>
 </body>
@@ -504,6 +543,9 @@ def main() -> None:
     for slug, d in P.items():
         (OUT / f"{slug}.html").write_text(render(slug, d), encoding="utf-8")
         print("wrote", f"public/{slug}.html")
+    for slug, d in SEO.items():
+        (OUT / f"{slug}.html").write_text(render_seo(slug, d), encoding="utf-8")
+        print("wrote", f"public/{slug}.html (سئو)")
 
 
 if __name__ == "__main__":

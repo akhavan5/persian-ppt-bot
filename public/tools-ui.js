@@ -50,6 +50,17 @@
     try { var sv = JSON.parse(localStorage.getItem("pt_opts") || "{}"); if (sv.lang) S.lang = sv.lang; S.spk = !!sv.spk; S.sum = !!sv.sum; S.terms = String(sv.terms || "").slice(0, 600); if (typeof sv.ts === "boolean") S.ts = sv.ts; } catch (e) {}
     try { var sv2 = JSON.parse(localStorage.getItem("pt_tts") || "{}"); ["voice", "style", "pace", "lang"].forEach(function (k) { if (sv2[k]) S.t[k] = sv2[k]; }); } catch (e) {}
     try { var sv3 = JSON.parse(localStorage.getItem("pt_ocr") || "{}"); if (sv3.mode) S.o.mode = sv3.mode; if (sv3.digits) S.o.digits = sv3.digits; S.o.reflow = !!sv3.reflow; if (typeof sv3.numbers === "boolean") S.o.numbers = sv3.numbers; } catch (e) {}
+    // مهمان (صفحه‌ی اختصاصی هر ابزار): همه‌ی گزینه‌ها دیده می‌شود و فقط با زدن دکمه‌ی اجرا ورود خواسته می‌شود؛ متن‌های نوشته‌شده بعد از ورود برمی‌گردند
+    function guestGate() {
+      if (!(S.info && S.info.guest)) return false;
+      try { sessionStorage.setItem("ptDraft", JSON.stringify({ t: S.t.text, p: S.i.prompt, e: S.i.editPrompt, x: S.i.extra })); } catch (e) {}
+      if (opts.onNeedLogin) opts.onNeedLogin();
+      return true;
+    }
+    try {
+      var dr = JSON.parse(sessionStorage.getItem("ptDraft") || "null"); sessionStorage.removeItem("ptDraft");
+      if (dr) { S.t.text = String(dr.t || "").slice(0, 3000); S.i.prompt = String(dr.p || "").slice(0, 600); S.i.editPrompt = String(dr.e || "").slice(0, 600); S.i.extra = String(dr.x || "").slice(0, 200); }
+    } catch (e) {}
     // لینک مستقیم از صفحه‌ی هر محصول (/paid-tools.html?tool=stt|tts|ocr|img&mode=…): همان کارت باز شود و حالت درست انتخاب شود
     (function () {
       var ot = opts.tool, om = opts.mode;
@@ -68,8 +79,10 @@
 
     var head = el("div", "card");
     var balance = el("div", "muted");
-    head.appendChild(el("h2", null, "🛠 ابزارها"));
-    head.appendChild(el("div", "muted", "ابزارهای هوشمند با همان اعتبار ساخت ارائه. هر ۲ پردازش = ۱ اعتبار؛ پردازش ناموفق حساب نمی‌شود."));
+    if (!opts.only) {
+      head.appendChild(el("h2", null, "🛠 ابزارها"));
+      head.appendChild(el("div", "muted", "ابزارهای هوشمند با همان اعتبار ساخت ارائه. هر ۲ پردازش = ۱ اعتبار؛ پردازش ناموفق حساب نمی‌شود."));
+    }
     head.appendChild(balance);
     root.appendChild(head);
 
@@ -77,6 +90,7 @@
 
     function showBalance() {
       var i = S.info; if (!i) return;
+      if (i.guest) { balance.textContent = "🔓 همه‌ی گزینه‌ها را ببین؛ برای اجرا وارد شو یا ثبت‌نام کن (پردازش اول رایگان است)."; return; }
       balance.textContent = i.unlimited ? "💳 اعتبار شما نامحدود است."
         : "💳 اعتبار: " + fa(i.credits);
       if (opts.onBalance) try { opts.onBalance(i); } catch (e) {}
@@ -97,6 +111,7 @@
     function draw() {
       box.textContent = "";
       (S.info.tools || []).forEach(function (t) {
+        if (opts.only && t.id !== opts.only) return; // صفحه‌ی اختصاصی هر ابزار (tool-embed.js): فقط همان یک ابزار
         var d = t.id === "tts" ? ttsCard(t) : t.id === "ocr" ? ocrCard(t) : t.id === "img" ? imgCard(t) : sttCard(t);
         d.open = !!S.open[t.id];
         d.addEventListener("toggle", function () { S.open[t.id] = d.open; });
@@ -370,7 +385,7 @@
       return d;
     }
 
-    async function startImg() {
+    async function startImg() { if (guestGate()) return;
       var I = S.i, mode = I.mode;
       if (I.busy) return;
       I.busy = true; I.result = null; I.err = null; if (I.url) { URL.revokeObjectURL(I.url); I.url = ""; } draw();
@@ -529,7 +544,7 @@
       return d;
     }
 
-    async function startOcr() {
+    async function startOcr() { if (guestGate()) return;
       var O = S.o; if (O.busy || !O.blob) return;
       O.busy = true; O.result = null; O.err = null; draw();
       var mode = O.mode;
@@ -615,7 +630,7 @@
       return d;
     }
 
-    async function startTts() {
+    async function startTts() { if (guestGate()) return;
       var T = S.t; if (T.busy || T.text.trim().length < 2) return;
       T.busy = true; T.result = null; T.err = null; if (T.url) { URL.revokeObjectURL(T.url); T.url = ""; } draw();
       try {
@@ -712,7 +727,7 @@
       return segs.map(function (g, i) { return (vtt ? "" : (i + 1) + "\n") + stamp(g.s, vtt) + " --> " + stamp(Math.max(g.e, g.s + 0.5), vtt) + "\n" + g.t + "\n"; }).join("\n");
     }
 
-    async function start() {
+    async function start() { if (guestGate()) return;
       if (S.busy || !S.blob) return;
       S.busy = true; S.result = null; S.err = null; draw();
       var kind = S.kind;

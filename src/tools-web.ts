@@ -28,9 +28,11 @@ const err = (message: string, status = 400, extra: Record<string, unknown> = {})
 
 const GENERIC = "تبدیل صدا به متن ناموفق بود؛ چند لحظه بعد دوباره امتحان کن. پردازشی از اعتبارت کم نشد.";
 
-export async function toolsInfo(env: Env, user: WebUser): Promise<Response> {
-  const st = await toolStatus(env, user.id);
+/** user=null: مهمان. کاتالوگ عمومی است (صفحه‌ی هر ابزار پولی آن را قبل از ورود نشان می‌دهد؛ ورود فقط هنگام زدن دکمه‌ی اجرا خواسته می‌شود). */
+export async function toolsInfo(env: Env, user: WebUser | null): Promise<Response> {
+  const st = user ? await toolStatus(env, user.id) : { runsLeft: 1, unlimited: false, credits: 0 };
   return json({
+    guest: !user,
     perCredit: TOOL_RUNS_PER_CREDIT,
     priceNote: TOOL_PRICE_NOTE,
     maxBytes: TOOL_MAX_BYTES,

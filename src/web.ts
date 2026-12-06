@@ -204,6 +204,8 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     if (!user) return pv[2] ? Response.redirect(`${url.origin}/`, 303) : err("ابتدا وارد شو.", 401);
     return pv[2] ? preview(env, user, pv[1]) : previewImage(env, user, pv[1], Number(pv[3]));
   }
+  // کاتالوگ ابزارهای پولی برای مهمان هم باز است (فقط اطلاعات عمومی)؛ اجرای هر ابزار همچنان ورود می‌خواهد
+  if (!user && path === "/api/tools" && method === "GET") return toolsInfo(env, null);
   if (!user) return err("ابتدا وارد شو.", 401);
 
   // خروجی PDF ارائه برای اپ اندروید (و هر کلاینت وب): فایل PDF ساخته/ذخیره‌شده را مستقیم برمی‌گرداند
