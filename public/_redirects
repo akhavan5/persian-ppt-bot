@@ -1,0 +1,12 @@
+# ابزارهای پولی از زیرمجموعه‌ی /tools (ابزارهای رایگان) به چهار صفحه‌ی مستقل محصول منتقل شدند؛ ۳۰۱ دائمی
+# (Cloudflare Workers Static Assets این فایل را پیش از سرو فایل‌ها اجرا می‌کند؛ نیازی به تغییر Worker نیست)
+/tools/speech-to-text            /speech-to-text           301
+/tools/telegram-voice-to-text    /speech-to-text#voice     301
+/tools/meeting-transcription     /speech-to-text#meeting   301
+/tools/text-to-speech            /text-to-speech           301
+/tools/image-to-text             /image-to-text            301
+/tools/handwriting-to-text       /image-to-text#handwriting 301
+/tools/table-image-to-excel      /image-to-text#table      301
+/tools/ai-image-generator        /ai-image-generator       301
+/tools/ai-photo-editor           /ai-image-generator#edit  301
+/tools/persian-poster-maker      /ai-image-generator#poster 301

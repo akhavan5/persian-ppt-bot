@@ -102,3 +102,14 @@ input[type=checkbox],input[type=radio]{width:auto}
 .cat{margin:26px 0 10px;font-size:1.25rem}
 .grid.sm .card{padding:16px}.grid.sm h3{margin:0 0 4px;font-size:1rem}.grid.sm h3 a{color:var(--text);text-decoration:none}.grid.sm h3 a:hover{color:var(--primary)}.grid.sm .ic{font-size:1.5rem}
 @media(max-width:560px){.fitem .muted{display:none}}
+
+/* صفحه‌های محصولِ هوشمند (/speech-to-text، /text-to-speech، /image-to-text، /ai-image-generator): سوئیچ بین چهار محصول و فهرست صفحه */
+.pnav{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0 0}
+.pnav a{display:inline-block;padding:6px 14px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--text);text-decoration:none;font-size:.9rem}
+.pnav a:hover{border-color:var(--primary);color:var(--primary)}
+.pnav a[aria-current=page]{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:700}
+.toc{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 16px;font-size:.9rem}
+.toc a{text-decoration:none}.toc a:hover{text-decoration:underline}
+.cta .btn.ghost{color:var(--text)}
+section.card[id]{scroll-margin-top:80px}
+@media(max-width:560px){.pnav a{font-size:.82rem;padding:5px 10px}}

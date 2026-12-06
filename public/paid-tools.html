@@ -41,12 +41,14 @@ a{color:var(--btn)}
   }
   function toast(m) { alert(m); }
   request("/api/me", { headers: { accept: "application/json" } }).then(function (r) { return r.json(); }).then(function (d) {
-    if (!d || !d.user) { note("برای استفاده از ابزارها اول وارد حساب خودت شو.", inApp ? null : { href: "/", text: "ورود به سایت" }); return; }
+    if (!d || !d.user) { note("برای استفاده از ابزارها اول وارد حساب خودت شو؛ بعد از ورود به همین‌جا برمی‌گردی.", inApp ? null : { href: "/?login=tool&next=" + encodeURIComponent(location.pathname + location.search), text: "ورود / ثبت‌نام" }); return; }
     root.textContent = "";
     PPTools.mount(root, {
       request: request,
       record: q.get("app") !== "android", // ضبط داخل WebView اندروید نیاز به مجوز میکروفون جدا دارد؛ فعلاً فقط انتخاب فایل
       toast: toast,
+      tool: q.get("tool") || "",
+      mode: q.get("mode") || "",
       onNeedCredit: function () { if (inApp) toast("برای افزایش اعتبار به تب «حساب» برو."); else location.href = "/#pricing"; },
     });
   }).catch(function () { note("ارتباط با سرور برقرار نشد؛ اینترنتت را بررسی کن و دوباره امتحان کن."); });

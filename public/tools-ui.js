@@ -50,6 +50,14 @@
     try { var sv = JSON.parse(localStorage.getItem("pt_opts") || "{}"); if (sv.lang) S.lang = sv.lang; S.spk = !!sv.spk; S.sum = !!sv.sum; S.terms = String(sv.terms || "").slice(0, 600); if (typeof sv.ts === "boolean") S.ts = sv.ts; } catch (e) {}
     try { var sv2 = JSON.parse(localStorage.getItem("pt_tts") || "{}"); ["voice", "style", "pace", "lang"].forEach(function (k) { if (sv2[k]) S.t[k] = sv2[k]; }); } catch (e) {}
     try { var sv3 = JSON.parse(localStorage.getItem("pt_ocr") || "{}"); if (sv3.mode) S.o.mode = sv3.mode; if (sv3.digits) S.o.digits = sv3.digits; S.o.reflow = !!sv3.reflow; if (typeof sv3.numbers === "boolean") S.o.numbers = sv3.numbers; } catch (e) {}
+    // لینک مستقیم از صفحه‌ی هر محصول (/paid-tools.html?tool=stt|tts|ocr|img&mode=…): همان کارت باز شود و حالت درست انتخاب شود
+    (function () {
+      var ot = opts.tool, om = opts.mode;
+      if (ot === "stt" || ot === "tts" || ot === "ocr" || ot === "img") S.open[ot] = true;
+      if (ot === "stt" && om === "meeting") S.kind = "meeting";
+      if (ot === "ocr" && /^(text|notes|handwriting|table)$/.test(om || "")) S.o.mode = om;
+      if (ot === "img" && /^(gen|edit|poster)$/.test(om || "")) S.i.mode = om;
+    })();
     function saveOcr() { try { localStorage.setItem("pt_ocr", JSON.stringify({ mode: S.o.mode, digits: S.o.digits, reflow: S.o.reflow, numbers: S.o.numbers })); } catch (e) {} }
     try { var sv4 = JSON.parse(localStorage.getItem("pt_img") || "{}"); if (sv4.style) S.i.style = sv4.style; if (sv4.aspect) S.i.aspect = sv4.aspect; if (typeof sv4.enhance === "boolean") S.i.enhance = sv4.enhance; } catch (e) {}
     function saveImg() { try { localStorage.setItem("pt_img", JSON.stringify({ style: S.i.style, aspect: S.i.aspect, enhance: S.i.enhance })); } catch (e) {} }
