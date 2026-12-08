@@ -13,6 +13,15 @@
  *   • با ۴۲۹ «daily_budget» یا خطای کلید (۴۰۱/۴۰۳) تا نیمه‌شب UTC (یا یک ساعت) خاموش می‌شود
  * طبق قوانین OpenAlex هر برنامه فقط یک کلید رایگان داشته باشد (چرخش چند کلید رایگان ممنوع است)؛ برای ظرفیت بیشتر، اعتبار پیش‌پرداخت روی همان کلید.
  *
+ * قابلیت‌های OpenAlex که استفاده می‌شوند:
+ *   • search.title_abstract_keywords (پیش‌فرض خود openalex.org) + rerank=true (بازچینی ۱۰۰ نتیجه‌ی اول؛ +۰٫۰۰۱$)
+ *   • فیلتر type:article|review، بازه‌ی سال، language:en، has_abstract، is_retracted (با تکرار بدون محدودیت اگر نتیجه کم بود)
+ *   • کوئری دوم sort=cited_by_count:desc برای «پژوهش‌های بنیادین/پراستناد»؛ امتیاز نهایی = ارتباط + استناد + تازگی
+ *   • open_access.oa_url / is_oa، cited_by_count، biblio (جلد/شماره/صفحه)، primary_topic برای مرجع کامل‌تر
+ *   • group_by (publication_year، پژوهشگران، مجله‌ها، موضوع‌ها) برای «نگاه کمّی» پیشینه‌ی پژوهش و آمار اسلاید
+ *   • تکرار خودکار با backoff برای ۴۲۹ (غیر از بودجه‌ی روزانه)، ۵xx و timeout
+ * شمارنده‌ی روزانه به «واحد» (هزار یکم دلار) حساب می‌شود: جستجو ۱، rerank +۱، group_by همراه search ۱.
+ *
  * متغیرها: OPENALEX_API_KEY (الزامی برای فعال شدن)، OPENALEX_DAILY_CAP (اختیاری)
  */
 import type { Env } from "./env";
@@ -23,7 +32,6 @@ export interface Papers { /** خط‌های یادداشت برای مدل (با
 const API = "https://api.openalex.org/works";
 const UA = "persian-ppt-bot/1.0 (+https://pptsaz.ir)";
 const TIMEOUT_MS = 8_000;
-const FETCH_N = 12; // چند اثر بخوانیم
 const KEEP_N = 6;   // چند اثر بماند
 const NOTES_MAX_CHARS = 3500; // سقف جدا؛ از بودجه‌ی یادداشت‌های وب کسر نمی‌شود
 const ABSTRACT_MAX = 480;
@@ -44,16 +52,16 @@ const secondsToMidnightUtc = () => {
 };
 
 /** آیا امروز هنوز بودجه هست؟ (فقط می‌خواند، چیزی مصرف نمی‌کند؛ پیش از کوئری هوش مصنوعی صدا زده می‌شود تا وقتی خاموش/پر است یک کوئری بیهوده نزنیم) */
-async function budgetLeft(env: Env): Promise<{ ok: boolean; n: number; key: string }> {
+async function budgetLeft(env: Env, need = 1): Promise<{ ok: boolean; n: number; key: string }> {
   const key = `oa:n:${utcDay()}`;
   if ((await env.KV.get(OFF_KEY).catch(() => null)) !== null) return { ok: false, n: 0, key };
   const cap = Math.max(1, Math.floor(Number(env.OPENALEX_DAILY_CAP) || DEFAULT_CAP));
   const n = Number(await env.KV.get(key).catch(() => "0")) || 0;
-  if (n >= cap) { console.log("openalex daily cap reached", n, "/", cap); return { ok: false, n, key }; }
+  if (n + need > cap) { console.log("openalex daily cap reached", n, "/", cap); return { ok: false, n, key }; }
   return { ok: true, n, key };
 }
 /** یک واحد از سقف روزانه برمی‌دارد (درست پیش از درخواست واقعی) */
-const spend = (env: Env, b: { n: number; key: string }) => env.KV.put(b.key, String(b.n + 1), { expirationTtl: 2 * 86400 }).catch(() => {}); // KV اتمی نیست؛ برای یک سقف نرم کافی است
+const spend = (env: Env, b: { n: number; key: string }, units = 1) => env.KV.put(b.key, String(Math.round((b.n + units) * 10) / 10), { expirationTtl: 2 * 86400 }).catch(() => {}); // KV اتمی نیست؛ برای یک سقف نرم کافی است
 const switchOff = (env: Env, seconds: number) => env.KV.put(OFF_KEY, "1", { expirationTtl: Math.max(60, seconds) }).catch(() => {});
 
 const clean = (s: unknown, n: number) => String(s ?? "").normalize("NFKC").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
@@ -106,6 +114,19 @@ export interface PaperItem {
   authors: string; year: number; title: string; venue: string; doi: string; abstract: string;
   /** مرجع کامل (APA ساده، لاتین) */ ref: string;
   /** ارجاع درون‌متنی، مثل «Smith et al., 2020» */ cite: string;
+  /** تعداد استناد (OpenAlex) */ cited: number;
+  /** آیا دسترسی آزاد است */ isOa: boolean;
+  /** لینک نسخه‌ی آزاد (در صورت وجود) */ oaUrl: string;
+  /** موضوع اصلی (OpenAlex) */ topic: string;
+}
+
+/** نگاه کمّی به یک حوزه (از group_by): روند سالانه، پرکارترین پژوهشگران، مجله‌ها و موضوع‌ها */
+export interface Landscape {
+  /** تعداد کل مقاله‌های مرتبط در بازه‌ی سال‌ها */ total: number;
+  byYear: { year: number; count: number }[];
+  authors: { name: string; count: number }[];
+  venues: { name: string; count: number }[];
+  topics: { name: string; count: number }[];
 }
 
 const lastNameOf = (full: string) => full.split(/\s+/).filter(Boolean).pop() ?? full;
@@ -114,77 +135,197 @@ function citeOf(names: string[], year: number): string {
   return l.length === 1 ? `${l[0]}, ${year}` : l.length === 2 ? `${l[0]} & ${l[1]}, ${year}` : `${l[0]} et al., ${year}`;
 }
 
-/** جستجوی مقاله‌ها (یک کوئری هوش مصنوعی + یک درخواست OpenAlex). هر مشکلی ⇒ null. keep = حداکثر تعداد مقاله‌ی نگه‌داشته‌شده */
-async function searchPapers(env: Env, q: string, modelId: string | undefined, keep: number, fetchN: number): Promise<PaperItem[] | null> {
-  try {
-    if (!openalexEnabled(env)) return null;
-    const b = await budgetLeft(env);
-    if (!b.ok) return null; // خاموش یا به سقف رسیده ⇒ نه کوئری هوش مصنوعی، نه درخواست OpenAlex
-    const query = await englishQuery(env, q, modelId); // همیشه یک کوئری کوتاه به هوش مصنوعی
-    if (!query) return null;
-    await spend(env, b);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const thisYear = () => new Date().getUTCFullYear();
 
-    const u = new URL(API);
-    u.searchParams.set("search", query);
-    u.searchParams.set("filter", "has_abstract:true,is_retracted:false");
-    u.searchParams.set("per_page", String(fetchN));
-    u.searchParams.set("select", "id,doi,display_name,publication_year,authorships,abstract_inverted_index,primary_location,cited_by_count");
-    const r = await fetch(u, { headers: { authorization: `Bearer ${String(env.OPENALEX_API_KEY).trim()}`, "user-agent": UA }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (!r.ok) {
+/** یک درخواست به OpenAlex با تکرار (backoff) برای ۴۲۹ غیر بودجه، ۵xx و timeout. خطای بودجه/کلید ⇒ خاموش‌کردن و null */
+async function oaGet(env: Env, params: Record<string, string>): Promise<any | null> {
+  const u = new URL(API);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = await fetch(u, { headers: { authorization: `Bearer ${String(env.OPENALEX_API_KEY).trim()}`, "user-agent": UA }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (r.ok) return await r.json();
       const body = await r.text().catch(() => "");
-      if (r.status === 429 && /daily_budget/.test(body)) { await switchOff(env, secondsToMidnightUtc()); console.error("openalex daily budget spent; off until 00:00 UTC"); }
-      else if (r.status === 401 || r.status === 403) { await switchOff(env, 3600); console.error("openalex key rejected", r.status, body.slice(0, 120)); } // کلید نامعتبر / فعال‌نشده (key_not_activated)
-      else console.error("openalex", r.status, body.slice(0, 120));
+      if (r.status === 429 && /daily_budget/.test(body)) { await switchOff(env, secondsToMidnightUtc()); console.error("openalex daily budget spent; off until 00:00 UTC"); return null; }
+      if (r.status === 401 || r.status === 403) { await switchOff(env, 3600); console.error("openalex key rejected", r.status, body.slice(0, 120)); return null; }
+      if ((r.status === 429 || r.status >= 500) && attempt < 2) { await sleep(700 * 2 ** attempt); continue; }
+      console.error("openalex", r.status, body.slice(0, 120));
+      return null;
+    } catch (e) {
+      if (attempt < 2) { await sleep(700 * 2 ** attempt); continue; }
+      console.error("openalex fetch", e instanceof Error ? e.message : e);
       return null;
     }
-    const results = ((await r.json()) as any)?.results;
-    if (!Array.isArray(results)) return null;
+  }
+  return null;
+}
 
-    const seen = new Set<string>();
-    const items: PaperItem[] = [];
-    for (const w of results) {
-      if (items.length >= keep) break;
-      const title = clean(w?.display_name, 180);
-      const year = Number(w?.publication_year) || 0;
-      const abs = abstractOf(w?.abstract_inverted_index);
-      const names: string[] = (Array.isArray(w?.authorships) ? w.authorships : []).map((a: any) => clean(a?.author?.display_name, 60)).filter(Boolean);
-      const authors = authorsOf(w);
-      const key = title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-      if (title.length < 10 || abs.length < 120 || !authors || year < 1990 || seen.has(key)) continue;
-      seen.add(key);
-      const venue = clean(w?.primary_location?.source?.display_name, 90);
-      const doi = doiOf(w);
-      items.push({
-        authors, year, title, venue, doi, abstract: abs,
-        ref: `${authors} (${year}). ${title.slice(0, 160)}${venue ? `. ${venue}` : ""}${doi ? `. DOI: ${doi}` : ""}`,
-        cite: citeOf(names, year),
-      });
+const SELECT = "id,doi,display_name,publication_year,authorships,abstract_inverted_index,primary_location,cited_by_count,open_access,biblio,primary_topic,type";
+/** فیلتر پایه: مقاله/مرور، انگلیسی، دارای چکیده، غیر ابطال‌شده، از سال from به بعد. relaxed = بدون محدودیت زبان و سال */
+const baseFilter = (o: { relaxed?: boolean; fromYear: number; minCited?: number }) => [
+  "type:article|review", "has_abstract:true", "is_retracted:false",
+  ...(o.relaxed ? [] : ["language:en", `publication_year:${o.fromYear}-${thisYear()}`]),
+  ...(o.minCited ? [`cited_by_count:>${o.minCited}`] : []),
+].join(",");
+
+function toItem(w: any): PaperItem | null {
+  const title = clean(w?.display_name, 180);
+  const year = Number(w?.publication_year) || 0;
+  const abs = abstractOf(w?.abstract_inverted_index);
+  const names: string[] = (Array.isArray(w?.authorships) ? w.authorships : []).map((a: any) => clean(a?.author?.display_name, 60)).filter(Boolean);
+  const authors = authorsOf(w);
+  if (title.length < 10 || abs.length < 120 || !authors || year < 1990) return null;
+  const venue = clean(w?.primary_location?.source?.display_name, 90);
+  const doi = doiOf(w);
+  const oaUrl = w?.open_access?.is_oa ? clean(w?.open_access?.oa_url, 200) : "";
+  const bi = w?.biblio ?? {};
+  const vol = clean(bi.volume, 12), iss = clean(bi.issue, 12), fp = clean(bi.first_page, 12), lp = clean(bi.last_page, 12);
+  const biblio = `${vol ? `, ${vol}` : ""}${vol && iss ? `(${iss})` : ""}${fp ? `, ${fp}${lp && lp !== fp ? `–${lp}` : ""}` : ""}`;
+  const allNames = names.length > 6 ? names.slice(0, 6).join(", ") + ", et al." : names.join(", ");
+  return {
+    authors, year, title, venue, doi, abstract: abs,
+    ref: `${allNames} (${year}). ${title.slice(0, 160)}${venue ? `. ${venue}${biblio}` : ""}${doi ? `. DOI: ${doi}` : oaUrl ? `. ${oaUrl}` : ""}`,
+    cite: citeOf(names, year),
+    cited: Math.max(0, Number(w?.cited_by_count) || 0),
+    isOa: !!w?.open_access?.is_oa,
+    oaUrl,
+    topic: clean(w?.primary_topic?.display_name, 80),
+  };
+}
+
+/** امتیاز ترکیبی: ارتباط (رتبه‌ی بعد از rerank) + استناد (لگاریتمی) + تازگی */
+function pick(rel: PaperItem[], landmark: PaperItem[], keep: number): PaperItem[] {
+  const all = new Map<string, { p: PaperItem; r: number }>();
+  const keyOf = (p: PaperItem) => p.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  rel.forEach((p, i) => { const k = keyOf(p); if (!all.has(k)) all.set(k, { p, r: rel.length > 1 ? 1 - i / (rel.length - 1) : 1 }); });
+  // پراستناد‌های بنیادین رتبه‌ی ارتباط متوسط می‌گیرند تا فقط در صورت استناد بالا وارد شوند
+  landmark.forEach((p) => { const k = keyOf(p); if (!all.has(k)) all.set(k, { p, r: 0.35 }); });
+  const maxC = Math.max(1, ...[...all.values()].map((x) => Math.log1p(x.p.cited)));
+  const y = thisYear();
+  const scored = [...all.values()].map(({ p, r }) => ({
+    p, s: 0.55 * r + 0.3 * (Math.log1p(p.cited) / maxC) + 0.15 * Math.max(0, 1 - (y - p.year) / 10),
+  })).sort((a, b) => b.s - a.s);
+  return scored.slice(0, keep).map((x) => x.p);
+}
+
+/** نتیجه‌ی جستجو + (اختیاری) کوئری پراستناد. relaxed = تکرار بدون فیلتر زبان/سال اگر نتیجه کم بود */
+async function fetchCandidates(env: Env, query: string, keep: number, fetchN: number, landmarkN: number): Promise<PaperItem[] | null> {
+  const run = async (relaxed: boolean) => {
+    const b = await budgetLeft(env, 2 + (landmarkN ? 1 : 0));
+    if (!b.ok) return null;
+    await spend(env, b, 2 + (landmarkN ? 1 : 0)); // جستجو + rerank (+ پراستناد)
+    const common = { "search.title_abstract_keywords": query, select: SELECT };
+    const [relData, lmData] = await Promise.all([
+      oaGet(env, { ...common, filter: baseFilter({ relaxed, fromYear: thisYear() - 15 }), per_page: String(fetchN), rerank: "true" })
+        .then((d) => d ?? oaGet(env, { ...common, filter: baseFilter({ relaxed, fromYear: thisYear() - 15 }), per_page: String(fetchN) })), // اگر rerank رد شد بدون آن
+      landmarkN
+        ? oaGet(env, { ...common, filter: baseFilter({ relaxed, fromYear: 2000, minCited: 50 }), sort: "cited_by_count:desc", per_page: String(landmarkN) })
+        : Promise.resolve(null),
+    ]);
+    if (!Array.isArray(relData?.results)) return null;
+    const rel = (relData.results as any[]).map(toItem).filter((x): x is PaperItem => !!x);
+    const lm = Array.isArray(lmData?.results) ? (lmData.results as any[]).map(toItem).filter((x): x is PaperItem => !!x) : [];
+    return { rel, lm };
+  };
+  let got = await run(false);
+  if (!got || got.rel.length + got.lm.length < Math.min(4, keep)) {
+    const loose = await run(true); // موضوع کمیاب/غیرانگلیسی ⇒ بدون محدودیت زبان و سال
+    if (loose && (!got || loose.rel.length + loose.lm.length > got.rel.length + got.lm.length)) got = loose;
+  }
+  if (!got) return null;
+  const items = pick(got.rel, got.lm, keep);
+  console.log("openalex", `q:${query.slice(0, 80)}`, `rel:${got.rel.length} landmark:${got.lm.length}→${items.length}`);
+  return items.length ? items : null;
+}
+
+/** نگاه کمّی به حوزه با group_by؛ full=false فقط روند سالانه و موضوع‌ها (برای آمار اسلاید) */
+async function fetchLandscape(env: Env, query: string, full: boolean): Promise<Landscape | null> {
+  try {
+    const dims = full
+      ? ["publication_year", "authorships.author.id", "primary_location.source.id", "primary_topic.id"]
+      : ["publication_year", "primary_topic.id"];
+    const b = await budgetLeft(env, dims.length);
+    if (!b.ok) return null;
+    await spend(env, b, dims.length);
+    const from = thisYear() - 9;
+    const filter = `type:article|review,is_retracted:false,publication_year:${from}-${thisYear()}`;
+    const res = await Promise.all(dims.map((g) => oaGet(env, { "search.title_abstract_keywords": query, filter, group_by: g })));
+    const groups = (i: number): { key: string; name: string; count: number }[] =>
+      (Array.isArray(res[i]?.group_by) ? res[i].group_by : []).map((x: any) => ({ key: String(x?.key ?? ""), name: clean(x?.key_display_name, 80), count: Number(x?.count) || 0 }))
+        .filter((x: any) => x.name && x.count > 0).sort((a: any, b: any) => b.count - a.count);
+    const byYear = groups(0).map((g) => ({ year: Number(g.key), count: g.count })).filter((g) => g.year >= from && g.year <= thisYear()).sort((a, b) => a.year - b.year);
+    if (byYear.length < 3) return null;
+    const topics = groups(dims.indexOf("primary_topic.id")).slice(0, 4).map(({ name, count }) => ({ name, count }));
+    const authors = full ? groups(1).slice(0, 5).map(({ name, count }) => ({ name, count })) : [];
+    const venues = full ? groups(2).slice(0, 4).map(({ name, count }) => ({ name, count })) : [];
+    return { total: byYear.reduce((a, g) => a + g.count, 0), byYear, authors, venues, topics };
+  } catch (e) {
+    console.error("fetchLandscape", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+/** یک خط آمار برای یادداشت‌های ارائه (اعداد واقعی OpenAlex؛ سال جاری ناقص است و کنار گذاشته می‌شود) */
+function statsLine(l: Landscape): string {
+  const yrs = l.byYear.filter((g) => g.year < thisYear());
+  if (yrs.length < 3) return "";
+  const first = yrs[0], last = yrs[yrs.length - 1];
+  const growth = first.count > 0 ? Math.round((last.count / first.count - 1) * 100) : 0;
+  return `- [openalex.org · stats] Research output on this topic: ${first.count} scholarly articles in ${first.year} vs ${last.count} in ${last.year}` +
+    `${growth ? ` (${growth > 0 ? "+" : ""}${growth}%)` : ""}; ${l.total} articles ${yrs[0].year}-${thisYear()}.` +
+    `${l.topics.length ? ` Main research subtopics: ${l.topics.map((t) => t.name).join("; ")}.` : ""}`;
+}
+
+/** عبارت جستجو: یک بار از هوش مصنوعی ("" ⇒ نمی‌شود جستجو کرد) */
+async function prepare(env: Env, q: string, modelId?: string): Promise<string | null> {
+  if (!openalexEnabled(env)) return null;
+  const b = await budgetLeft(env, 1);
+  if (!b.ok) return null; // خاموش یا به سقف رسیده ⇒ نه کوئری هوش مصنوعی، نه درخواست OpenAlex
+  const query = await englishQuery(env, q, modelId);
+  return query || null;
+}
+
+/** جستجوی مقاله و ساخت یادداشت و مرجع (برای یادداشت‌های پژوهشِ ساخت ارائه). هر مشکلی ⇒ null */
+export async function fetchPapers(env: Env, q: string, modelId?: string): Promise<Papers | null> {
+  try {
+    const query = await prepare(env, q, modelId);
+    if (!query) return null;
+    const [items, land] = await Promise.all([fetchCandidates(env, query, KEEP_N, 40, 0), fetchLandscape(env, query, false)]);
+    if (!items) return null;
+    const lines: string[] = [];
+    const refs: string[] = [];
+    let used = 0;
+    const st = land ? statsLine(land) : "";
+    if (st) { lines.push(st); used += st.length; }
+    for (const p of items) {
+      const line = `- [openalex.org · paper ${p.year}${p.cited >= 20 ? ` · cited ${p.cited}` : ""}] ${p.title} — ${p.authors}${p.venue ? ` (${p.venue})` : ""}: ${p.abstract.slice(0, ABSTRACT_MAX)}`;
+      if (used + line.length > NOTES_MAX_CHARS) break;
+      used += line.length;
+      lines.push(line);
+      refs.push(p.ref);
     }
-    console.log("openalex", `q:${query.slice(0, 80)}`, `results:${results.length}→${items.length}`);
-    return items.length ? items : null;
+    return refs.length ? { notes: lines.join("\n"), refs } : null;
   } catch (e) {
     console.error("fetchPapers", e instanceof Error ? e.message : e);
     return null;
   }
 }
 
-/** جستجوی مقاله و ساخت یادداشت و مرجع (برای یادداشت‌های پژوهشِ ساخت ارائه). هر مشکلی ⇒ null */
-export async function fetchPapers(env: Env, q: string, modelId?: string): Promise<Papers | null> {
-  const items = await searchPapers(env, q, modelId, KEEP_N, FETCH_N);
-  if (!items) return null;
-  const lines: string[] = [];
-  const refs: string[] = [];
-  let used = 0;
-  for (const p of items) {
-    const line = `- [openalex.org · paper ${p.year}] ${p.title} — ${p.authors}${p.venue ? ` (${p.venue})` : ""}: ${p.abstract.slice(0, ABSTRACT_MAX)}`;
-    if (used + line.length > NOTES_MAX_CHARS) break;
-    used += line.length;
-    lines.push(line);
-    refs.push(p.ref);
+/** همه‌ی داده‌ی «پیشینه پژوهش»: مقاله‌های ترکیبی (مرتبط + پراستناد، به ترتیب سال) و نگاه کمّی حوزه. بدون مقاله ⇒ null */
+export async function fetchReviewData(env: Env, q: string, modelId?: string, keep = 10): Promise<{ papers: PaperItem[]; landscape: Landscape | null } | null> {
+  try {
+    const query = await prepare(env, q, modelId);
+    if (!query) return null;
+    const [items, landscape] = await Promise.all([fetchCandidates(env, query, keep, 50, 12), fetchLandscape(env, query, true)]);
+    if (!items) return null;
+    return { papers: [...items].sort((a, b) => a.year - b.year || b.cited - a.cited), landscape }; // ترتیب تاریخی برای مرور پیشینه
+  } catch (e) {
+    console.error("fetchReviewData", e instanceof Error ? e.message : e);
+    return null;
   }
-  return refs.length ? { notes: lines.join("\n"), refs } : null;
 }
 
-/** مقاله‌های ساختاریافته برای همراه «پیشینه پژوهش» (بیشتر از fetchPapers: تا ۸ مقاله با چکیده‌ی کامل‌تر) */
-export const fetchPaperItems = (env: Env, q: string, modelId?: string, keep = 8): Promise<PaperItem[] | null> =>
-  searchPapers(env, q, modelId, keep, 20);
+/** سازگاری با کد قبلی: فقط مقاله‌ها */
+export const fetchPaperItems = async (env: Env, q: string, modelId?: string, keep = 10): Promise<PaperItem[] | null> =>
+  (await fetchReviewData(env, q, modelId, keep))?.papers ?? null;

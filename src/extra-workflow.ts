@@ -25,7 +25,7 @@ import { IG_WIDTH, renderInfographicHtml } from "./infographic-html";
 import { makeInfographic, renderInfographicImage } from "./infographic";
 import { buildDocx, imageInfo, makeHandout, type DocImage } from "./handout";
 import { makeReview } from "./review";
-import { fetchPaperItems } from "./openalex";
+import { fetchReviewData } from "./openalex";
 import { notifyPlanCreditsOut } from "./plan-notify";
 import { unmarkExtra } from "./extras";
 import { sendWebPush } from "./webpush";
@@ -239,11 +239,12 @@ export class ExtraWorkflow extends WorkflowEntrypoint<Env, ExtraParams> {
         await status("🔬 جستجوی مقالات علمی (OpenAlex)…");
         const p = await loadPreview(this.env, uid, deckId);
         if (!p) throw new NonRetryableError("متن ارائه منقضی شده است (۲۴ ساعت)");
-        const papers = await fetchPaperItems(this.env, plan.title, plan.model, 8);
+        const data = await fetchReviewData(this.env, plan.title, plan.model, 10);
+        const papers = data?.papers;
         // بدون مقاله‌ی واقعی پیشینه نمی‌نویسیم (ساختن مرجع جعلی ممنوع است) ⇒ خطا و برگشت اعتبار
-        if (!papers || papers.length < 2) throw new NonRetryableError("مقاله‌ی علمی کافی برای این موضوع پیدا نشد");
+        if (!data || !papers || papers.length < 2) throw new NonRetryableError("مقاله‌ی علمی کافی برای این موضوع پیدا نشد");
         await status("🔬 نوشتن پیشینه‌ی پژوهش بر پایه‌ی مقاله‌ها…");
-        return makeReview(this.env, plan.title, p.deck, papers, { lang: plan.lang, tone: plan.tone, model: plan.model });
+        return makeReview(this.env, plan.title, p.deck, papers, { lang: plan.lang, tone: plan.tone, model: plan.model, landscape: data.landscape });
       }));
     const fid = `${deckId}-review`;
     const rtl = plan.lang !== "en";
