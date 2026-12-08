@@ -60,7 +60,7 @@ struct Settings {
     var digits = false
     var sources = false
     var questions = false
-    var papers: Bool? = nil // nil = پیش‌فرض حالت (روشن در دانشجویی/پایان‌نامه)
+    var papers: Bool? = nil // nil = پیش‌فرض (خاموش در همه‌ی حالت‌ها)
     var notes = true
     var images = true
     var imagesMany = false

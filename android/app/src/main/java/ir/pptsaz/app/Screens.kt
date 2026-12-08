@@ -1385,8 +1385,8 @@ fun SettingsTab(st: UiState, me: Me, vm: AppViewModel) {
                 HorizontalDivider(color = cs.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
                 ToggleRow("اسلاید منابع", "فهرست منابع در پایان ارائه", null, s.sources) { vm.setSetting("sources", it) }
                 HorizontalDivider(color = cs.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
-                // پیش‌فرض: روشن در حالت‌های دانشجویی و دفاع پایان‌نامه (papers == null)؛ انتخاب کاربر همیشه برنده است
-                ToggleRow("مقالات پژوهشی", "استفاده از مقاله‌های علمی واقعی (OpenAlex)؛ در حالت دانشجویی و پایان‌نامه پیش‌فرض روشن است", null, s.papers ?: (s.mode == "student" || s.mode == "thesis")) { vm.setSetting("papers", it) }
+                // پیش‌فرض خاموش در همه‌ی حالت‌ها (papers == null)؛ فقط انتخاب کاربر روشنش می‌کند
+                ToggleRow("مقالات پژوهشی", "استفاده از مقاله‌های علمی واقعی (OpenAlex)؛ پیش‌فرض خاموش است", null, s.papers == true) { vm.setSetting("papers", it) }
                 HorizontalDivider(color = cs.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
                 ToggleRow("اسلاید پرسش‌های پایانی", "پرسش و پاسخ برای جمع‌بندی", null, s.questions) { vm.setSetting("questions", it) }
                 HorizontalDivider(color = cs.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))

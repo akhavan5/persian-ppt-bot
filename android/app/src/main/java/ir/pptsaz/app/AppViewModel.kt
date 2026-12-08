@@ -1258,7 +1258,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     "digits" -> before.digits
                     "sources" -> before.sources
                     "questions" -> before.questions
-                    "papers" -> before.papers ?: (before.mode == "student" || before.mode == "thesis")
+                    "papers" -> before.papers ?: false
                     "notes" -> before.notes
                     "lang" -> before.lang
                     else -> value

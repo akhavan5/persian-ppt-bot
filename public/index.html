@@ -1522,7 +1522,7 @@ function syncSettings() {
   const srcForced = s.mode === "student" || s.mode === "thesis";
   $("#sources").checked = !!s.sources || srcForced;
   $("#sources").disabled = srcForced;
-  $("#papers").checked = typeof s.papers === "boolean" ? s.papers : srcForced; // انتخاب کاربر، وگرنه پیش‌فرض: روشن فقط در حالت دانشجویی و پایان‌نامه (قابل خاموش شدن)
+  $("#papers").checked = s.papers === true; // پیش‌فرض خاموش در همه‌ی حالت‌ها؛ فقط با انتخاب کاربر روشن می‌شود
   $("#questions").checked = !!s.questions || s.mode === "teacher";
   $("#questions").disabled = s.mode === "teacher";
   renderModels();

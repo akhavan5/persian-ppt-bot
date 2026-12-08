@@ -40,7 +40,7 @@ import { activeToolKind, clearToolState, handleToolsCallback, maybeSaveTerms, of
 import { SUPPORTED_NOTE, extractTelegramFile, fileRefOf, type Extracted, type TgFileRef } from "./tg-file";
 import { fetchLinkSource, findLinkInText, linkCapNote, linkEnabled, linkLimitHit } from "./link-source";
 import { savePendingReview } from "./reviews";
-import { papersDefault, wantPapers } from "./openalex";
+import { wantPapers } from "./openalex";
 
 /** مربع رنگی کنار نام تم در دکمه‌های تلگرام (دکمه‌ی اینلاین تصویر نمی‌گیرد) */
 const THEME_DOT: Record<string, string> = { ocean: "🟦", forest: "🟩", sunset: "🟧", royal: "🟪", violet: "🟣", midnight: "⬛" };
@@ -91,7 +91,7 @@ function mainMenu(env: Env, s: Settings, caps: Caps) {
     models.length > 1 ? [{ text: `🤖 مدل: ${model.name}`, callback_data: "m:model" }, modeBtn] : [modeBtn],
     [{ text: `📚 منابع: ${s.mode === "student" || s.mode === "thesis" ? "روشن (" + MODES[s.mode].name + ")" : s.sources ? "روشن" : "خاموش"}`, callback_data: "t:sources" },
       { text: `❓ پرسش پایانی: ${s.mode === "teacher" ? "روشن (معلم)" : s.questions ? "روشن" : "خاموش"}`, callback_data: "t:questions" }],
-    [{ text: `🔬 مقالات پژوهشی: ${wantPapers(s) ? "روشن" : "خاموش"}${typeof s.papers !== "boolean" && papersDefault(s.mode) ? " (پیش‌فرض " + MODES[s.mode].name + ")" : ""}`, callback_data: "t:papers" }],
+    [{ text: `🔬 مقالات پژوهشی: ${wantPapers(s) ? "روشن" : "خاموش"}`, callback_data: "t:papers" }],
     [{ text: `📝 یادداشت سخنرانی: ${s.notes === false ? "خاموش" : "روشن"}`, callback_data: "t:notes" }],
     [{ text: "✅ بستن", callback_data: "x:close" }],
   ];
