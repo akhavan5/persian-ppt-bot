@@ -175,7 +175,7 @@ export async function miniappSend(env: Env, user: WebUser, body: Record<string, 
   // اسلاید صوتی و پادکست از روی شناسه‌ی فایل شناخته می‌شوند: «<کار>-audio[-s<n>]» و «<کار>-podcast[-<n>]»
   const slidesAudio = /-audio(-s\d+)?$/.test(id), podcast = /-podcast(-\d+)?$/.test(id);
   const isAudio = ext === "wav" || ext === "mp3";
-  const label = ext === "docx" ? "📝 جزوه" : ext === "png" || ext === "jpg" || ext === "jpeg" ? "🖼 پوستر" : isAudio ? (podcast ? "🎙 پادکست" : "🔊 صدای اسلاید") : slidesAudio ? "🔊 اسلاید صوتی" : "📥 ارائه";
+  const label = ext === "docx" ? (/-review$/.test(id) ? "🔬 پیشینه پژوهش" : "📝 جزوه") : ext === "png" || ext === "jpg" || ext === "jpeg" ? "🖼 پوستر" : isAudio ? (podcast ? "🎙 پادکست" : "🔊 صدای اسلاید") : slidesAudio ? "🔊 اسلاید صوتی" : "📥 ارائه";
   const sm = await sampleById(env, id); // نمونه: همان کپشن آماده‌ی خودش
   try {
     if (sm && !isAudio) {

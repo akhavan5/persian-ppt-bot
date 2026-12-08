@@ -1773,7 +1773,7 @@ export async function handleAdminFileCallback(env: Env, cq: any) {
   const userId: Uid = WEB_ID.test(uid ?? "") ? uid : Number(uid);
   const f = (typeof userId === "string" || Number.isSafeInteger(userId)) && fid ? await loadFile(env, userId, fid) : null;
   if (!f) return await sendMessage(env, chatId, "⌛️ این فایل دیگر در دسترس نیست (فایل‌ها ۲۴ ساعت و حداکثر ۹ فایل آخر هر کاربر (پلاس ۱۸، پرو ۳۰) نگه داشته می‌شوند).");
-  const isDeckFile = !/-(poster|handout|audio(-s\d+)?|podcast(-\d+)?)$/.test(fid);
+  const isDeckFile = !/-(poster|handout|review|audio(-s\d+)?|podcast(-\d+)?)$/.test(fid);
   const pdfThere = isDeckFile && (await cachedPdf(env, userId, fid).catch(() => null)) != null; // دکمه‌ی نمونه‌ی PDF فقط اگر PDF این ارائه ساخته شده
   const head = `✅ <b>${esc(f.entry.title)}</b>\n👤 <code>${userId}</code>`;
   if (isAudioName(f.entry.name)) { // پادکست/صدا: با پخش‌کننده‌ی صوتی تلگرام (کنترل سرعت)
@@ -1782,10 +1782,11 @@ export async function handleAdminFileCallback(env: Env, cq: any) {
   } else await sendDocument(env, chatId, new Uint8Array(f.data), f.entry.name, head, { reply_markup: sampleKb(userId, fid, pdfThere) });
   // اگر برای همین ارائه همراه‌ها هم ساخته شده (و هنوز نگه داشته می‌شوند)، همراهش فرستاده می‌شوند: پوستر، جزوه، اسلاید صوتی، صدای اسلایدهای جاماندنی و پادکست
   // (اسلاید صوتی و پادکست فقط برای کاربران وب ذخیره می‌شوند؛ در تلگرام مستقیم به چت خودِ کاربر رفته‌اند)
-  if (/-(poster|handout|audio(-s\d+)?|podcast(-\d+)?)$/.test(fid)) return;
+  if (/-(poster|handout|review|audio(-s\d+)?|podcast(-\d+)?)$/.test(fid)) return;
   const kinds: { re: RegExp; label: string }[] = [
     { re: /^poster$/, label: "🖼 پوستر" },
     { re: /^handout$/, label: "📘 جزوه" },
+    { re: /^review$/, label: "🔬 پیشینه پژوهش" },
     { re: /^audio$/, label: "🔊 اسلاید صوتی" },
     { re: /^audio-s(\d+)$/, label: "🔊 صدای اسلاید" },
     { re: /^podcast(-\d+)?$/, label: "🎙 پادکست" },

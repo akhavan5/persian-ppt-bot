@@ -676,7 +676,7 @@ async function showFiles(env: Env, chatId: number, uid: Uid) {
   const mineRows = list.map((f) => /\.(png|jpe?g)$/i.test(f.name)
       ? [{ text: `🖼 ${f.title.slice(0, 32)} (پوستر)`, callback_data: `f:${f.id}` }]
       : /\.docx$/i.test(f.name)
-      ? [{ text: `📝 ${f.title.slice(0, 32)} (جزوه)`, callback_data: `f:${f.id}` }]
+      ? [{ text: /-review$/.test(f.id) ? `🔬 ${f.title.slice(0, 32)} (پیشینه)` : `📝 ${f.title.slice(0, 32)} (جزوه)`, callback_data: `f:${f.id}` }]
       : isAudioName(f.name) || /-podcast(-\d+)?$/.test(f.id)
       ? [{ text: `🎙 ${f.title.slice(0, 32)} (پادکست)`, callback_data: `f:${f.id}` }]
       : /-audio(-s\d+)?$/.test(f.id)

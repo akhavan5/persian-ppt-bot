@@ -946,7 +946,7 @@ private fun ExtraButtons(deckId: String, title: String, kinds: List<String>, job
     if (show.isEmpty() && pending.isEmpty()) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         pending.forEach { k ->
-            val name = when (k) { "poster" -> "🖼 پوستر"; "handout" -> "📝 جزوه"; "audio" -> "🔊 اسلاید صوتی"; else -> "🎙 پادکست" }
+            val name = when (k) { "poster" -> "🖼 پوستر"; "handout" -> "📝 جزوه"; "review" -> "🔬 پیشینه پژوهش"; "audio" -> "🔊 اسلاید صوتی"; else -> "🎙 پادکست" }
             val jp = jobs["$deckId|$k"] ?: ExtraProg("")
             // اسلاید صوتی و پادکست درصد واقعی دارند (نوار)؛ پوستر و جزوه فقط پیام متنی
             if (k == "audio" || k == "podcast") ExtraProgressRow(name, jp.msg, jp.pct)
@@ -960,6 +960,7 @@ private fun ExtraButtons(deckId: String, title: String, kinds: List<String>, job
                         "audio" -> SoftButton("اسلاید صوتی", { vm.makeExtra(deckId, title, "audio") }, icon = AppIcons.Slides)
                         "podcast" -> SoftButton("پادکست", { vm.makeExtra(deckId, title, "podcast") }, icon = AppIcons.Mic)
                         "handout" -> SoftButton("جزوه (Word)", { vm.makeExtra(deckId, title, "handout") }, icon = AppIcons.Doc)
+                        "review" -> SoftButton("پیشینه پژوهش (Word)", { vm.makeExtra(deckId, title, "review") }, icon = AppIcons.Doc)
                         "poster" -> {
                             SoftButton("پوستر افقی", { vm.makeExtra(deckId, title, "poster", "wide") }, icon = AppIcons.Image)
                             SoftButton("پوستر عمودی", { vm.makeExtra(deckId, title, "poster", "tall") }, icon = AppIcons.Image)

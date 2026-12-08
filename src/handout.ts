@@ -11,8 +11,13 @@ import { faText } from "./util";
 import { LlmError, askJson, hasKey } from "./llm";
 import { langInfo, type OutLang } from "./lang";
 
-export interface HandoutSection { heading: string; text: string; bullets: string[] }
-export interface Handout { title: string; intro: string; sections: HandoutSection[]; keypoints: string[]; image_query: string }
+export interface HandoutSection { heading: string; text: string; bullets: string[]; /** پاراگراف‌های بیشتر بعد از text (مثلاً یک پاراگراف برای هر مقاله در پیشینه‌ی پژوهش) */ paras?: string[] }
+export interface Handout {
+  title: string; intro: string; sections: HandoutSection[]; keypoints: string[]; image_query: string;
+  /** زیرعنوان زیر تیتر (پیش‌فرض «جزوه‌ی مطالعه») */ kicker?: string;
+  /** عنوان کادر نکات (پیش‌فرض «نکات کلیدی») */ keypointsTitle?: string;
+  /** فهرست منابع: پاراگراف‌های لاتین (چپ‌به‌راست، بدون تبدیل رقم) در پایان فایل */ refs?: string[]; refsTitle?: string;
+}
 
 // ---------- پاک‌سازی خروجی مدل ----------
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : v == null ? "" : String(v).trim());
@@ -39,7 +44,7 @@ export function normalizeHandout(data: any, topic: string): Handout {
 
 // ---------- تولید محتوا ----------
 /** خلاصه‌ی ارائه برای مدل: عنوان اسلایدها و نکته‌های کوتاهشان (سقف حجم) */
-function deckDigest(deck: Deck): string {
+export function deckDigest(deck: Deck): string {
   const out: string[] = [];
   for (const s of deck.slides) {
     const parts = [s.title, ...(s.bullets ?? []).slice(0, 4), ...(s.columns ?? []).flatMap((c) => c.bullets ?? []).slice(0, 4)].filter(Boolean);
@@ -106,7 +111,10 @@ export async function buildDocx(h: Handout, o: DocxOpts): Promise<Uint8Array> {
   const th = THEMES[o.theme] ?? THEMES.ocean;
   const font = esc(o.font || "Vazirmatn");
   const L = langInfo(o.lang), rtl = L.rtl;
-  const T = (t: string) => esc(rtl ? faText(t, o.digits, "embed") : t);
+  // ⟦…⟧ = ارجاع درون‌متنی لاتین (مثل ⟦(Smith et al., 2020)⟧): چپ‌به‌راست و بدون تبدیل رقم؛ در متن چپ‌به‌راست فقط براکت‌ها حذف می‌شوند
+  const T = (t: string) => esc(rtl
+    ? t.split(/(⟦[^⟧]*⟧)/).map((seg) => (seg.startsWith("⟦") ? "\u202A" + seg.slice(1, -1) + "\u202C" : faText(seg, o.digits, "embed"))).join("")
+    : t.replace(/[⟦⟧]/g, ""));
 
   const rpr = (sz: number, extra = "") =>
     `<w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}"/>${extra}${rtl ? "<w:rtl/>" : ""}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/><w:lang w:val="${L.ooxml}" w:bidi="${L.ooxml}"/></w:rPr>`;
@@ -123,7 +131,7 @@ export async function buildDocx(h: Handout, o: DocxOpts): Promise<Uint8Array> {
 
   const parts: string[] = [];
   parts.push(para(run(h.title, 40, `<w:b/><w:bCs/><w:color w:val="${th.dark}"/>`), `<w:spacing w:after="40"/>`));
-  parts.push(para(run(rtl ? "جزوه‌ی مطالعه" : "Study Handout", 22, `<w:color w:val="${th.muted}"/>`), `<w:spacing w:after="140"/>`));
+  parts.push(para(run(h.kicker ?? (rtl ? "جزوه‌ی مطالعه" : "Study Handout"), 22, `<w:color w:val="${th.muted}"/>`), `<w:spacing w:after="140"/>`));
 
   // تصویر: عرض حداکثر ۱۵ سانتی‌متر و ارتفاع حداکثر ۶٫۲ سانتی‌متر (نسبت حفظ می‌شود)
   let relImage = "";
@@ -145,12 +153,13 @@ export async function buildDocx(h: Handout, o: DocxOpts): Promise<Uint8Array> {
   for (const s of h.sections) {
     parts.push(heading(s.heading));
     if (s.text) parts.push(body(s.text));
+    for (const x of s.paras ?? []) parts.push(body(x));
     for (const b of s.bullets) parts.push(bullet(b));
   }
   if (h.keypoints.length) {
     // کادر رنگی «نکات کلیدی»
     const cell = [
-      para(run(rtl ? "نکات کلیدی" : "Key Takeaways", 26, `<w:b/><w:bCs/><w:color w:val="${th.primary}"/>`), `<w:spacing w:after="80"/>`),
+      para(run(h.keypointsTitle ?? (rtl ? "نکات کلیدی" : "Key Takeaways"), 26, `<w:b/><w:bCs/><w:color w:val="${th.primary}"/>`), `<w:spacing w:after="80"/>`),
       ...h.keypoints.map(bullet),
     ].join("");
     parts.push(para("", `<w:spacing w:before="60" w:after="0"/>`));
@@ -158,6 +167,14 @@ export async function buildDocx(h: Handout, o: DocxOpts): Promise<Uint8Array> {
       `<w:tblBorders><w:${rtl ? "right" : "left"} w:val="single" w:sz="24" w:space="0" w:color="${th.primary}"/></w:tblBorders>` +
       `<w:tblCellMar><w:top w:w="140" w:type="dxa"/><w:left w:w="200" w:type="dxa"/><w:bottom w:w="100" w:type="dxa"/><w:right w:w="200" w:type="dxa"/></w:tblCellMar></w:tblPr>` +
       `<w:tblGrid><w:gridCol w:w="9638"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="5000" w:type="pct"/><w:shd w:val="clear" w:color="auto" w:fill="${th.surface}"/></w:tcPr>${cell}</w:tc></w:tr></w:tbl>`);
+  }
+  if (h.refs?.length) {
+    // فهرست منابع: لاتین، چپ‌به‌راست، با تورفتگی آویزان (بدون تبدیل رقم؛ DOI و سال دست نمی‌خورد)
+    parts.push(heading(h.refsTitle ?? (rtl ? "منابع" : "References")));
+    for (const r of h.refs) {
+      parts.push(`<w:p><w:pPr><w:bidi w:val="0"/><w:spacing w:after="80" w:line="300" w:lineRule="auto"/><w:ind w:left="480" w:hanging="480"/><w:jc w:val="left"/></w:pPr>` +
+        `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="en-US"/></w:rPr><w:t xml:space="preserve">${esc(r)}</w:t></w:r></w:p>`);
+    }
   }
   parts.push(para("", "")); // پاراگراف پایانی (لازمه‌ی Word بعد از جدول)
 

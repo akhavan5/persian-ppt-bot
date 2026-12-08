@@ -196,7 +196,7 @@ object Api {
 
     /**
      * ساخت جداگانه‌ی پوستر/جزوه/اسلاید صوتی/پادکست برای ارائه‌ی ساخته‌شده (۱ اعتبار جدا؛ همان سرویس دکمه‌های وب و تلگرام).
-     * kind = "poster" | "handout" | "audio" | "podcast"؛ layout فقط برای پوستر ("wide" | "tall"). شناسه‌ی کار را برمی‌گرداند (وضعیت: job()).
+     * kind = "poster" | "handout" | "review" | "audio" | "podcast"؛ layout فقط برای پوستر ("wide" | "tall"). شناسه‌ی کار را برمی‌گرداند (وضعیت: job()).
      */
     suspend fun startExtra(deckId: String, kind: String, layout: String? = null): String {
         val b = JSONObject().put("kind", kind)

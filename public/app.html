@@ -1797,7 +1797,7 @@ async function openOnSite(id, btn, to, note) {
 // ---------- فایل‌ها ----------
 // همراه‌های بعد از ساخت ارائه: زیر هر ارائه دکمه‌ی پوستر، جزوه، اسلاید صوتی و پادکست (هرکدام ۱ اعتبار جدا) فقط وقتی هنوز برای همان ارائه ساخته نشده‌اند
 const EXTRA_BTNS = {
-  audio: [["🔊 اسلاید صوتی", null]], podcast: [["🎙 پادکست", null]], handout: [["📝 جزوه (Word)", null]],
+  audio: [["🔊 اسلاید صوتی", null]], podcast: [["🎙 پادکست", null]], handout: [["📝 جزوه (Word)", null]], review: [["🔬 پیشینه پژوهش (Word)", null]],
   poster: [["🖼 پوستر افقی", "wide"], ["🖼 پوستر عمودی", "tall"]],
 };
 async function makeExtra(f, kind, layout, btn) {
@@ -1856,7 +1856,7 @@ async function loadFiles() {
   if (!list.length) { box.replaceChildren(h("span", { class: "muted" }, "فایلی نداری. فایل هر ارائه تا ۲۴ ساعت اینجا می‌ماند.")); return; }
   box.replaceChildren(...list.map((f) => {
     const hrs = Math.max(1, Math.ceil((f.t + 86400000 - Date.now()) / 3600000));
-    const kind = f.sample ? f.label : f.poster ? "🖼 پوستر" : f.handout ? "📝 جزوه (Word)" : f.doc === "text" ? "📝 متن (txt)" : f.doc === "table" ? "📊 جدول (اکسل)" : f.speech ? "🗣 صدای متن به صدا" : f.audio === "podcast" ? "🎙 پادکست" : f.audio === "slides" ? (f.slides ? `🔊 اسلاید صوتی · ${fa(f.slides)} اسلاید` : "🔊 صدای یک اسلاید") : `📊 ${fa(f.slides)} اسلاید`;
+    const kind = f.sample ? f.label : f.poster ? "🖼 پوستر" : f.review ? "🔬 پیشینه پژوهش (Word)" : f.handout ? "📝 جزوه (Word)" : f.doc === "text" ? "📝 متن (txt)" : f.doc === "table" ? "📊 جدول (اکسل)" : f.speech ? "🗣 صدای متن به صدا" : f.audio === "podcast" ? "🎙 پادکست" : f.audio === "slides" ? (f.slides ? `🔊 اسلاید صوتی · ${fa(f.slides)} اسلاید` : "🔊 صدای یک اسلاید") : `📊 ${fa(f.slides)} اسلاید`;
     const slot = f.audio === "podcast" ? h("div", { class: "pp-slot" }) : null;
     const playBtn = slot ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => {
       if (slot.firstChild) { slot.firstChild.dispose && slot.firstChild.dispose(); slot.replaceChildren(); e.currentTarget.textContent = "▶ پخش"; return; }

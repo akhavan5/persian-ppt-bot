@@ -2450,7 +2450,7 @@ async function openInSlides(id, btn) {
 
 // همراه‌های بعد از ساخت ارائه: زیر هر ارائه دکمه‌ی پوستر، جزوه، اسلاید صوتی و پادکست (هرکدام ۱ اعتبار جدا) فقط وقتی هنوز برای همان ارائه ساخته نشده‌اند
 const EXTRA_BTNS = {
-  audio: [["🔊 اسلاید صوتی", null]], podcast: [["🎙 پادکست", null]], handout: [["📝 جزوه (Word)", null]],
+  audio: [["🔊 اسلاید صوتی", null]], podcast: [["🎙 پادکست", null]], handout: [["📝 جزوه (Word)", null]], review: [["🔬 پیشینه پژوهش (Word)", null]],
   poster: [["🖼 پوستر افقی", "wide"], ["🖼 پوستر عمودی", "tall"]],
 };
 async function makeExtra(f, kind, layout, btn) {
@@ -2499,7 +2499,7 @@ async function loadFiles() {
       slot.append(podcastPlayer(f.id, f.title, true)); ev.currentTarget.textContent = "✕ بستن پلیر";
     } }, "▶ پخش") : null;
     return h("div", { class: "file", "data-fid": f.id },
-      h("div", {}, h("strong", {}, f.title), h("span", { class: "muted" }, f.sample ? `${f.label} · ` : `${f.poster ? "پوستر" : f.handout ? "جزوه (Word)" : f.doc === "text" ? "متن (txt)" : f.doc === "table" ? "جدول (اکسل)" : f.speech ? "صدای متن به صدا" : f.audio === "podcast" ? "پادکست" : f.audio === "slides" ? (f.slides ? "اسلاید صوتی · " + fa(f.slides) + " اسلاید" : "صدای یک اسلاید") : fa(f.slides) + " اسلاید"} · تا ${fa(hrs)} ساعت دیگر`, f.sample ? h("span", { class: "sample-badge" }, "نمونه") : null)),
+      h("div", {}, h("strong", {}, f.title), h("span", { class: "muted" }, f.sample ? `${f.label} · ` : `${f.poster ? "پوستر" : f.review ? "پیشینه پژوهش (Word)" : f.handout ? "جزوه (Word)" : f.doc === "text" ? "متن (txt)" : f.doc === "table" ? "جدول (اکسل)" : f.speech ? "صدای متن به صدا" : f.audio === "podcast" ? "پادکست" : f.audio === "slides" ? (f.slides ? "اسلاید صوتی · " + fa(f.slides) + " اسلاید" : "صدای یک اسلاید") : fa(f.slides) + " اسلاید"} · تا ${fa(hrs)} ساعت دیگر`, f.sample ? h("span", { class: "sample-badge" }, "نمونه") : null)),
       h("div", { class: "fa" },
         f.handout || f.audio || f.doc || (f.sample && !f.poster && !f.pdf) ? null : f.poster || f.pdf
           ? h("a", { class: "btn ghost sm", href: "/api/files/" + encodeURIComponent(f.id) + "?inline=1", target: "_blank", rel: "noopener" }, "👁 نمایش")

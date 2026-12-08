@@ -641,7 +641,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** پیگیری همراهِ خواسته‌شده با دکمه؛ با آماده‌شدن فایل در فهرست می‌آید، روی گوشی ذخیره می‌شود و اگر کارت همان ارائه باز است، دکمه‌ی دانلودش آنجا هم می‌آید. */
     private fun watchExtra(deckId: String, kind: String, jobId: String, title: String) {
         val key = "$deckId|$kind"
-        val name = when (kind) { "poster" -> "پوستر"; "handout" -> "جزوه"; "audio" -> "اسلاید صوتی"; else -> "پادکست" }
+        val name = when (kind) { "poster" -> "پوستر"; "handout" -> "جزوه"; "review" -> "پیشینه پژوهش"; "audio" -> "اسلاید صوتی"; else -> "پادکست" }
         val app = getApplication<Application>()
         val audible = kind == "audio" || kind == "podcast" // فقط اسلاید صوتی و پادکست درصد و اعلان پیشرفت دارند
         val finish = {
@@ -670,6 +670,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                                     when (kind) {
                                         "poster" -> it.copy(posterId = ids.first())
                                         "handout" -> it.copy(handoutId = ids.first())
+                                        "review" -> it // فایل پیشینه‌ی پژوهش جای جدا در کارت ارائه ندارد؛ از تب «فایل‌ها» دانلود می‌شود
                                         "audio" -> it.copy(audioIds = ids)
                                         else -> it.copy(podcastIds = ids)
                                     }
@@ -678,7 +679,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                                 _state.update { it.copy(extraDoneTick = it.extraDoneTick + 1) }
                                 toast("✅ $name آماده شد؛ در «فایل‌ها» هست.")
                                 if (audible && !AppForeground.on) Notifier.extraDone(app, deckId, kind, title, files = true)
-                                if (LocalFiles.autoSaveExtra(app, title, ids.map { it to kind })) refreshLocal()
+                                if (LocalFiles.autoSaveExtra(app, title, ids.map { it to (if (kind == "review") "handout" else kind) })) refreshLocal()
                             }
                             loadFiles()
                             onResume(force = true) // اگر ساخت شکست خورده و اعتبار برگشته، فوراً دیده شود

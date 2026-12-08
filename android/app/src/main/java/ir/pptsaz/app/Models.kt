@@ -89,7 +89,7 @@ data class Me(
 
 /**
  * audio: "" = فایل معمولی، "slides" = اسلاید صوتی (یا صدای یک اسلاید)، "podcast" = پادکست.
- * extras: همراه‌هایی که هنوز برای همین ارائه ساخته نشده‌اند و روی سرور روشن‌اند (زیرمجموعه‌ی "audio"، "podcast"، "handout"، "poster")؛
+ * extras: همراه‌هایی که هنوز برای همین ارائه ساخته نشده‌اند و روی سرور روشن‌اند (زیرمجموعه‌ی "audio"، "podcast"، "handout"، "review"، "poster")؛
  * فقط برای خودِ ارائه پر می‌شود و زیرش دکمه‌ی «ساخت جداگانه» دارد.
  */
 data class FileItem(val id: String, val title: String, val slides: Int, val t: Long, val poster: Boolean, val handout: Boolean, val audio: String = "", val extras: List<String> = emptyList(),
@@ -197,7 +197,7 @@ fun parseFiles(j: JSONObject): List<FileItem> =
     }
 
 /** انواع همراهِ بعد از ساخت ارائه (همان کلیدهای سرور) به ترتیب نمایش دکمه‌ها */
-val EXTRA_KINDS = listOf("audio", "podcast", "handout", "poster")
+val EXTRA_KINDS = listOf("audio", "podcast", "handout", "review", "poster")
 
 /** ارقام فارسی/عربی را به لاتین تبدیل می‌کند (برای ارسال به سرور). */
 fun normDigits(s: String): String = buildString {

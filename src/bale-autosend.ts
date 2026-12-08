@@ -29,7 +29,7 @@ export async function autoSendToBale(env: Env, uid: Uid, chatId: number, ids: st
       if (ext === "wav" || ext === "mp3") {
         await sendAudio(env, chatId, data, f.entry.name, `${podcast ? "🎙 پادکست" : "🔊 صدای اسلاید"}: ${title}`, { title: f.entry.title, duration: audioSeconds(data) });
       } else {
-        const label = ext === "docx" ? "📝 جزوه" : ext === "png" || ext === "jpg" || ext === "jpeg" ? "🖼 پوستر" : /-audio(-s\d+)?$/.test(id) ? "🔊 اسلاید صوتی" : "📥 ارائه";
+        const label = ext === "docx" ? (/-review$/.test(id) ? "🔬 پیشینه پژوهش" : "📝 جزوه") : ext === "png" || ext === "jpg" || ext === "jpeg" ? "🖼 پوستر" : /-audio(-s\d+)?$/.test(id) ? "🔊 اسلاید صوتی" : "📥 ارائه";
         await sendDocument(env, chatId, data, f.entry.name, `${label}: ${title}`, { mime: MIME[ext] ?? "application/octet-stream" });
       }
       sent++;

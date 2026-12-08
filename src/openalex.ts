@@ -101,8 +101,21 @@ function authorsOf(w: any): string {
 }
 const doiOf = (w: any) => clean(w?.doi, 120).replace(/^https?:\/\/(dx\.)?doi\.org\//i, "");
 
-/** جستجوی مقاله و ساخت یادداشت و مرجع. هر مشکلی ⇒ null */
-export async function fetchPapers(env: Env, q: string, modelId?: string): Promise<Papers | null> {
+/** یک مقاله‌ی پاک‌سازی‌شده‌ی OpenAlex (برای پیشینه‌ی پژوهش) */
+export interface PaperItem {
+  authors: string; year: number; title: string; venue: string; doi: string; abstract: string;
+  /** مرجع کامل (APA ساده، لاتین) */ ref: string;
+  /** ارجاع درون‌متنی، مثل «Smith et al., 2020» */ cite: string;
+}
+
+const lastNameOf = (full: string) => full.split(/\s+/).filter(Boolean).pop() ?? full;
+function citeOf(names: string[], year: number): string {
+  const l = names.map(lastNameOf);
+  return l.length === 1 ? `${l[0]}, ${year}` : l.length === 2 ? `${l[0]} & ${l[1]}, ${year}` : `${l[0]} et al., ${year}`;
+}
+
+/** جستجوی مقاله‌ها (یک کوئری هوش مصنوعی + یک درخواست OpenAlex). هر مشکلی ⇒ null. keep = حداکثر تعداد مقاله‌ی نگه‌داشته‌شده */
+async function searchPapers(env: Env, q: string, modelId: string | undefined, keep: number, fetchN: number): Promise<PaperItem[] | null> {
   try {
     if (!openalexEnabled(env)) return null;
     const b = await budgetLeft(env);
@@ -114,7 +127,7 @@ export async function fetchPapers(env: Env, q: string, modelId?: string): Promis
     const u = new URL(API);
     u.searchParams.set("search", query);
     u.searchParams.set("filter", "has_abstract:true,is_retracted:false");
-    u.searchParams.set("per_page", String(FETCH_N));
+    u.searchParams.set("per_page", String(fetchN));
     u.searchParams.set("select", "id,doi,display_name,publication_year,authorships,abstract_inverted_index,primary_location,cited_by_count");
     const r = await fetch(u, { headers: { authorization: `Bearer ${String(env.OPENALEX_API_KEY).trim()}`, "user-agent": UA }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!r.ok) {
@@ -128,30 +141,50 @@ export async function fetchPapers(env: Env, q: string, modelId?: string): Promis
     if (!Array.isArray(results)) return null;
 
     const seen = new Set<string>();
-    const lines: string[] = [];
-    const refs: string[] = [];
-    let used = 0;
+    const items: PaperItem[] = [];
     for (const w of results) {
-      if (refs.length >= KEEP_N) break;
+      if (items.length >= keep) break;
       const title = clean(w?.display_name, 180);
       const year = Number(w?.publication_year) || 0;
       const abs = abstractOf(w?.abstract_inverted_index);
+      const names: string[] = (Array.isArray(w?.authorships) ? w.authorships : []).map((a: any) => clean(a?.author?.display_name, 60)).filter(Boolean);
       const authors = authorsOf(w);
       const key = title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
       if (title.length < 10 || abs.length < 120 || !authors || year < 1990 || seen.has(key)) continue;
       seen.add(key);
       const venue = clean(w?.primary_location?.source?.display_name, 90);
       const doi = doiOf(w);
-      const line = `- [openalex.org · paper ${year}] ${title} — ${authors}${venue ? ` (${venue})` : ""}: ${abs.slice(0, ABSTRACT_MAX)}`;
-      if (used + line.length > NOTES_MAX_CHARS) break;
-      used += line.length;
-      lines.push(line);
-      refs.push(`${authors} (${year}). ${title.slice(0, 160)}${venue ? `. ${venue}` : ""}${doi ? `. DOI: ${doi}` : ""}`);
+      items.push({
+        authors, year, title, venue, doi, abstract: abs,
+        ref: `${authors} (${year}). ${title.slice(0, 160)}${venue ? `. ${venue}` : ""}${doi ? `. DOI: ${doi}` : ""}`,
+        cite: citeOf(names, year),
+      });
     }
-    console.log("openalex", `q:${query.slice(0, 80)}`, `results:${results.length}→${refs.length}`);
-    return refs.length ? { notes: lines.join("\n"), refs } : null;
+    console.log("openalex", `q:${query.slice(0, 80)}`, `results:${results.length}→${items.length}`);
+    return items.length ? items : null;
   } catch (e) {
     console.error("fetchPapers", e instanceof Error ? e.message : e);
     return null;
   }
 }
+
+/** جستجوی مقاله و ساخت یادداشت و مرجع (برای یادداشت‌های پژوهشِ ساخت ارائه). هر مشکلی ⇒ null */
+export async function fetchPapers(env: Env, q: string, modelId?: string): Promise<Papers | null> {
+  const items = await searchPapers(env, q, modelId, KEEP_N, FETCH_N);
+  if (!items) return null;
+  const lines: string[] = [];
+  const refs: string[] = [];
+  let used = 0;
+  for (const p of items) {
+    const line = `- [openalex.org · paper ${p.year}] ${p.title} — ${p.authors}${p.venue ? ` (${p.venue})` : ""}: ${p.abstract.slice(0, ABSTRACT_MAX)}`;
+    if (used + line.length > NOTES_MAX_CHARS) break;
+    used += line.length;
+    lines.push(line);
+    refs.push(p.ref);
+  }
+  return refs.length ? { notes: lines.join("\n"), refs } : null;
+}
+
+/** مقاله‌های ساختاریافته برای همراه «پیشینه پژوهش» (بیشتر از fetchPapers: تا ۸ مقاله با چکیده‌ی کامل‌تر) */
+export const fetchPaperItems = (env: Env, q: string, modelId?: string, keep = 8): Promise<PaperItem[] | null> =>
+  searchPapers(env, q, modelId, keep, 20);

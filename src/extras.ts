@@ -14,6 +14,7 @@ import { hitLimit } from "./auth";
 import { listFiles, loadPreview, type FileEntry } from "./files";
 import { audioEnabled, posterEnabled, siteRow, slidesRow } from "./deck-service";
 import { hasBrowser } from "./browser-api";
+import { openalexEnabled } from "./openalex";
 import { editMessage, sendMessage } from "./telegram";
 import { GAMMA_CREDIT_COST, GAMMA_KINDS, GAMMA_SPECS, gammaEnabled, gammaSpec, isGammaKind, type GammaKind } from "./gamma";
 import { toFa } from "./util";
@@ -23,11 +24,11 @@ import { isRubikaId } from "./rubika-format";
 import { isEitaaId } from "./eitaa-format";
 import { isSplusId } from "./splus-format";
 
-export type BaseExtraKind = "poster" | "handout" | "audio" | "podcast";
+export type BaseExtraKind = "poster" | "handout" | "review" | "audio" | "podcast";
 /** همراه‌های ارائه: چهار همراه‌ی همه‌ی کاربران + خروجی‌های Gamma (فقط مدیر در تلگرام) */
 export type ExtraKind = BaseExtraKind | GammaKind;
 /** همراه‌های عمومی؛ وب و Mini App فقط همین‌ها را می‌شناسند (خروجی‌های Gamma اینجا نیستند) */
-export const EXTRA_KINDS: BaseExtraKind[] = ["audio", "podcast", "handout", "poster"];
+export const EXTRA_KINDS: BaseExtraKind[] = ["audio", "podcast", "handout", "review", "poster"];
 /** همه‌ی همراه‌ها (برای نشانگرها و دکمه‌های مدیر) */
 export const ALL_EXTRA_KINDS: ExtraKind[] = [...EXTRA_KINDS, ...GAMMA_KINDS];
 export { isGammaKind };
@@ -37,9 +38,9 @@ export const isGammaAdmin = (env: Env, tgId: unknown): boolean =>
 /** نوع فایل صوتی از روی شناسه: اسلاید صوتی (…-audio و …-audio-sN) یا پادکست (…-podcast) */
 export const audioKind = (id: string): "slides" | "podcast" | undefined => (/-audio(-s\d+)?$/.test(id) ? "slides" : /-podcast(-\d+)?$/.test(id) ? "podcast" : undefined);
 /** فقط «ارائه‌ی اصلی» (نه پوستر/جزوه/اسلاید صوتی/پادکست): دکمه‌ی PDF و دکمه‌های ساخت همراه فقط برای این است */
-export const isMainDeck = (id: string, name: string) => !/\.(png|jpe?g|webp|docx|wav|mp3|txt|srt|xlsx)$/i.test(name) && !audioKind(id) && !/-(poster|handout)$/.test(id);
+export const isMainDeck = (id: string, name: string) => !/\.(png|jpe?g|webp|docx|wav|mp3|txt|srt|xlsx)$/i.test(name) && !audioKind(id) && !/-(poster|handout|review)$/.test(id);
 export const EXTRA_NAME: Record<ExtraKind, string> = {
-  poster: "پوستر", handout: "جزوه", audio: "اسلاید صوتی", podcast: "پادکست",
+  poster: "پوستر", handout: "جزوه", review: "پیشینه پژوهش", audio: "اسلاید صوتی", podcast: "پادکست",
   ...(Object.fromEntries(GAMMA_SPECS.map((g) => [g.kind, `${g.name} Gamma`])) as Record<GammaKind, string>),
 };
 
@@ -48,6 +49,7 @@ const CODES: Record<string, { kind: ExtraKind; layout?: "wide" | "tall"; text: s
   a: { kind: "audio", text: "🔊 اسلاید صوتی" },
   c: { kind: "podcast", text: "🎙 پادکست" },
   h: { kind: "handout", text: "📝 جزوه (Word)" },
+  r: { kind: "review", text: "🔬 پیشینه پژوهش (Word)" },
   pw: { kind: "poster", layout: "wide", text: "🖼 پوستر افقی" },
   pt: { kind: "poster", layout: "tall", text: "🖼 پوستر عمودی" },
   ...Object.fromEntries(GAMMA_SPECS.map((g) => [g.code, { kind: g.kind, text: g.button }])),
@@ -67,6 +69,7 @@ export const extraEnabled = (env: Env, kind: ExtraKind): boolean =>
   isGammaKind(kind) ? gammaEnabled(env) && !!env.GAMMA_WORKFLOW
     : kind === "poster" ? posterEnabled(env) && !!env.EXTRA_WORKFLOW
     : kind === "handout" ? !!env.EXTRA_WORKFLOW
+    : kind === "review" ? !!env.EXTRA_WORKFLOW && openalexEnabled(env) // به مقاله‌های واقعی OpenAlex نیاز دارد (OPENALEX_API_KEY)
     : audioEnabled(env);
 
 // ---------- نشانگر «ساخته شده / در حال ساخت» ----------
@@ -90,6 +93,7 @@ export async function madeExtras(env: Env, uid: Uid, deckId: string, files?: Fil
     if (!f.id.startsWith(`${deckId}-`)) continue;
     if (f.id === `${deckId}-poster`) made.add("poster");
     else if (f.id === `${deckId}-handout`) made.add("handout");
+    else if (f.id === `${deckId}-review`) made.add("review");
     else if (/-audio(-s\d+)?$/.test(f.id)) made.add("audio");
     else if (/-podcast(-\d+)?$/.test(f.id)) made.add("podcast");
   }
@@ -111,7 +115,7 @@ export const GAMMA_HEADER = "n:gm";
 export function extraButtons(env: Env, id: string, hide: Set<ExtraKind>, admin = false): Btn[][] {
   const show = (codes: string[]) => codes.filter((c) => extraEnabled(env, CODES[c].kind) && !hide.has(CODES[c].kind))
     .map((c): Btn => ({ text: CODES[c].text, callback_data: `ex:${c}:${id}` }));
-  const rows = [show(["a", "c"]), show(["h"]), show(["pw", "pt"])].filter((r) => r.length);
+  const rows = [show(["a", "c"]), show(["h", "r"]), show(["pw", "pt"])].filter((r) => r.length);
   if (admin) {
     const g = GAMMA_SPECS.map((s) => s.code);
     const grows = Array.from({ length: Math.ceil(g.length / 2) }, (_, i) => g.slice(i * 2, i * 2 + 2)).map(show).filter((r) => r.length);
@@ -122,7 +126,7 @@ export function extraButtons(env: Env, id: string, hide: Set<ExtraKind>, admin =
 }
 
 /** جمله‌ی راهنمای کپشن ارائه (قیمت هر دکمه را پیش از زدن می‌گوید)؛ بدون دکمه = "" */
-export const extrasHint = (rows: Btn[][]) => rows.length ? "\n\n➕ پوستر، جزوه، اسلاید صوتی و پادکست را هم می‌توانی با دکمه‌های زیر بسازی (هرکدام ۱ اعتبار)." : "";
+export const extrasHint = (rows: Btn[][]) => rows.length ? "\n\n➕ پوستر، جزوه، پیشینه پژوهش (از مقالات علمی)، اسلاید صوتی و پادکست را هم می‌توانی با دکمه‌های زیر بسازی (هرکدام ۱ اعتبار)." : "";
 /** کیبورد کامل زیر فایل ارائه: PDF + Google Slides + همراه‌ها + ارسال نظر */
 export function deckKeyboard(env: Env, id: string, hide: Set<ExtraKind>, o: { feedback?: boolean; pdf?: boolean; /** دکمه‌ی Google Slides (تلگرام و بله) */ slides?: boolean; /** دکمه‌ی «مشاهده در سایت» (همه‌ی پلتفرم‌های چت جز ایتا) */ site?: boolean; /** مدیر در تلگرام: دکمه‌های Gamma هم */ admin?: boolean } = {}) {
   const rows: Btn[][] = [];
@@ -193,7 +197,8 @@ export async function startExtra(env: Env, uid: Uid, deckId: string, kind: Extra
   const queued = gs ? `🎨 ${gs.name} Gamma در صف است… (معمولاً ۱ تا ۳ دقیقه)`
     : kind === "podcast" ? "🎙 پادکست در صف است… (چند دقیقه طول می‌کشد)"
     : kind === "audio" ? "🔊 اسلاید صوتی در صف است… (صدای هر اسلاید داخل خود فایل پاورپوینت گذاشته می‌شود)"
-    : kind === "handout" ? "📝 جزوه‌ی Word در صف است… (چند دقیقه طول می‌کشد)" : "🖼 پوستر در صف است… (چند دقیقه طول می‌کشد)";
+    : kind === "handout" ? "📝 جزوه‌ی Word در صف است… (چند دقیقه طول می‌کشد)"
+    : kind === "review" ? "🔬 پیشینه پژوهش در صف است… (جستجوی مقالات علمی و نوشتن؛ چند دقیقه طول می‌کشد)" : "🖼 پوستر در صف است… (چند دقیقه طول می‌کشد)";
   let statusId = 0;
   try {
     if (!web) statusId = (await sendMessage(env, d.chatId!, queued)).message_id;

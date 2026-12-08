@@ -286,7 +286,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     const list = await listFiles(env, user.id);
     // زیر هر ارائه (نه پوستر/جزوه/صدا) دکمه‌ی همراه‌هایی که هنوز ساخته نشده‌اند و روی سرویس روشن‌اند: extras = ["audio","podcast","handout","poster"] (زیرمجموعه)
     const extras = await Promise.all(list.map((f) => (!isMainDeck(f.id, f.name) ? Promise.resolve([]) : missingExtras(env, user.id, f.id, list).catch(() => []))));
-    const mine = list.map((f, i) => ({ id: f.id, title: f.title, slides: f.slides, t: f.t, poster: isPosterFile(f.name), handout: isHandoutFile(f.name), ...(toolDocKind(f.name) ? { doc: toolDocKind(f.name) } : {}), ...(audioKind(f.id) === "slides" && !f.slides && /\.(mp3|wav)$/i.test(f.name) && !/-s\d+$/.test(f.id) ? { speech: true } : {}), ...(audioKind(f.id) ? { audio: audioKind(f.id) } : {}), ...(extras[i].length ? { extras: extras[i] } : {}) }));
+    const mine = list.map((f, i) => ({ id: f.id, title: f.title, slides: f.slides, t: f.t, poster: isPosterFile(f.name), handout: isHandoutFile(f.name), ...(f.id.endsWith("-review") ? { review: true } : {}), ...(toolDocKind(f.name) ? { doc: toolDocKind(f.name) } : {}), ...(audioKind(f.id) === "slides" && !f.slides && /\.(mp3|wav)$/i.test(f.name) && !/-s\d+$/.test(f.id) ? { speech: true } : {}), ...(audioKind(f.id) ? { audio: audioKind(f.id) } : {}), ...(extras[i].length ? { extras: extras[i] } : {}) }));
     // نمونه‌ها دائمی‌اند و همیشه بعد از فایل‌های خود کاربر می‌آیند؛ sample=true ⇒ برچسب «نمونه»، بدون شمارش‌معکوس ۲۴ ساعت و بدون دکمه‌ی ساخت جداگانه
     const samples = (await listSamples(env)).map((s) => ({ id: s.id, title: s.title, slides: s.slides, t: 0, sample: true, label: sampleLabel(s), poster: s.kind === "poster", handout: s.kind === "handout", pdf: s.kind === "pdf",
       ...(s.kind === "podcast" ? { audio: "podcast" } : s.kind === "audio" ? { audio: "slides" } : {}) }));
@@ -694,7 +694,7 @@ async function jobStatus(env: Env, user: WebUser, id: string): Promise<Response>
   // کار صوتی همراه ارائه: شناسه‌ی «<کار>-audio» (اسلاید صوتی) یا «<کار>-podcast»؛ در AudioWorkflow جدا ساخته می‌شود
   if (/-(audio|podcast)$/.test(id)) return audioJobStatus(env, id);
   // پوستر/جزوه‌ای که بعد از ساخت ارائه با دکمه‌ی زیر ارائه خواسته شده: «<کاربر>-x<۶ حرف>-poster|handout»؛ در ExtraWorkflow جدا ساخته می‌شود
-  if (/-(poster|handout)$/.test(id)) return extraJobStatus(env, id);
+  if (/-(poster|handout|review)$/.test(id)) return extraJobStatus(env, id);
   const inst = await env.DECK_WORKFLOW.get(id).catch(() => null);
   if (!inst) return err("پیدا نشد", 404);
   const st = await inst.status();
@@ -733,7 +733,7 @@ async function startExtraJob(req: Request, env: Env, user: WebUser, deckId: stri
 
 /** وضعیت پوستر/جزوه‌ی خواسته‌شده بعد از ساخت ارائه؛ خروجی هم‌شکل کار صوتی: ids = شناسه‌ی فایل ذخیره‌شده */
 async function extraJobStatus(env: Env, id: string): Promise<Response> {
-  const handout = id.endsWith("-handout");
+  const nm = id.endsWith("-review") ? "پیشینه پژوهش" : id.endsWith("-handout") ? "جزوه" : "پوستر";
   const inst = await env.EXTRA_WORKFLOW?.get(id).catch(() => null);
   if (!inst) return err("پیدا نشد", 404);
   const st = await inst.status();
@@ -742,9 +742,9 @@ async function extraJobStatus(env: Env, id: string): Promise<Response> {
     return json({ state: "done", ids: Array.isArray(o.ids) ? o.ids : [], note: o.note ?? "" });
   }
   if (st.status === "errored" || st.status === "terminated") {
-    return json({ state: "error", message: `ساخت ${handout ? "جزوه" : "پوستر"} ناموفق بود؛ اعتبارش برگردانده شد.` });
+    return json({ state: "error", message: `ساخت ${nm} ناموفق بود؛ اعتبارش برگردانده شد.` });
   }
-  const message = (await env.KV.get(`job:${id}`)) ?? (handout ? "📝 جزوه در صف است…" : "🖼 پوستر در صف است…");
+  const message = (await env.KV.get(`job:${id}`)) ?? (nm === "پیشینه پژوهش" ? "🔬 پیشینه پژوهش در صف است…" : nm === "جزوه" ? "📝 جزوه در صف است…" : "🖼 پوستر در صف است…");
   return json({ state: "running", message });
 }
 
@@ -815,7 +815,7 @@ async function download(env: Env, user: WebUser, id: string, inline = false, ran
   const docx = isHandoutFile(f.entry.name);
   const wav = isWavFile(f.entry.name);
   const mp3 = /\.mp3$/i.test(f.entry.name);
-  const ascii = doc ? (doc === "table" ? `table-${siteHost(env)}.xlsx` : `text-${siteHost(env)}.${/\.srt$/i.test(f.entry.name) ? "srt" : "txt"}`) : poster ? `poster-${siteHost(env)}.${png ? "png" : webp ? "webp" : "jpg"}` : docx ? `handout-${siteHost(env)}.docx` : wav ? `audio-${siteHost(env)}.${mp3 ? "mp3" : "wav"}` : audioKind(id) === "slides" ? `audio-presentation-${siteHost(env)}.pptx` : `presentation-${siteHost(env)}.pptx`;
+  const ascii = doc ? (doc === "table" ? `table-${siteHost(env)}.xlsx` : `text-${siteHost(env)}.${/\.srt$/i.test(f.entry.name) ? "srt" : "txt"}`) : poster ? `poster-${siteHost(env)}.${png ? "png" : webp ? "webp" : "jpg"}` : docx ? `${id.endsWith("-review") ? "review" : "handout"}-${siteHost(env)}.docx` : wav ? `audio-${siteHost(env)}.${mp3 ? "mp3" : "wav"}` : audioKind(id) === "slides" ? `audio-presentation-${siteHost(env)}.pptx` : `presentation-${siteHost(env)}.pptx`;
   const headers: Record<string, string> = {
     "content-type": doc ? (doc === "table" ? XLSX_FILE_MIME : "text/plain; charset=utf-8") : poster ? (png ? "image/png" : webp ? "image/webp" : "image/jpeg") : docx ? DOCX_MIME : wav ? (mp3 ? "audio/mpeg" : "audio/wav") : "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "content-disposition": `${(poster || wav) && inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(f.entry.name)}`,

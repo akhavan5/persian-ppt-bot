@@ -189,13 +189,14 @@ enum FileKind {
     }
 }
 
-let extraKinds = ["audio", "podcast", "handout", "poster"]
+let extraKinds = ["audio", "podcast", "handout", "review", "poster"]
 
 func extraName(_ kind: String) -> String {
     switch kind {
     case "audio": return "اسلاید صوتی"
     case "podcast": return "پادکست"
     case "handout": return "جزوه‌ی Word"
+    case "review": return "پیشینه پژوهش (Word)"
     case "poster": return "پوستر"
     default: return kind
     }
@@ -206,6 +207,7 @@ func extraIcon(_ kind: String) -> String {
     case "audio": return "waveform"
     case "podcast": return "mic.fill"
     case "handout": return "doc.text"
+    case "review": return "text.book.closed"
     default: return "photo.artframe"
     }
 }

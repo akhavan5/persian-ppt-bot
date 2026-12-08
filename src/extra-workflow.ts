@@ -24,6 +24,8 @@ import { generateImage } from "./images";
 import { IG_WIDTH, renderInfographicHtml } from "./infographic-html";
 import { makeInfographic, renderInfographicImage } from "./infographic";
 import { buildDocx, imageInfo, makeHandout, type DocImage } from "./handout";
+import { makeReview } from "./review";
+import { fetchPaperItems } from "./openalex";
 import { notifyPlanCreditsOut } from "./plan-notify";
 import { unmarkExtra } from "./extras";
 import { sendWebPush } from "./webpush";
@@ -34,7 +36,7 @@ const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingm
 const LLM_STEP = { retries: { limit: 1, delay: "10 seconds" }, timeout: "5 minutes" } as const;
 
 export interface ExtraParams {
-  kind: "poster" | "handout";
+  kind: "poster" | "handout" | "review";
   /** تلگرام: چت مقصد؛ وب: ۰ */
   chatId: number;
   statusMessageId: number;
@@ -54,7 +56,11 @@ export interface ExtraParams {
   credit: { source: CreditSource; day: string };
 }
 /** هم‌شکل خروجی AudioWorkflow تا وب هر دو را یک‌جور بخواند */
-export interface ExtraOut { kind: "poster" | "handout"; title: string; ids: string[]; note: string }
+export interface ExtraOut { kind: "poster" | "handout" | "review"; title: string; ids: string[]; note: string }
+
+/** نام و برچسب هر همراه (پیام‌ها، اعلان‌ها) */
+const NAME: Record<ExtraParams["kind"], string> = { poster: "پوستر", handout: "جزوه", review: "پیشینه پژوهش" };
+const LABEL: Record<ExtraParams["kind"], string> = { poster: "🖼 پوستر", handout: "📝 جزوه", review: "🔬 پیشینه پژوهش" };
 
 async function guard<T>(fn: () => Promise<T>): Promise<T> {
   try { return await fn(); } catch (e) {
@@ -93,7 +99,7 @@ export class ExtraWorkflow extends WorkflowEntrypoint<Env, ExtraParams> {
   async run(event: WorkflowEvent<ExtraParams>, step: WorkflowStep): Promise<ExtraOut> {
     const { kind, chatId, statusMessageId: mid, uid, deckId, credit } = event.payload;
     const web = event.payload.channel === "web";
-    const name = kind === "poster" ? "پوستر" : "جزوه";
+    const name = NAME[kind];
     // تلگرام: ویرایش پیام وضعیت؛ وب: متن پیشرفت در KV (صفحه‌ی وب هر چند ثانیه می‌خواند)
     const status = (t: string) => (web
       ? this.env.KV.put(`job:${event.instanceId}`, t, { expirationTtl: 3600 })
@@ -105,7 +111,7 @@ export class ExtraWorkflow extends WorkflowEntrypoint<Env, ExtraParams> {
         const s = await getSettings(this.env, uid).catch(() => null);
         return { title: p.deck.title, theme: p.theme, font: p.font, digits: p.digits, lang: p.lang, tone: s?.tone, model: s?.model };
       });
-      const out = kind === "poster" ? await this.poster(event, step, plan, status, web) : await this.handout(event, step, plan, status, web);
+      const out = kind === "poster" ? await this.poster(event, step, plan, status, web) : kind === "review" ? await this.review(event, step, plan, status, web) : await this.handout(event, step, plan, status, web);
 
       if (!web) await step.do("finish", () => status(`✅ ${name} آماده شد؛ فایل را بالا ببین.`)).catch(() => {}); // خطای پیام پایانی نباید به «برگشت اعتبار» برسد
       let miniAppChat: number | null = null; // چتی که پیام مینی‌اپ را گرفته (برای جلوگیری از پیام تکراری در notify-others)
@@ -116,19 +122,19 @@ export class ExtraWorkflow extends WorkflowEntrypoint<Env, ExtraParams> {
           if (!tgChat) return;
           miniAppChat = tgChat;
           const autoSent = botPlatform(tgChat) === "bale" ? await autoSendToBale(this.env, uid, tgChat, out.ids) > 0 : false; // مینی‌اپ بله: فایل خودکار به چت می‌رود
-          await sendMessage(this.env, tgChat, `✅ ${kind === "poster" ? "🖼 پوستر" : "📝 جزوه"} «${esc(out.title)}» آماده شد.\n${autoSent ? "فایل همین‌جا برایت فرستاده شد؛ بعداً هم می‌توانی از داخل اپ دوباره بگیری." : "برای گرفتن فایل، اپ را باز کن؛ فایل‌ها ۲۴ ساعت نگه داشته می‌شوند."}`,
+          await sendMessage(this.env, tgChat, `✅ ${LABEL[kind]} «${esc(out.title)}» آماده شد.\n${autoSent ? "فایل همین‌جا برایت فرستاده شد؛ بعداً هم می‌توانی از داخل اپ دوباره بگیری." : "برای گرفتن فایل، اپ را باز کن؛ فایل‌ها ۲۴ ساعت نگه داشته می‌شوند."}`,
             await appReadyMarkup(this.env, tgChat, out.ids[0]));
         }).catch((ne) => console.error("notify-app", String(ne).slice(0, 200)));
       }
       // اعلان وب (PWA): کاربر وب که تب را بسته از آماده شدن پوستر/جزوه خبردار می‌شود (مثل «ارائه آماده شد» در workflow.ts)؛ بدون اشتراک یا VAPID بی‌اثر است
       if (web && !event.payload.notify && typeof uid === "string") {
         await step.do("notify-webpush", { retries: { limit: 0, delay: "1 second" }, timeout: "30 seconds" }, async () => {
-          await sendWebPush(this.env, uid, { title: `${kind === "poster" ? "🖼 پوستر" : "📝 جزوه"} آماده شد ✅`, body: `«${out.title}»؛ برای گرفتن فایل بزن. فایل‌ها ۲۴ ساعت نگه داشته می‌شوند.`, url: "/", tag: "extra-done" });
+          await sendWebPush(this.env, uid, { title: `${LABEL[kind]} آماده شد ✅`, body: `«${out.title}»؛ برای گرفتن فایل بزن. فایل‌ها ۲۴ ساعت نگه داشته می‌شوند.`, url: "/", tag: "extra-done" });
         }).catch((ne) => console.error("notify-webpush", String(ne).slice(0, 200)));
       }
       // اعلان به بقیه‌ی کانال‌های کاربر (پیام‌رسان‌های دیگر، اپ اندروید، مرورگر)؛ کانال مبدأ حذف می‌شود. بدون تلاش مجدد و بی‌اثر روی اعتبار.
       await step.do("notify-others", { retries: { limit: 0, delay: "1 second" }, timeout: "60 seconds" }, async () => {
-        const label = kind === "poster" ? "🖼 پوستر" : "📝 جزوه";
+        const label = LABEL[kind];
         await notifyOtherChannels(this.env, uid, {
           title: `${label} آماده شد ✅`,
           body: `«${out.title}»؛ برای گرفتن فایل، اپ را باز کن. فایل‌ها ۲۴ ساعت نگه داشته می‌شوند.`,
@@ -222,5 +228,37 @@ export class ExtraWorkflow extends WorkflowEntrypoint<Env, ExtraParams> {
       await saveFile(this.env, uid, fid, data, hname, hd.title, 0).catch((err) => console.error("saveFile handout", err));
     });
     return { kind: "handout", title: hd.title, ids: web ? [fid] : [], note: "" };
+  }
+
+  // ---------- پیشینه پژوهش (Word، از مقالات علمی OpenAlex) ----------
+  private async review(event: WorkflowEvent<ExtraParams>, step: WorkflowStep, plan: { title: string; theme: string; font: string; digits: boolean; lang?: OutLang; tone?: string; model?: string },
+    status: (t: string) => Promise<unknown>, web: boolean): Promise<ExtraOut> {
+    const { chatId, uid, deckId, mark } = event.payload;
+    const rv = await step.do("review-content", LLM_STEP, () =>
+      guard(async () => {
+        await status("🔬 جستجوی مقالات علمی (OpenAlex)…");
+        const p = await loadPreview(this.env, uid, deckId);
+        if (!p) throw new NonRetryableError("متن ارائه منقضی شده است (۲۴ ساعت)");
+        const papers = await fetchPaperItems(this.env, plan.title, plan.model, 8);
+        // بدون مقاله‌ی واقعی پیشینه نمی‌نویسیم (ساختن مرجع جعلی ممنوع است) ⇒ خطا و برگشت اعتبار
+        if (!papers || papers.length < 2) throw new NonRetryableError("مقاله‌ی علمی کافی برای این موضوع پیدا نشد");
+        await status("🔬 نوشتن پیشینه‌ی پژوهش بر پایه‌ی مقاله‌ها…");
+        return makeReview(this.env, plan.title, p.deck, papers, { lang: plan.lang, tone: plan.tone, model: plan.model });
+      }));
+    const fid = `${deckId}-review`;
+    const rtl = plan.lang !== "en";
+    const fileTitle = `${rtl ? "پیشینه پژوهش" : "Literature review"}: ${rv.title}`.slice(0, 160); // عنوان فایل در فهرست (همه‌ی کلاینت‌ها) با پیشوند از جزوه جدا می‌شود
+    await step.do("review-build", { retries: { limit: 1, delay: "5 seconds" }, timeout: "4 minutes" }, async () => {
+      await status("🔬 ساخت فایل پیشینه‌ی پژوهش…");
+      const data = await buildDocx(rv, { lang: plan.lang, theme: plan.theme, font: plan.font, digits: plan.digits, site: this.env.SITE_URL || "https://pptsaz.ir", mark });
+      const rname = fileNameWithSite(this.env, rv.title, "docx", rtl ? "پیشینه پژوهش" : "Literature review");
+      if (web) {
+        if (!(await saveFile(this.env, uid, fid, data, rname, fileTitle, 0))) throw new Error("review too large to store");
+        return;
+      }
+      await sendDocument(this.env, chatId, data, rname, `🔬 <b>${esc(rv.title)}</b>\nپیشینه پژوهش (Word) · بر پایه‌ی مقالات علمی OpenAlex${fontCaption(plan.font)}`, { mime: DOCX_MIME, reply_markup: siteMarkup(fid) });
+      await saveFile(this.env, uid, fid, data, rname, fileTitle, 0).catch((err) => console.error("saveFile review", err));
+    });
+    return { kind: "review", title: rv.title, ids: web ? [fid] : [], note: "" };
   }
 }
