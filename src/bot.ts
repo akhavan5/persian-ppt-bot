@@ -27,7 +27,7 @@ import { toEn, toFa } from "./util";
 import { modelList } from "./llm";
 import { PLANS } from "./payment";
 import { inviteBody, inviteLinkFor, inviteMarkup } from "./invite-msg";
-import { BUY_SITE_NOTE, audioEnabled, beginDeck, buyKbFor, fileNameWithSite, launchDeck, miniappUrl, posterEnabled, runningJob, siteLoginUrl, slidesLimitMsg } from "./deck-service";
+import { BUY_SITE_NOTE, audioEnabled, beginDeck, buyKbFor, fileNameWithSite, launchDeck, miniappUrl, posterEnabled, reviewEnabled, runningJob, siteLoginUrl, slidesLimitMsg } from "./deck-service";
 import { ensureUid, resolveUid } from "./link";
 import { askShareContact, handleContactSkip, handleProfileCallback, handleProfileInput, handleSharedContact, showChannels, showProfile } from "./bot-profile";
 import { notifyInviterJoined } from "./referral";
@@ -133,7 +133,7 @@ type Step = "model" | "slides" | "imgs" | "extras";
 /** پوستر (اینفوگرافیک) همراه ارائه: none = نه، wide = افقی، tall = عمودی */
 type PosterChoice = "none" | "wide" | "tall";
 /** وضعیت ویزارد: موضوع + انتخاب‌های فعلی + مرحله‌ی جاری. هر کاربر یک ویزارد فعال دارد؛ فقط پیام همان ویزارد معتبر است. */
-interface Pending { /** اسلاید صوتی همراه ارائه (۱ اعتبار جدا؛ پیش‌فرض خاموش، فقط وقتی TTS فعال است) */ audio?: boolean; /** پادکست همراه ارائه (آخرین مرحله؛ ۱ اعتبار جدا؛ پیش‌فرض خاموش) */ podcast?: boolean; /** جزوه‌ی Word همراه ارائه (۱ اعتبار جدا) */ handout?: boolean; /** پوستر همراه ارائه (آخرین مرحله؛ فقط وقتی فعال است) */ poster?: PosterChoice; /** متن اصلی ارسالی کاربر (برای گزارش مدیر) */ orig?: string; topic: string; mid: number; slides: number; /** اسلاید حاوی تصویر باشد؟ (پیش‌فرض نرمال) */ imgs: boolean; /** تصویر «زیاد» (فقط پلن‌دارها): تعداد نرمال + ۱ */ many?: boolean; model: string; step: Step; fixed?: boolean; note?: string; /** حالتِ نوشته‌شده در متن کاربر («حالت دانشجویی»)؛ فقط برای همین ارائه و بدون تغییر تنظیمات ذخیره‌شده */ mode?: Mode; /** متن فایل آپلودی (منبع اصلی محتوا) */ source?: string; /** نام فایل آپلودی (فقط برای نمایش) */ file?: string; /** منبع از روی لینک وب است (file = نام سایت) */ link?: boolean }
+interface Pending { /** اسلاید صوتی همراه ارائه (۱ اعتبار جدا؛ پیش‌فرض خاموش، فقط وقتی TTS فعال است) */ audio?: boolean; /** پادکست همراه ارائه (آخرین مرحله؛ ۱ اعتبار جدا؛ پیش‌فرض خاموش) */ podcast?: boolean; /** جزوه‌ی Word همراه ارائه (۱ اعتبار جدا) */ handout?: boolean; /** پیشینه‌ی پژوهش (Word، از مقالات علمی OpenAlex) همراه ارائه (۱ اعتبار جدا؛ فقط وقتی OpenAlex وصل است) */ review?: boolean; /** پوستر همراه ارائه (آخرین مرحله؛ فقط وقتی فعال است) */ poster?: PosterChoice; /** متن اصلی ارسالی کاربر (برای گزارش مدیر) */ orig?: string; topic: string; mid: number; slides: number; /** اسلاید حاوی تصویر باشد؟ (پیش‌فرض نرمال) */ imgs: boolean; /** تصویر «زیاد» (فقط پلن‌دارها): تعداد نرمال + ۱ */ many?: boolean; model: string; step: Step; fixed?: boolean; note?: string; /** حالتِ نوشته‌شده در متن کاربر («حالت دانشجویی»)؛ فقط برای همین ارائه و بدون تغییر تنظیمات ذخیره‌شده */ mode?: Mode; /** متن فایل آپلودی (منبع اصلی محتوا) */ source?: string; /** نام فایل آپلودی (فقط برای نمایش) */ file?: string; /** منبع از روی لینک وب است (file = نام سایت) */ link?: boolean }
 const pendKey = (uid: Uid) => `pend:${uid}`;
 const getPending = async (env: Env, uid: Uid) => (await env.KV.get(pendKey(uid), "json")) as Pending | null;
 const putPending = (env: Env, uid: Uid, p: Pending) => env.KV.put(pendKey(uid), JSON.stringify(p), { expirationTtl: 3600 });
@@ -164,11 +164,12 @@ function pendingView(env: Env, p: Pending, s: Settings, caps: Caps) {
     ask = "📄 <b>تعداد اسلاید</b> را انتخاب کن:" + (MODES[p.mode ?? s.mode].minSlides ? `\n<i>${MODES[p.mode ?? s.mode].emoji} حالت ${MODES[p.mode ?? s.mode].name} حداقل ${toFa(String(MODES[p.mode ?? s.mode].minSlides))} اسلاید می‌سازد.</i>` : "");
     opts = chunk(WEB_SLIDE_CHOICES.map((n) => ({ text: lock(n > caps.maxSlides, mark(p.slides === n, toFa(String(n)))), callback_data: `p:slides:${n}` })), 5);
   } else if (p.step === "extras") {
-    const poster = p.poster ?? "none", hasPoster = posterEnabled(env), hasAudio = audioEnabled(env);
-    const n = (hasPoster && poster !== "none" ? 1 : 0) + (p.handout === true ? 1 : 0) + (hasAudio && p.audio === true ? 1 : 0) + (hasAudio && p.podcast === true ? 1 : 0);
+    const poster = p.poster ?? "none", hasPoster = posterEnabled(env), hasAudio = audioEnabled(env), hasReview = reviewEnabled(env);
+    const n = (hasPoster && poster !== "none" ? 1 : 0) + (p.handout === true ? 1 : 0) + (hasReview && p.review === true ? 1 : 0) + (hasAudio && p.audio === true ? 1 : 0) + (hasAudio && p.podcast === true ? 1 : 0);
     ask = "➕ <b>همراه ارائه چه چیزی ساخته شود؟</b> (اختیاری؛ هرکدام ۱ اعتبار جدا)\n"
       + (hasPoster ? "🖼 <b>پوستر:</b> اینفوگرافیک آماده‌ی اشتراک‌گذاری و چاپ (افقی برای نمایش روی صفحه، عمودی برای پیام‌رسان)\n" : "")
       + "📝 <b>جزوه:</b> جزوه‌ی Word حدود سه صفحه‌ای و قابل‌ویرایش\n"
+      + (hasReview ? "🔬 <b>پیشینه پژوهش:</b> مرور مقالات علمی واقعی درباره‌ی موضوع (با ارجاع و فهرست منابع)، به‌صورت فایل Word\n" : "")
       + (hasAudio ? "🔊 <b>اسلاید صوتی:</b> PPTX با صدای گوینده در هر اسلاید (جدا می‌رسد)\n🎙 <b>پادکست:</b> گفت‌وگوی دو‌نفره درباره‌ی موضوع، به‌صورت فایل صوتی (جدا می‌رسد)\n" : "")
       + `\n<i>${n ? `اعتبار اضافه‌ی انتخاب‌های فعلی: ${toFa(String(n))}` : "فعلاً فقط خود ارائه ساخته می‌شود."}</i>`;
     opts = [
@@ -178,6 +179,7 @@ function pendingView(env: Env, p: Pending, s: Settings, caps: Caps) {
         { text: mark(poster === "tall", "📱 پوستر عمودی"), callback_data: "p:extras:poster-tall" },
       ]] : []),
       [{ text: p.handout === true ? "✔️ 📝 جزوه‌ی Word — ۱ اعتبار" : "📝 جزوه‌ی Word", callback_data: "p:extras:handout" }],
+      ...(hasReview ? [[{ text: p.review === true ? "✔️ 🔬 پیشینه پژوهش (Word) — ۱ اعتبار" : "🔬 پیشینه پژوهش (Word)", callback_data: "p:extras:review" }]] : []),
       ...(hasAudio ? [
         [{ text: p.audio === true ? "✔️ 🔊 اسلاید صوتی — ۱ اعتبار" : "🔊 اسلاید صوتی", callback_data: "p:extras:audio" }],
         [{ text: p.podcast === true ? "✔️ 🎙 پادکست — ۱ اعتبار" : "🎙 پادکست", callback_data: "p:extras:podcast" }],
@@ -223,8 +225,9 @@ function plansText(curId?: string): string {
 /** شروع ساخت پس از آخرین مرحله: اعتبار کم می‌شود و همین پیام به پیام وضعیت تبدیل می‌شود */
 async function launchFromPending(env: Env, cq: any, uid: Uid, tgId: number, chatId: number, mid: number, p: Pending, answer: (t?: string, alert?: boolean) => Promise<unknown>) {
   const wantPoster = p.poster === "wide" || p.poster === "tall";
+  const wantReview = p.review === true && reviewEnabled(env); // فقط با انتخاب کاربر و وصل‌بودن OpenAlex
   const wantAudio = p.audio === true && audioEnabled(env), wantPodcast = p.podcast === true && audioEnabled(env); // پیش‌فرض خاموش؛ فقط با انتخاب کاربر و فعال‌بودن TTS
-  const begin = await beginDeck(env, uid, p.topic, { poster: wantPoster && posterEnabled(env), handout: p.handout === true, audio: wantAudio, podcast: wantPodcast, slides: p.slides, images: p.imgs, imagesMany: p.many === true, ...(p.mode ? { mode: p.mode } : {}), ...(p.source ? { source: p.source } : {}) });
+  const begin = await beginDeck(env, uid, p.topic, { poster: wantPoster && posterEnabled(env), handout: p.handout === true, review: wantReview, audio: wantAudio, podcast: wantPodcast, slides: p.slides, images: p.imgs, imagesMany: p.many === true, ...(p.mode ? { mode: p.mode } : {}), ...(p.source ? { source: p.source } : {}) });
   if (!begin.ok) {
     const d = begin.denied;
     if (d.busy) return await answer("ارائه‌ی قبلی شما هنوز در حال ساخته شدن است. وقتی فایلش رسید، دوباره امتحان کن.", true);
@@ -244,7 +247,7 @@ async function launchFromPending(env: Env, cq: any, uid: Uid, tgId: number, chat
     await answer();
     const creditLine = begin.quota.unlimited ? "" : `\n💳 اعتبار باقی‌مانده: ${toFa(String(begin.quota.left))}`;
     await editMessage(env, chatId, mid,
-      `⏳ در حال آماده‌سازی ارائه‌ی «${esc(begin.topic)}» (${toFa(String(begin.settings.slides))} اسلاید${wantPoster ? " + پوستر" : ""}${p.handout === true ? " + جزوه" : ""}${wantAudio ? " + اسلاید صوتی" : ""}${wantPodcast ? " + پادکست" : ""})…\nمعمولاً ۱ تا ۲ دقیقه طول می‌کشد.${wantAudio || wantPodcast ? "\n🔊 صدا (اسلاید صوتی/پادکست) جدا و چند دقیقه بعد از ارائه می‌رسد." : ""}${creditLine}`,
+      `⏳ در حال آماده‌سازی ارائه‌ی «${esc(begin.topic)}» (${toFa(String(begin.settings.slides))} اسلاید${wantPoster ? " + پوستر" : ""}${p.handout === true ? " + جزوه" : ""}${wantReview ? " + پیشینه پژوهش" : ""}${wantAudio ? " + اسلاید صوتی" : ""}${wantPodcast ? " + پادکست" : ""})…\nمعمولاً ۱ تا ۲ دقیقه طول می‌کشد.${wantAudio || wantPodcast ? "\n🔊 صدا (اسلاید صوتی/پادکست) جدا و چند دقیقه بعد از ارائه می‌رسد." : ""}${creditLine}`,
       { reply_markup: { inline_keyboard: [] } });
     const deckId = String(cq.id ?? "").length <= 24 && /^[\w-]+$/.test(String(cq.id ?? "")) ? `d-${cq.id}` : `d-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`; // شناسه‌ی ارائه در callback_data دکمه‌ها می‌آید (سقف ۶۴ بایت)؛ شناسه‌ی callback بله ممکن است بلند باشد
     const ok = await launchDeck(env, begin, uid, deckId, { chatId, statusMessageId: mid, channel: "telegram", tgId, orig: p.orig },
@@ -275,7 +278,7 @@ async function handlePending(env: Env, cq: any, uid: Uid, tgId: number, chatId: 
     return await editMessage(env, chatId, mid, "✖️ لغو شد. هر وقت خواستی، موضوع جدید را بفرست.", { reply_markup: { inline_keyboard: [] } });
   }
 
-  if ((["poster", "handout", "audio", "podcast"] as string[]).includes(p.step)) p.step = "extras"; // ویزارد نیمه‌کاره‌ی قبل از ادغام مرحله‌ها
+  if ((["poster", "handout", "review", "audio", "podcast"] as string[]).includes(p.step)) p.step = "extras"; // ویزارد نیمه‌کاره‌ی قبل از ادغام مرحله‌ها
   const [s, caps] = await Promise.all([getSettings(env, uid), getCaps(env, uid)]);
   const steps = stepsOf(env, p);
   const render = async () => {
@@ -305,6 +308,7 @@ async function handlePending(env: Env, cq: any, uid: Uid, tgId: number, chatId: 
     // همه‌ی همراه‌ها در یک مرحله: دکمه‌ها فقط انتخاب را عوض می‌کنند و ساخت با «شروع ساخت» شروع می‌شود
     if (b === "go") return await launchFromPending(env, cq, uid, tgId, chatId, mid, p, answer);
     if (b === "handout") p.handout = p.handout !== true;
+    else if (b === "review" && reviewEnabled(env)) p.review = p.review !== true;
     else if (b === "audio" && audioEnabled(env)) p.audio = p.audio !== true;
     else if (b === "podcast" && audioEnabled(env)) p.podcast = p.podcast !== true;
     else if (posterEnabled(env) && (b === "poster-none" || b === "poster-wide" || b === "poster-tall")) p.poster = b.slice(7) as PosterChoice;
@@ -931,6 +935,7 @@ async function showWizard(env: Env, chatId: number, uid: Uid, g: { s: Settings; 
     model: models.some((m) => m.id === s.model) ? (s.model as string) : (models[0]?.id ?? ""),
     poster: "wide", // پیش‌فرض: با پوستر افقی
     handout: false, // جزوه‌ی Word: پیش‌فرض خاموش (۱ اعتبار)
+    review: false, // پیشینه‌ی پژوهش (Word): پیش‌فرض خاموش (۱ اعتبار)
     audio: false, // اسلاید صوتی: پیش‌فرض خاموش (۱ اعتبار)
     podcast: false, // پادکست: پیش‌فرض خاموش (۱ اعتبار)
     step: "model",

@@ -27,6 +27,7 @@ data class Config(
     val updateUrl: String = "",
     val pdf: Boolean = false, // خروجی PDF ارائه (سرور Browser Rendering دارد)
     val audio: Boolean = false, // اسلاید صوتی و پادکست همراه ارائه (سرور Gemini TTS دارد)
+    val review: Boolean = false, // پیشینه‌ی پژوهش (Word) همراه ارائه (سرور کلید OpenAlex دارد)
     val voice: Boolean = false, // ورودی صوتی: فایل صوتی/ویس به متن (سرور کلید Deepgram دارد)
     val googleClientId: String = "", // خالی = ورود با گوگل خاموش
     val emailOtp: Boolean = false, // ورود/ثبت‌نام با کد ایمیلی (مثل وب؛ در همان کادر موبایل)
@@ -129,6 +130,7 @@ fun parseConfig(j: JSONObject): Config {
         poster = j.optBoolean("poster"),
         pdf = j.optBoolean("pdf"),
         audio = j.optBoolean("audio"),
+        review = j.optBoolean("review"),
         voice = j.optBoolean("voice"),
         googleClientId = if (j.optBoolean("google")) j.str("googleClientId") else "",
         emailOtp = j.optBoolean("emailOtp"),

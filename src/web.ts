@@ -33,7 +33,7 @@ import {
   googleAppExchange, googleEnabled, googleLoginWithIdToken, googleSlidesEnabled, googleStart, hitLimit, normEmail, normMobile, otpEnabled, publicUser, randomToken, renewSession, saveWebUser, sendEmailOtp, sendOtpEx,
   sessionCookie, validEmail, type WebUser,
 } from "./auth";
-import { audioEnabled, beginDeck, fileNameWithSite, launchDeck, posterEnabled, runningJob, siteHost, siteUrl, slidesLimitMsg } from "./deck-service";
+import { audioEnabled, beginDeck, fileNameWithSite, launchDeck, posterEnabled, reviewEnabled, runningJob, siteHost, siteUrl, slidesLimitMsg } from "./deck-service";
 import { OCR_TYPES } from "./extract";
 import { AUDIO_TYPES, deepgramEnabled } from "./deepgram";
 import { toolsAudio, toolsDlGet, toolsDlLink, toolsSend, toolsFile, toolsImgEditStart, toolsImgStart, toolsInfo, toolsJob, toolsOcrStart, toolsStart, toolsTtsStart } from "./tools-web";
@@ -152,6 +152,8 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
       dailyFree: DAILY_FREE_CREDITS,
       // پوستر (اینفوگرافیک) اختیاری همراه ارائه با ۱ اعتبار جدا؛ فقط وقتی Browser Rendering وصل است
       poster: posterEnabled(env),
+      // پیشینه‌ی پژوهش (Word، از مقالات واقعی OpenAlex) اختیاری همراه ارائه با ۱ اعتبار جدا؛ فقط وقتی OPENALEX_API_KEY تنظیم است
+      review: reviewEnabled(env),
       // اسلاید صوتی و پادکست اختیاری همراه ارائه (هرکدام ۱ اعتبار جدا)؛ فقط وقتی کلید Gemini TTS و Workflow صدا وصل است
       audio: audioEnabled(env),
       // خروجی PDF ارائه (نیاز به Browser Rendering)
@@ -593,6 +595,7 @@ async function generate(req: Request, env: Env, user: WebUser): Promise<Response
   const begin = await beginDeck(env, user.id, String(b?.topic ?? ""), {
     poster: !!posterWant,
     handout: b?.handout === true,
+    review: b?.review === true && reviewEnabled(env),
     audio: b?.audio === true,
     podcast: b?.podcast === true,
     source: typeof b?.source === "string" ? b.source : undefined,
@@ -700,11 +703,13 @@ async function jobStatus(env: Env, user: WebUser, id: string): Promise<Response>
   const st = await inst.status();
 
   if (st.status === "complete") {
-    const o = (st.output ?? {}) as { title?: string; slides?: number; name?: string; poster?: "ok" | "failed"; handout?: "ok" | "failed"; audio?: "pending" | "failed"; podcast?: "pending" | "failed" };
+    const o = (st.output ?? {}) as { title?: string; slides?: number; name?: string; poster?: "ok" | "failed"; handout?: "ok" | "failed"; review?: "ok" | "failed"; audio?: "pending" | "failed"; podcast?: "pending" | "failed" };
     // poster: "ok" ⇒ فایل پوستر با شناسه‌ی «<کار>-poster» ذخیره شده؛ "failed" ⇒ ارائه آماده است ولی پوستر ساخته نشد
     return json({ state: "done", title: o.title ?? "", slides: o.slides ?? 0, name: o.name ?? "presentation.pptx", ...(o.poster ? { poster: o.poster, ...(o.poster === "ok" ? { posterId: `${id}-poster` } : {}) } : {}),
       // جزوه‌ی Word همراه: "ok" ⇒ فایل با شناسه‌ی «<کار>-handout»؛ "failed" ⇒ ساخته نشد و اعتبارش برگشت
       ...(o.handout ? { handout: o.handout, ...(o.handout === "ok" ? { handoutId: `${id}-handout` } : {}) } : {}),
+      // پیشینه‌ی پژوهش (Word) همراه: "ok" ⇒ فایل با شناسه‌ی «<کار>-review»؛ "failed" ⇒ ساخته نشد و اعتبارش برگشت
+      ...(o.review ? { review: o.review, ...(o.review === "ok" ? { reviewId: `${id}-review` } : {}) } : {}),
       // اسلاید صوتی / پادکست: "pending" ⇒ در حال ساخت؛ وضعیتش را با GET /api/jobs/<audioId> بخوان؛ "failed" ⇒ شروع نشد و اعتبارش برگشت
       ...(o.audio ? { audio: o.audio, ...(o.audio === "pending" ? { audioId: `${id}-audio` } : {}) } : {}),
       ...(o.podcast ? { podcast: o.podcast, ...(o.podcast === "pending" ? { podcastId: `${id}-podcast` } : {}) } : {}) });

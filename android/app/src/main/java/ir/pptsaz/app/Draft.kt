@@ -14,6 +14,7 @@ object Draft {
             topic = p.getString("topic", "").orEmpty(),
             source = p.getString("source", "").orEmpty(),
             handout = p.getBoolean("handout", false),
+            review = p.getBoolean("review", false),
             poster = p.getString("poster", "").orEmpty(),
             audio = p.getBoolean("audio", false),
             podcast = p.getBoolean("podcast", false),
@@ -25,6 +26,7 @@ object Draft {
             .putString("topic", f.topic)
             .putString("source", f.source.take(120_000))
             .putBoolean("handout", f.handout)
+            .putBoolean("review", f.review)
             .putString("poster", f.poster)
             .putBoolean("audio", f.audio)
             .putBoolean("podcast", f.podcast)

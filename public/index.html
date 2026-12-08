@@ -551,6 +551,10 @@ address{font-style:normal}
       <label class="pOn" style="margin-top:0"><input type="checkbox" id="hOn"> 📝 جزوه‌ی Word هم ساخته شود <span class="free">+۱ اعتبار</span></label>
       <div class="muted" style="margin-top:6px;font-size:.82rem">جزوه‌ی مطالعه‌ی حدود سه صفحه‌ای به‌صورت فایل Word قابل‌ویرایش، شامل مقدمه، چند بخش توضیحی و نکات کلیدی.</div>
     </div>
+    <div class="posterBox" id="reviewBox" hidden>
+      <label class="pOn" style="margin-top:0"><input type="checkbox" id="rOn"> 🔬 پیشینه پژوهش (Word) هم ساخته شود <span class="free">+۱ اعتبار</span></label>
+      <div class="muted" style="margin-top:6px;font-size:.82rem">مرور حدود سه صفحه‌ای مقالات علمی واقعی درباره‌ی موضوع (از OpenAlex) با ارجاع درون‌متنی، نگاه کمّی به پیشینه و فهرست منابع؛ فایل Word قابل‌ویرایش.</div>
+    </div>
     <div class="posterBox" id="audioBox" hidden>
       <label class="pOn" style="margin-top:0"><input type="checkbox" id="aOn"> 🔊 اسلاید صوتی هم ساخته شود <span class="free">+۱ اعتبار</span></label>
       <div class="muted" style="margin-top:6px;font-size:.82rem">همان ارائه با صدای گوینده داخل هر اسلاید؛ در حالت نمایش (Slide Show) خودکار پخش می‌شود و اسلاید عوض می‌شود.</div>
@@ -584,6 +588,7 @@ address{font-style:normal}
         <button class="btn" id="doneGs" type="button" hidden>📑 باز کردن در Google Slides</button>
         <button class="btn" id="donePosterDl" type="button" hidden>🖼 دانلود پوستر</button>
         <button class="btn" id="doneHandoutDl" type="button" hidden>📝 دانلود جزوه (Word)</button>
+        <button class="btn" id="doneReviewDl" type="button" hidden>🔬 دانلود پیشینه پژوهش (Word)</button>
         <button class="btn" id="doneAudioDl" type="button" hidden>🔊 دانلود اسلاید صوتی (PPTX)</button>
         <button class="btn" id="donePodcastDl" type="button" hidden>🎙 دانلود پادکست</button>
       </div>
@@ -600,6 +605,7 @@ address{font-style:normal}
       </div>
       <p class="muted" id="doneAudioMsg" hidden></p>
       <p class="muted" id="doneHandoutFail" hidden>⚠️ ساخت جزوه ناموفق بود؛ ارائه‌ات آماده است و اعتبار جزوه برگردانده شد.</p>
+      <p class="muted" id="doneReviewFail" hidden>⚠️ ساخت پیشینه پژوهش ناموفق بود (مقاله‌ی علمی کافی برای این موضوع پیدا نشد یا خطایی رخ داد)؛ ارائه‌ات آماده است و اعتبار پیشینه برگردانده شد.</p>
       <p class="muted" id="doneAudioFail" hidden>⚠️ شروع ساخت اسلاید صوتی ناموفق بود؛ ارائه‌ات آماده است و اعتبار اسلاید صوتی برگردانده شد.</p>
       <p class="muted" id="donePodcastFail" hidden>⚠️ شروع ساخت پادکست ناموفق بود؛ ارائه‌ات آماده است و اعتبار پادکست برگردانده شد.</p>
       <p class="muted" id="donePosterFail" hidden>⚠️ ساخت پوستر ناموفق بود؛ ارائه‌ات آماده است و اعتبار پوستر برگردانده شد.</p>
@@ -2103,6 +2109,8 @@ function initPoster() {
   $("#pChoice").disabled = !$("#pOn").checked;
   // اسلاید صوتی و پادکست (فقط وقتی سرور فعالشان کرده): پیش‌فرض خاموش؛ روشن‌کردنِ کاربر در همین نشست یادآوری می‌شود
   show($("#audioBox"), !!cfg.audio); show($("#podcastBox"), !!cfg.audio);
+  show($("#reviewBox"), !!cfg.review); // پیشینه پژوهش: فقط وقتی سرور OpenAlex دارد؛ پیش‌فرض خاموش
+  $("#rOn").checked = !!cfg.review && (() => { try { return sessionStorage.getItem("review") === "1"; } catch { return false; } })();
   $("#aOn").checked = (() => { try { return sessionStorage.getItem("audio") === "1"; } catch { return false; } })();
   $("#cOn").checked = (() => { try { return sessionStorage.getItem("podcast") === "1"; } catch { return false; } })();
 }
@@ -2113,6 +2121,7 @@ function savePoster() {
 $("#pOn").addEventListener("change", savePoster);
 $("#hOn").checked = (() => { try { return sessionStorage.getItem("handout") === "1"; } catch { return false; } })(); // پیش‌فرض: بدون جزوه
 $("#hOn").addEventListener("change", () => { try { sessionStorage.setItem("handout", $("#hOn").checked ? "1" : "0"); } catch {} });
+$("#rOn").addEventListener("change", () => { try { sessionStorage.setItem("review", $("#rOn").checked ? "1" : "0"); } catch {} });
 $("#pChoice").addEventListener("change", savePoster);
 $("#aOn").addEventListener("change", () => { try { sessionStorage.setItem("audio", $("#aOn").checked ? "1" : "0"); } catch {} });
 $("#cOn").addEventListener("change", () => { try { sessionStorage.setItem("podcast", $("#cOn").checked ? "1" : "0"); } catch {} });
@@ -2129,7 +2138,7 @@ $("#go").onclick = async () => {
   }
   try {
     // تا شروع کار، دکمه «در حال ارسال…» نشان می‌دهد؛ بعد از موفقیت قفل می‌ماند تا پایان ساخت (track آزادش می‌کند)
-    const r = await busy($("#go"), "در حال ارسال…", () => api("/api/generate", { method: "POST", body: { topic, slides: Number($("#slides").value), images: $("#imgCount").value !== "0", imagesMany: $("#imgCount").value === "2", ...(srcText ? { source: srcText } : {}), ...(cfg.poster && $("#pOn").checked ? { poster: $("#pChoice").value } : {}), ...($("#hOn").checked ? { handout: true } : {}), ...(cfg.audio && $("#aOn").checked ? { audio: true } : {}), ...(cfg.audio && $("#cOn").checked ? { podcast: true } : {}) } }), { disabled: true });
+    const r = await busy($("#go"), "در حال ارسال…", () => api("/api/generate", { method: "POST", body: { topic, slides: Number($("#slides").value), images: $("#imgCount").value !== "0", imagesMany: $("#imgCount").value === "2", ...(srcText ? { source: srcText } : {}), ...(cfg.poster && $("#pOn").checked ? { poster: $("#pChoice").value } : {}), ...($("#hOn").checked ? { handout: true } : {}), ...(cfg.review && $("#rOn").checked ? { review: true } : {}), ...(cfg.audio && $("#aOn").checked ? { audio: true } : {}), ...(cfg.audio && $("#cOn").checked ? { podcast: true } : {}) } }), { disabled: true });
     $("#jobText").textContent = "⏳ در صف…"; jobView("run");
     $("#job").scrollIntoView({ behavior: "smooth", block: "center" });
     refreshMe(); track(r.jobId);
@@ -2193,6 +2202,9 @@ async function track(jobId, resumed = false) {
       $("#doneHandoutFail").hidden = s.handout !== "failed";
       const hDl = $("#doneHandoutDl"); hDl.hidden = !(s.handout === "ok" && s.handoutId);
       if (!hDl.hidden) hDl.onclick = (ev) => download(s.handoutId, ev.currentTarget);
+      $("#doneReviewFail").hidden = s.review !== "failed";
+      const rDl = $("#doneReviewDl"); rDl.hidden = !(s.review === "ok" && s.reviewId);
+      if (!rDl.hidden) rDl.onclick = (ev) => download(s.reviewId, ev.currentTarget);
       if (s.poster === "ok" && s.posterId) {
         const src = "/api/files/" + encodeURIComponent(s.posterId) + "?inline=1";
         let tries = 0;

@@ -41,6 +41,7 @@ struct Config {
     var link = false
     var poster = false
     var audio = false
+    var review = false // پیشینه‌ی پژوهش (Word) همراه ارائه؛ سرور کلید OpenAlex دارد
     var pdf = false
     var voice = false
     var dailyFree = 0
@@ -244,6 +245,8 @@ struct JobState {
     var handoutId: String? = nil
     var posterId: String? = nil
     var posterFailed = false
+    var reviewId: String? = nil
+    var reviewFailed = false
     var audioWaiting = false
     var podcastWaiting = false
     var audioFailed = false
@@ -279,6 +282,7 @@ func parseConfig(_ j: J) -> Config {
     c.link = j["link"].bool
     c.poster = j["poster"].bool
     c.audio = j["audio"].bool
+    c.review = j["review"].bool
     c.pdf = j["pdf"].bool
     c.voice = j["voice"].bool
     c.dailyFree = j["dailyFree"].int

@@ -462,13 +462,14 @@ fun LoginScreen(st: UiState, vm: AppViewModel) {
 
 /** وضعیت فرم «ساخت»؛ در AppViewModel نگه داشته می‌شود تا با عوض‌کردن تب و چرخش صفحه پاک نشود (و متن بلند وارد Bundle نشود). */
 @Stable
-class CreateForm(topic: String = "", source: String = "", handout: Boolean = false, poster: String = "", audio: Boolean = false, podcast: Boolean = false) {
+class CreateForm(topic: String = "", source: String = "", handout: Boolean = false, poster: String = "", audio: Boolean = false, podcast: Boolean = false, review: Boolean = false) {
     var topic by mutableStateOf(topic)
     var source by mutableStateOf(source)
     var handout by mutableStateOf(handout)
     var poster by mutableStateOf(poster)
     var audio by mutableStateOf(audio)
     var podcast by mutableStateOf(podcast)
+    var review by mutableStateOf(review)
 
     /** برگشت به حالت اولِ فرم (مقادیر پیش‌فرض همان‌هایی است که Draft.load برای پیش‌نویس خالی می‌دهد). */
     fun reset() {
@@ -478,6 +479,7 @@ class CreateForm(topic: String = "", source: String = "", handout: Boolean = fal
         poster = ""
         audio = false
         podcast = false
+        review = false
     }
 }
 
@@ -504,7 +506,7 @@ fun MainScreen(st: UiState, vm: AppViewModel) {
     val form = vm.form
     // ذخیره‌ی خودکار پیش‌نویس روی گوشی (با ۰٫۷ ثانیه تاخیر تا با هر حرف نوشته نشود)
     LaunchedEffect(form) {
-        snapshotFlow { listOf<Any>(form.topic, form.source, form.handout, form.poster, form.audio, form.podcast) }.collectLatest {
+        snapshotFlow { listOf<Any>(form.topic, form.source, form.handout, form.poster, form.audio, form.podcast, form.review) }.collectLatest {
             delay(700)
             Draft.save(ctx, form)
         }
@@ -874,6 +876,14 @@ fun CreateTab(st: UiState, me: Me, vm: AppViewModel, form: CreateForm) {
                         title = "جزوه‌ی Word", subtitle = "همراه ارائه ساخته می‌شود", icon = AppIcons.Doc,
                         checked = form.handout, badge = EXTRA_CREDIT, onChange = { form.handout = it },
                     )
+                    // پیشینه‌ی پژوهش (Word، از مقالات واقعی OpenAlex): فقط وقتی سرور فعالش کرده؛ پیش‌فرض خاموش، ۱ اعتبار جدا
+                    if (cfg.review) {
+                        HorizontalDivider(color = cs.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                        ToggleRow(
+                            title = "پیشینه پژوهش (Word)", subtitle = "مرور مقالات علمی واقعی با منابع", icon = AppIcons.Doc,
+                            checked = form.review, badge = EXTRA_CREDIT, onChange = { form.review = it },
+                        )
+                    }
                     if (cfg.poster) {
                         HorizontalDivider(color = cs.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -913,7 +923,7 @@ fun CreateTab(st: UiState, me: Me, vm: AppViewModel, form: CreateForm) {
         ) {
             GradientButton(
                 text = if (running) "در حال ساخت…" else "ساخت ارائه",
-                onClick = { vm.generate(form.topic, s.slides, form.handout, form.source, (if (cfg.poster) form.poster.ifEmpty { null } else null), s.images, cfg.audio && form.audio, cfg.audio && form.podcast, s.imagesMany && me.premium) },
+                onClick = { vm.generate(form.topic, s.slides, form.handout, form.source, (if (cfg.poster) form.poster.ifEmpty { null } else null), s.images, cfg.audio && form.audio, cfg.audio && form.podcast, s.imagesMany && me.premium, cfg.review && form.review) },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !running && !st.busy,
                 icon = AppIcons.Sparkles,
@@ -1041,6 +1051,8 @@ private fun JobCard(job: JobState, vm: AppViewModel, pdf: Boolean = false, extra
                 SoftButton("پیش‌نمایش اسلایدها", { vm.openViewer(Viewer.Preview(job.id)) }, Modifier.fillMaxWidth(), icon = AppIcons.Eye)
                 if (pdf) SoftButton("دانلود نسخه‌ی PDF", { vm.downloadPdf(job.id) }, Modifier.fillMaxWidth(), icon = AppIcons.Doc)
                 job.handoutId?.let { hid -> SoftButton("دانلود جزوه (Word)", { vm.download(hid) }, Modifier.fillMaxWidth(), icon = AppIcons.Doc) }
+                job.reviewId?.let { rid -> SoftButton("دانلود پیشینه پژوهش (Word)", { vm.download(rid) }, Modifier.fillMaxWidth(), icon = AppIcons.Doc) }
+                if (job.reviewFailed) Text("ساخت پیشینه پژوهش ناموفق بود (مقاله‌ی علمی کافی پیدا نشد یا خطایی رخ داد)؛ اعتبارش برگشت و ارائه‌ی شما سالم است.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 job.posterId?.let { pid -> SoftButton("نمایش پوستر", { vm.openViewer(Viewer.Poster(pid)) }, Modifier.fillMaxWidth(), icon = AppIcons.Image) }
                 if (job.posterFailed) Text("ساخت پوستر ناموفق بود؛ ارائه‌ی شما سالم است.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 // اسلاید صوتی و پادکست: چند دقیقه بعد از ارائه آماده می‌شوند؛ تا آن موقع پیام «در حال ساخت»، بعد دکمه‌های دانلود

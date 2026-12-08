@@ -400,6 +400,9 @@ final class AppModel: ObservableObject {
         if !p.handoutId.isEmpty, let f = try? await api.fetchFile(p.handoutId, fallbackName: "handout.docx", maxRetries: 6) {
             LocalLibrary.shared.save(id: "\(p.handoutId)|handout", title: p.title, kind: "handout", slides: 0, data: f.data, fileName: libName(p.title, " - جزوه", f))
         }
+        if let rid = p.reviewId, !rid.isEmpty, let f = try? await api.fetchFile(rid, fallbackName: "review.docx", maxRetries: 6) {
+            LocalLibrary.shared.save(id: "\(rid)|handout", title: p.title, kind: "handout", slides: 0, data: f.data, fileName: libName(p.title, " - پیشینه پژوهش", f))
+        }
         if !p.posterId.isEmpty, let f = try? await api.fetchFile(p.posterId, fallbackName: "poster.png", maxRetries: 6) {
             LocalLibrary.shared.save(id: "\(p.posterId)|poster", title: p.title, kind: "poster", slides: 0, data: f.data, fileName: libName(p.title, " - پوستر", f))
         }
@@ -415,15 +418,15 @@ final class AppModel: ObservableObject {
 
     // MARK: ساخت
 
-    func generate(topic: String, slides: Int, handout: Bool, source: String, poster: String?, images: Bool, imagesMany: Bool, audio: Bool, podcast: Bool) async -> Bool {
+    func generate(topic: String, slides: Int, handout: Bool, source: String, poster: String?, images: Bool, imagesMany: Bool, audio: Bool, podcast: Bool, review: Bool = false) async -> Bool {
         do {
-            let id = try await api.generate(topic: topic, slides: slides, handout: handout, source: source, poster: poster, images: images, imagesMany: imagesMany, audio: audio, podcast: podcast)
+            let id = try await api.generate(topic: topic, slides: slides, handout: handout, source: source, poster: poster, images: images, imagesMany: imagesMany, audio: audio, podcast: podcast, review: review)
             guard !id.isEmpty else {
                 toast("شروع ساخت ممکن نشد؛ دوباره تلاش کنید.")
                 return false
             }
             Haptic.light()
-            Stats.log("generate_deck", ["slides": String(slides), "handout": String(handout), "images": String(images), "audio": String(audio), "podcast": String(podcast)])
+            Stats.log("generate_deck", ["slides": String(slides), "handout": String(handout), "images": String(images), "audio": String(audio), "podcast": String(podcast), "review": String(review)])
             job = JobState(id: id, message: "در صف ساخت…")
             watch(id, topic: topic)
             // مجوز اعلان در همین لحظه‌ی طبیعی («خبرت می‌کنیم») پرسیده می‌شود؛ بعدش اعلان پشتیبان زمان‌بندی می‌شود
@@ -494,6 +497,8 @@ final class AppModel: ObservableObject {
                 s.title = j["title"].str
                 if j["handout"].str == "ok" { s.handoutId = j["handoutId"].str }
                 s.posterId = j["poster"].str == "ok" ? j["posterId"].str : nil
+                s.reviewId = j["review"].str == "ok" ? j["reviewId"].str : nil
+                s.reviewFailed = j["review"].str == "failed"
                 s.posterFailed = j["poster"].str == "failed"
                 s.audioFailed = j["audio"].str == "failed"
                 s.podcastFailed = j["podcast"].str == "failed"
@@ -515,7 +520,8 @@ final class AppModel: ObservableObject {
                 await self.autoSave(PendingSave(
                     id: id, title: s.title, slides: j["slides"].int,
                     handoutId: j["handout"].str == "ok" ? j["handoutId"].str : "",
-                    posterId: j["poster"].str == "ok" ? j["posterId"].str : ""))
+                    posterId: j["poster"].str == "ok" ? j["posterId"].str : "",
+                    reviewId: j["review"].str == "ok" ? j["reviewId"].str : nil))
             case .failed(let msg):
                 self.job = JobState(id: id, message: msg, failed: true)
                 Haptic.error()

@@ -51,6 +51,9 @@ data class JobState(
     val handoutId: String? = null,
     val posterId: String? = null,
     val posterFailed: Boolean = false,
+    // پیشینه‌ی پژوهش (Word) همراه ارائه: reviewId = فایل آماده؛ reviewFailed = ساخته نشد و اعتبارش برگشت
+    val reviewId: String? = null,
+    val reviewFailed: Boolean = false,
     // نوار پیشرفت مرحله‌ای (مثل Mini App): step = ۰ تا ۳ از متن «۱/۳ — …»؛ extra = پیام‌های پوستر/جزوه بعد از ۳/۳؛ startedAt = SystemClock.elapsedRealtime() شروع ساخت (۰ = کار ازسرگرفته‌شده، بدون زمان‌سنج)
     val step: Int = 0,
     val extra: Boolean = false,
@@ -417,16 +420,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ ساخت ارائه
 
-    fun generate(topic: String, slides: Int, handout: Boolean, source: String, poster: String?, images: Boolean, audio: Boolean = false, podcast: Boolean = false, imagesMany: Boolean = false) {
+    fun generate(topic: String, slides: Int, handout: Boolean, source: String, poster: String?, images: Boolean, audio: Boolean = false, podcast: Boolean = false, imagesMany: Boolean = false, review: Boolean = false) {
         if (topic.trim().length < 3) {
             toast("موضوع ارائه را بنویسید")
             return
         }
-        Analytics.log("generate_deck", "slides" to slides.toString(), "handout" to handout.toString(), "images" to images.toString(), "audio" to audio.toString(), "podcast" to podcast.toString())
+        Analytics.log("generate_deck", "slides" to slides.toString(), "handout" to handout.toString(), "images" to images.toString(), "audio" to audio.toString(), "podcast" to podcast.toString(), "review" to review.toString())
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
             try {
-                val id = Api.generate(topic.trim(), slides, handout, source.trim().take(MAX_SOURCE_CHARS), poster, images, audio, podcast, imagesMany)
+                val id = Api.generate(topic.trim(), slides, handout, source.trim().take(MAX_SOURCE_CHARS), poster, images, audio, podcast, imagesMany, review)
                 _state.update { it.copy(busy = false) }
                 if (id.isEmpty()) toast("شروع ساخت انجام نشد") else {
                     watch(id, fresh = true)
@@ -456,6 +459,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     when (j.optString("state")) {
                         "done" -> {
                             val h = if (j.optString("handout") == "ok") j.optString("handoutId").ifEmpty { null } else null
+                            val rv = if (j.optString("review") == "ok") j.optString("reviewId").ifEmpty { null } else null
                             val posterOk = j.optString("poster") == "ok"
                             // اسلاید صوتی / پادکست: "pending" ⇒ در Workflow جدا در حال ساخت (شناسه‌ی کار جدا)؛ "failed" ⇒ شروع نشد و اعتبارش برگشت
                             val audioJob = if (j.optString("audio") == "pending") j.optString("audioId").ifEmpty { null } else null
@@ -463,7 +467,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             _state.update {
                                 it.copy(
                                     job = JobState(
-                                        id, "آماده شد", done = true, title = j.optString("title"), handoutId = h,
+                                        id, "آماده شد", done = true, title = j.optString("title"), handoutId = h, reviewId = rv, reviewFailed = j.optString("review") == "failed",
                                         posterId = if (posterOk) j.optString("posterId").ifEmpty { null } else null,
                                         posterFailed = j.optString("poster") == "failed",
                                         audioWaiting = audioJob != null, podcastWaiting = podcastJob != null,
@@ -483,7 +487,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             val deckSlides = j.optInt("slides")
                             val posterSave = if (posterOk) j.optString("posterId").ifEmpty { null } else null
                             viewModelScope.launch {
-                                if (LocalFiles.autoSave(app, id, deckTitle, deckSlides, h, posterSave)) refreshLocal()
+                                if (LocalFiles.autoSave(app, id, deckTitle, deckSlides, h, posterSave, rv)) refreshLocal()
                             }
                             JobWatcher.cancel(app, id)
                             Notifier.cancelProgress(app, id)
@@ -670,7 +674,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                                     when (kind) {
                                         "poster" -> it.copy(posterId = ids.first())
                                         "handout" -> it.copy(handoutId = ids.first())
-                                        "review" -> it // فایل پیشینه‌ی پژوهش جای جدا در کارت ارائه ندارد؛ از تب «فایل‌ها» دانلود می‌شود
+                                        "review" -> it.copy(reviewId = ids.first())
                                         "audio" -> it.copy(audioIds = ids)
                                         else -> it.copy(podcastIds = ids)
                                     }

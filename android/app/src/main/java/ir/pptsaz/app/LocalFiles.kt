@@ -108,9 +108,9 @@ object LocalFiles {
      * بعد از آماده‌شدن ارائه، خودِ ارائه (و جزوه/پوستر اگر ساخته شده بود) را بی‌صدا روی گوشی نگه می‌دارد.
      * هم از داخل اپ و هم از کار پس‌زمینه (وقتی اپ بسته است) صدا زده می‌شود. اگر چیزی ذخیره شد true برمی‌گرداند.
      */
-    suspend fun autoSave(ctx: Context, jobId: String, title: String, slides: Int, handoutId: String?, posterId: String?): Boolean {
+    suspend fun autoSave(ctx: Context, jobId: String, title: String, slides: Int, handoutId: String?, posterId: String?, reviewId: String? = null): Boolean {
         if (!autoEnabled(ctx)) return false
-        val items = listOfNotNull(jobId to "deck", handoutId?.let { it to "handout" }, posterId?.let { it to "poster" })
+        val items = listOfNotNull(jobId to "deck", handoutId?.let { it to "handout" }, reviewId?.let { it to "handout" }, posterId?.let { it to "poster" })
         var saved = false
         for ((id, kind) in items) {
             if (has(ctx, id)) continue

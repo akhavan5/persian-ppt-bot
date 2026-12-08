@@ -344,7 +344,8 @@ class JobWatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                             // نسخه‌ی محلی را همین‌جا بی‌صدا ذخیره می‌کنیم (فایل‌های سرور بعد از ۲۴ ساعت پاک می‌شوند)
                             val h = if (j.optString("handout") == "ok") j.optString("handoutId").ifEmpty { null } else null
                             val p = if (j.optString("poster") == "ok") j.optString("posterId").ifEmpty { null } else null
-                            LocalFiles.autoSave(ctx, id, j.optString("title"), j.optInt("slides"), h, p)
+                            val rv = if (j.optString("review") == "ok") j.optString("reviewId").ifEmpty { null } else null
+                            LocalFiles.autoSave(ctx, id, j.optString("title"), j.optInt("slides"), h, p, rv)
                             // اسلاید صوتی / پادکست همراه هنوز در حال ساخت‌اند: پیگیری و اعلان پیشرفتشان را به Worker‌ی جدا می‌سپاریم
                             val title = j.optString("title")
                             if (j.optString("audio") == "pending") j.optString("audioId").ifEmpty { null }?.let { ExtraWatcher.schedule(ctx, it, id, "audio", title, files = false) }

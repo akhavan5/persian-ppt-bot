@@ -245,6 +245,7 @@ table.plans tr.cur td{font-weight:700;color:var(--btn)}
           <label class="sw" id="pRow" hidden><span>🖼 پوستر (اینفوگرافیک) <span class="muted">· ۱ اعتبار جدا</span></span><input type="checkbox" id="pOn"></label>
           <div id="pLay" style="padding-bottom:6px" hidden><select id="pChoice"><option value="wide">پوستر افقی (مناسب نمایش روی صفحه)</option><option value="tall">پوستر عمودی (مناسب پیام‌رسان)</option></select></div>
           <label class="sw"><span>📝 جزوه‌ی <bdi>Word</bdi> <span class="muted">· ۱ اعتبار جدا</span></span><input type="checkbox" id="hOn"></label>
+          <label class="sw" id="rRow" hidden><span>🔬 پیشینه پژوهش (<bdi>Word</bdi>) <span class="muted">· ۱ اعتبار جدا</span></span><input type="checkbox" id="rOn"></label>
           <label class="sw" id="aRow" hidden><span>🔊 اسلاید صوتی <span class="muted">· ۱ اعتبار جدا</span></span><input type="checkbox" id="aOn"></label>
           <label class="sw" id="cRow" hidden><span>🎙 پادکست <span class="muted">· ۱ اعتبار جدا</span></span><input type="checkbox" id="cOn"></label>
         </div>
@@ -272,6 +273,7 @@ table.plans tr.cur td{font-weight:700;color:var(--btn)}
         <button class="btn ghost" id="donePdfView" type="button" style="margin-top:8px" hidden>👁 مشاهده‌ی PDF</button>
         <button class="btn ghost" id="doneSite" type="button" style="margin-top:8px" hidden>🌐 مشاهده در سایت</button>
         <button class="btn ghost" id="doneHandout" type="button" style="margin-top:8px" hidden>📝 ارسال جزوه (Word) به چت</button>
+        <button class="btn ghost" id="doneReview" type="button" style="margin-top:8px" hidden>🔬 ارسال پیشینه پژوهش (Word) به چت</button>
         <button class="btn ghost" id="donePoster" type="button" style="margin-top:8px" hidden>🖼 ارسال پوستر به چت</button>
         <button class="btn ghost" id="doneAudio" type="button" style="margin-top:8px" hidden>🔊 ارسال اسلاید صوتی به چت</button>
         <button class="btn ghost" id="donePodcast" type="button" style="margin-top:8px" hidden>🎙 ارسال پادکست به چت</button>
@@ -1206,7 +1208,7 @@ function applyStart() {
 }
 let draftT;
 // انتخاب‌های فرم (تعداد اسلاید، تصویر، پوستر، جزوه) همراه موضوع در CloudStorage می‌ماند؛ در تنظیمات مشترکِ ربات/سایت نوشته نمی‌شود (پیش‌فرض بقیه‌ی کانال‌ها عوض نشود)
-const draftJson = (withTopic) => JSON.stringify({ t: withTopic ? $("#topic").value.slice(0, 600) : "", s: $("#slides").value, i: $("#imgs").value, p: $("#pOn").checked, pc: $("#pChoice").value, h: $("#hOn").checked, a: $("#aOn").checked, c: $("#cOn").checked });
+const draftJson = (withTopic) => JSON.stringify({ t: withTopic ? $("#topic").value.slice(0, 600) : "", s: $("#slides").value, i: $("#imgs").value, p: $("#pOn").checked, pc: $("#pChoice").value, h: $("#hOn").checked, r: $("#rOn").checked, a: $("#aOn").checked, c: $("#cOn").checked });
 function saveDraft() { clearTimeout(draftT); draftT = setTimeout(() => TG.cloud.set("draft", draftJson(true)), 1200); }
 async function restoreDraft() {
   const raw = await TG.cloud.get("draft");
@@ -1219,6 +1221,7 @@ async function restoreDraft() {
     if (typeof d.p === "boolean") $("#pOn").checked = d.p;
     if (d.pc === "wide" || d.pc === "tall") $("#pChoice").value = d.pc;
     if (typeof d.h === "boolean") $("#hOn").checked = d.h;
+    if (typeof d.r === "boolean") $("#rOn").checked = !!cfg.review && d.r;
     if (typeof d.a === "boolean") $("#aOn").checked = d.a;
     if (typeof d.c === "boolean") $("#cOn").checked = d.c;
     show($("#pLay"), !!cfg.poster && $("#pOn").checked);
@@ -1235,7 +1238,7 @@ $("#slides").addEventListener("change", (e) => {
   }
 });
 $("#imgs").addEventListener("change", (e) => { if (e.target.value === "2" && !me.premium) { e.target.value = "1"; toast("تصویر «زیاد» فقط برای کاربران دارای پلن پلاس/پرو فعال است."); } });
-for (const id of ["#topic", "#slides", "#imgs", "#pOn", "#pChoice", "#hOn", "#aOn", "#cOn"]) for (const ev of ["input", "change"]) $(id).addEventListener(ev, saveDraft);
+for (const id of ["#topic", "#slides", "#imgs", "#pOn", "#pChoice", "#hOn", "#rOn", "#aOn", "#cOn"]) for (const ev of ["input", "change"]) $(id).addEventListener(ev, saveDraft);
 
 // ---------- ساخت ----------
 const FILE_ACCEPT = ".txt,.md,.csv,.json,.html,.htm,.docx,.pptx,.xlsx,.pdf,.png,.jpg,.jpeg";
@@ -1257,6 +1260,7 @@ function renderMake() {
   show($("#pRow"), !!cfg.poster); show($("#pLay"), !!cfg.poster && $("#pOn").checked); show($("#linkBtn"), !!cfg.link && !srcText);
   $("#file").accept = FILE_ACCEPT + (cfg.voice ? "," + AUDIO_EXT.map((e) => "." + e).join(",") : "");
   $("#pick").textContent = cfg.voice ? "📎 آپلود فایل یا ویس (اختیاری)" : "📎 آپلود فایل (اختیاری)";
+  show($("#rRow"), !!cfg.review); // پیشینه پژوهش: فقط وقتی سرور OpenAlex دارد؛ پیش‌فرض خاموش
   show($("#aRow"), !!cfg.audio); show($("#cRow"), !!cfg.audio); // اسلاید صوتی و پادکست: فقط وقتی سرور فعالشان کرده؛ پیش‌فرض خاموش
   $("#pOn").onchange = () => show($("#pLay"), $("#pOn").checked);
   $("#examples").replaceChildren(...EXAMPLES.map((t) => h("button", { type: "button", onclick: () => { $("#topic").value = t; saveDraft(); TG.haptic("select"); } }, t)));
@@ -1499,6 +1503,7 @@ $("#go").onclick = async () => {
       ...(srcText ? { source: srcText } : {}),
       ...(cfg.poster && $("#pOn").checked ? { poster: $("#pChoice").value } : {}),
       ...($("#hOn").checked ? { handout: true } : {}),
+      ...(cfg.review && $("#rOn").checked ? { review: true } : {}),
       ...(cfg.audio && $("#aOn").checked ? { audio: true } : {}),
       ...(cfg.audio && $("#cOn").checked ? { podcast: true } : {}),
     } }));
@@ -1597,10 +1602,12 @@ function showDone(jobId, s, took = 0) {
   const pdfView = $("#donePdfView"); show(pdfView, IS_EITAA && !!cfg.poster); pdfView.onclick = (e) => viewPdf(jobId, e.currentTarget);
   const siteBtn = $("#doneSite"); show(siteBtn, true); siteBtn.onclick = (e) => openOnSite(jobId, e.currentTarget);
   const gsBtn = $("#doneGs"); show(gsBtn, !!cfg.googleClientId); gsBtn.onclick = (e) => openOnSite(jobId, e.currentTarget, null, GS_NOTE);
+  const rBtn = $("#doneReview"); show(rBtn, s.review === "ok" && !!s.reviewId);
+  if (!rBtn.hidden) rBtn.onclick = (e) => sendToChat(s.reviewId, e.currentTarget);
   show(hBtn, s.handout === "ok" && !!s.handoutId); show(pBtn, s.poster === "ok" && !!s.posterId); show(img, false);
   if (!hBtn.hidden) hBtn.onclick = (e) => sendToChat(s.handoutId, e.currentTarget);
   if (!pBtn.hidden) { pBtn.onclick = (e) => sendToChat(s.posterId, e.currentTarget); posterPreview(s.posterId); }
-  const warn = [s.poster === "failed" ? "ساخت پوستر ناموفق بود و اعتبارش برگشت." : "", s.handout === "failed" ? "ساخت جزوه ناموفق بود و اعتبارش برگشت." : ""].filter(Boolean).join(" ");
+  const warn = [s.poster === "failed" ? "ساخت پوستر ناموفق بود و اعتبارش برگشت." : "", s.handout === "failed" ? "ساخت جزوه ناموفق بود و اعتبارش برگشت." : "", s.review === "failed" ? "ساخت پیشینه پژوهش ناموفق بود (مقاله‌ی علمی کافی پیدا نشد یا خطایی رخ داد) و اعتبارش برگشت." : ""].filter(Boolean).join(" ");
   $("#doneWarn").textContent = warn; show($("#doneWarn"), !!warn);
   fbReset(s.title);
   trackAudio(s);

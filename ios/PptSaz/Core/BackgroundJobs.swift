@@ -152,7 +152,8 @@ final class BackgroundJobs {
                 PendingSaves.add(PendingSave(
                     id: j.id, title: title, slides: r["slides"].int,
                     handoutId: r["handout"].str == "ok" ? r["handoutId"].str : "",
-                    posterId: r["poster"].str == "ok" ? r["posterId"].str : ""))
+                    posterId: r["poster"].str == "ok" ? r["posterId"].str : "",
+                    reviewId: r["review"].str == "ok" ? r["reviewId"].str : nil))
             }
             await Notify.shared.jobDone(id: j.id, title: title)
             let now = Date().timeIntervalSince1970 * 1000

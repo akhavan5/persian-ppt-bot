@@ -8,6 +8,7 @@ struct CreateView: View {
     @State private var topic = ""
     @State private var slides = 8
     @State private var handout = false
+    @State private var review = false
     @State private var poster = ""
     @State private var audio = false
     @State private var podcast = false
@@ -31,7 +32,7 @@ struct CreateView: View {
     }
 
     private var draft: DraftForm {
-        DraftForm(topic: topic, source: source, sourceName: sourceName, handout: handout, poster: poster, audio: audio, podcast: podcast)
+        DraftForm(topic: topic, source: source, sourceName: sourceName, handout: handout, poster: poster, audio: audio, podcast: podcast, review: review)
     }
 
     var body: some View {
@@ -196,6 +197,10 @@ struct CreateView: View {
             }
             Divider()
             optionToggle("جزوه‌ی Word", "doc.text", .blue, "+۱ اعتبار", $handout)
+            if m.cfg.review {
+                Divider()
+                optionToggle("پیشینه پژوهش (Word)", "books.vertical", .green, "مرور مقالات علمی واقعی با منابع • +۱ اعتبار", $review)
+            }
             if m.cfg.audio {
                 Divider()
                 optionToggle("اسلاید صوتی", "waveform", .pink, "روایت صوتی هر اسلاید • +۱ اعتبار", $audio)
@@ -290,6 +295,7 @@ struct CreateView: View {
             source = d.source
             sourceName = d.sourceName
             handout = d.handout
+            review = m.cfg.review && (d.review ?? false)
             poster = m.cfg.poster ? d.poster : ""
             audio = m.cfg.audio && d.audio
             podcast = m.cfg.audio && d.podcast
@@ -337,11 +343,13 @@ struct CreateView: View {
             topic: topic.trimmingCharacters(in: .whitespacesAndNewlines),
             slides: slides, handout: handout, source: source,
             poster: poster.isEmpty ? nil : poster,
-            images: images, imagesMany: imagesMany, audio: audio, podcast: podcast
+            images: images, imagesMany: imagesMany, audio: audio, podcast: podcast,
+            review: m.cfg.review && review
         )
         if ok {
             topic = ""
             handout = false
+            review = false
             poster = ""
             audio = false
             podcast = false
@@ -376,7 +384,7 @@ struct JobCard: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
-                if job.posterFailed || job.audioFailed || job.podcastFailed {
+                if job.posterFailed || job.reviewFailed || job.audioFailed || job.podcastFailed {
                     Label("ساخت یکی از همراه‌ها ناموفق بود و اعتبارش برگشت.", systemImage: "info.circle")
                         .font(.caption)
                         .foregroundColor(.orange)

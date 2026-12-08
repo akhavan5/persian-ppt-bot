@@ -204,8 +204,9 @@ struct DraftForm: Codable, Equatable {
     var poster = ""
     var audio = false
     var podcast = false
+    var review: Bool? = nil // اختیاری تا پیش‌نویس‌های قدیمیِ بدون این کلید همچنان خوانده شوند
 
-    var isEmpty: Bool { topic.isEmpty && source.isEmpty && !handout && poster.isEmpty && !audio && !podcast }
+    var isEmpty: Bool { topic.isEmpty && source.isEmpty && !handout && poster.isEmpty && !audio && !podcast && review != true }
 }
 
 /// اگر اپ وسط تایپ بسته شود، دفعه‌ی بعد همان متن برمی‌گردد. با خروج از حساب پاک می‌شود.
@@ -237,6 +238,7 @@ struct PendingSave: Codable, Equatable {
     var slides: Int
     var handoutId: String
     var posterId: String
+    var reviewId: String? = nil // اختیاری تا ردیف‌های قدیمیِ ذخیره‌شده خوانده شوند
 }
 
 enum PendingSaves {
