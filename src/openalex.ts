@@ -18,7 +18,8 @@
  *   • فیلتر type:article|review، بازه‌ی سال، language:en، has_abstract، is_retracted (با تکرار بدون محدودیت اگر نتیجه کم بود)
  *   • کوئری دوم sort=cited_by_count:desc برای «پژوهش‌های بنیادین/پراستناد»؛ امتیاز نهایی = ارتباط + استناد + تازگی
  *   • open_access.oa_url / is_oa، cited_by_count، biblio (جلد/شماره/صفحه)، primary_topic برای مرجع کامل‌تر
- *   • group_by (publication_year، پژوهشگران، مجله‌ها، موضوع‌ها) برای «نگاه کمّی» پیشینه‌ی پژوهش و آمار اسلاید
+ *   • search.semantic (جستجوی معنایی؛ حداکثر ۵۰ نتیجه، ۱ درخواست در ثانیه، فقط ۱۷ فیلتر مجاز) فقط برای پیشینه‌ی پژوهش؛ نتیجه‌اش با جستجوی کلیدواژه‌ای ادغام می‌شود (مقاله‌ای که هر دو پیدا کنند امتیاز بیشتری می‌گیرد)
+ *   • group_by (publication_year، پژوهشگران، مجله‌ها، موضوع‌ها، سهم دسترسی آزاد، کشورها) برای «نگاه کمّی» پیشینه‌ی پژوهش و آمار اسلاید
  *   • تکرار خودکار با backoff برای ۴۲۹ (غیر از بودجه‌ی روزانه)، ۵xx و timeout
  * شمارنده‌ی روزانه به «واحد» (هزار یکم دلار) حساب می‌شود: جستجو ۱، rerank +۱، group_by همراه search ۱.
  *
@@ -127,6 +128,8 @@ export interface Landscape {
   authors: { name: string; count: number }[];
   venues: { name: string; count: number }[];
   topics: { name: string; count: number }[];
+  /** درصد مقاله‌های دسترسی آزاد (۰ تا ۱۰۰)؛ null اگر معلوم نشد */ oaPercent: number | null;
+  countries: { name: string; count: number }[];
 }
 
 const lastNameOf = (full: string) => full.split(/\s+/).filter(Boolean).pop() ?? full;
@@ -195,10 +198,17 @@ function toItem(w: any): PaperItem | null {
 }
 
 /** امتیاز ترکیبی: ارتباط (رتبه‌ی بعد از rerank) + استناد (لگاریتمی) + تازگی */
-function pick(rel: PaperItem[], landmark: PaperItem[], keep: number): PaperItem[] {
+function pick(rel: PaperItem[], landmark: PaperItem[], keep: number, sem: PaperItem[] = []): PaperItem[] {
   const all = new Map<string, { p: PaperItem; r: number }>();
   const keyOf = (p: PaperItem) => p.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
   rel.forEach((p, i) => { const k = keyOf(p); if (!all.has(k)) all.set(k, { p, r: rel.length > 1 ? 1 - i / (rel.length - 1) : 1 }); });
+  // جستجوی معنایی: مقاله‌ای که کلیدواژه‌ای هم پیدا کرده بود امتیاز ارتباطش بالا می‌رود، وگرنه با رتبه‌ی معنایی (حداکثر ۰٫۸۵) وارد می‌شود
+  sem.forEach((p, i) => {
+    const k = keyOf(p), r = sem.length > 1 ? 0.85 * (1 - i / (sem.length - 1)) : 0.85;
+    const e = all.get(k);
+    if (e) e.r = Math.min(1, e.r + 0.15 * (r + 0.3));
+    else all.set(k, { p, r });
+  });
   // پراستناد‌های بنیادین رتبه‌ی ارتباط متوسط می‌گیرند تا فقط در صورت استناد بالا وارد شوند
   landmark.forEach((p) => { const k = keyOf(p); if (!all.has(k)) all.set(k, { p, r: 0.35 }); });
   const maxC = Math.max(1, ...[...all.values()].map((x) => Math.log1p(x.p.cited)));
@@ -210,32 +220,39 @@ function pick(rel: PaperItem[], landmark: PaperItem[], keep: number): PaperItem[
 }
 
 /** نتیجه‌ی جستجو + (اختیاری) کوئری پراستناد. relaxed = تکرار بدون فیلتر زبان/سال اگر نتیجه کم بود */
-async function fetchCandidates(env: Env, query: string, keep: number, fetchN: number, landmarkN: number): Promise<PaperItem[] | null> {
+async function fetchCandidates(env: Env, query: string, keep: number, fetchN: number, landmarkN: number, semantic = false): Promise<PaperItem[] | null> {
   const run = async (relaxed: boolean) => {
-    const b = await budgetLeft(env, 2 + (landmarkN ? 1 : 0));
+    const units = 2 + (landmarkN ? 1 : 0) + (semantic ? 1 : 0);
+    const b = await budgetLeft(env, units);
     if (!b.ok) return null;
-    await spend(env, b, 2 + (landmarkN ? 1 : 0)); // جستجو + rerank (+ پراستناد)
+    await spend(env, b, units); // جستجو + rerank (+ پراستناد) (+ معنایی)
     const common = { "search.title_abstract_keywords": query, select: SELECT };
-    const [relData, lmData] = await Promise.all([
+    const [relData, lmData, semData] = await Promise.all([
       oaGet(env, { ...common, filter: baseFilter({ relaxed, fromYear: thisYear() - 15 }), per_page: String(fetchN), rerank: "true" })
         .then((d) => d ?? oaGet(env, { ...common, filter: baseFilter({ relaxed, fromYear: thisYear() - 15 }), per_page: String(fetchN) })), // اگر rerank رد شد بدون آن
       landmarkN
         ? oaGet(env, { ...common, filter: baseFilter({ relaxed, fromYear: 2000, minCited: 50 }), sort: "cited_by_count:desc", per_page: String(landmarkN) })
         : Promise.resolve(null),
+      // معنایی: بدون rerank/sort و فقط با فیلترهای مجاز (cited_by_count و topics.id مجاز نیستند ⇒ ۴۰۰)؛ خطا ⇒ null و نادیده گرفته می‌شود
+      semantic
+        ? oaGet(env, { "search.semantic": query, select: SELECT, per_page: "25",
+            filter: ["type:article|review", "has_abstract:true", "is_retracted:false", ...(relaxed ? [] : ["language:en", `publication_year:${thisYear() - 15}-${thisYear()}`])].join(",") })
+        : Promise.resolve(null),
     ]);
-    if (!Array.isArray(relData?.results)) return null;
-    const rel = (relData.results as any[]).map(toItem).filter((x): x is PaperItem => !!x);
+    if (!Array.isArray(relData?.results) && !Array.isArray(semData?.results)) return null;
+    const rel = (Array.isArray(relData?.results) ? relData.results as any[] : []).map(toItem).filter((x): x is PaperItem => !!x);
     const lm = Array.isArray(lmData?.results) ? (lmData.results as any[]).map(toItem).filter((x): x is PaperItem => !!x) : [];
-    return { rel, lm };
+    const sem = Array.isArray(semData?.results) ? (semData.results as any[]).map(toItem).filter((x): x is PaperItem => !!x) : [];
+    return { rel, lm, sem };
   };
   let got = await run(false);
-  if (!got || got.rel.length + got.lm.length < Math.min(4, keep)) {
+  if (!got || got.rel.length + got.lm.length + got.sem.length < Math.min(4, keep)) {
     const loose = await run(true); // موضوع کمیاب/غیرانگلیسی ⇒ بدون محدودیت زبان و سال
-    if (loose && (!got || loose.rel.length + loose.lm.length > got.rel.length + got.lm.length)) got = loose;
+    if (loose && (!got || loose.rel.length + loose.lm.length + loose.sem.length > got.rel.length + got.lm.length + got.sem.length)) got = loose;
   }
   if (!got) return null;
-  const items = pick(got.rel, got.lm, keep);
-  console.log("openalex", `q:${query.slice(0, 80)}`, `rel:${got.rel.length} landmark:${got.lm.length}→${items.length}`);
+  const items = pick(got.rel, got.lm, keep, got.sem);
+  console.log("openalex", `q:${query.slice(0, 80)}`, `rel:${got.rel.length} landmark:${got.lm.length} semantic:${got.sem.length}→${items.length}`);
   return items.length ? items : null;
 }
 
@@ -243,7 +260,7 @@ async function fetchCandidates(env: Env, query: string, keep: number, fetchN: nu
 async function fetchLandscape(env: Env, query: string, full: boolean): Promise<Landscape | null> {
   try {
     const dims = full
-      ? ["publication_year", "authorships.author.id", "primary_location.source.id", "primary_topic.id"]
+      ? ["publication_year", "authorships.author.id", "primary_location.source.id", "primary_topic.id", "open_access.is_oa", "authorships.countries"]
       : ["publication_year", "primary_topic.id"];
     const b = await budgetLeft(env, dims.length);
     if (!b.ok) return null;
@@ -259,7 +276,13 @@ async function fetchLandscape(env: Env, query: string, full: boolean): Promise<L
     const topics = groups(dims.indexOf("primary_topic.id")).slice(0, 4).map(({ name, count }) => ({ name, count }));
     const authors = full ? groups(1).slice(0, 5).map(({ name, count }) => ({ name, count })) : [];
     const venues = full ? groups(2).slice(0, 4).map(({ name, count }) => ({ name, count })) : [];
-    return { total: byYear.reduce((a, g) => a + g.count, 0), byYear, authors, venues, topics };
+    let oaPercent: number | null = null;
+    if (full) {
+      const oa = groups(4), yes = oa.find((g) => g.key === "true")?.count ?? 0, all = oa.reduce((a, g) => a + g.count, 0);
+      if (all > 0) oaPercent = Math.round((yes / all) * 100);
+    }
+    const countries = full ? groups(5).slice(0, 5).map((g) => ({ name: g.name || g.key, count: g.count })) : [];
+    return { total: byYear.reduce((a, g) => a + g.count, 0), byYear, authors, venues, topics, oaPercent, countries };
   } catch (e) {
     console.error("fetchLandscape", e instanceof Error ? e.message : e);
     return null;
@@ -317,7 +340,7 @@ export async function fetchReviewData(env: Env, q: string, modelId?: string, kee
   try {
     const query = await prepare(env, q, modelId);
     if (!query) return null;
-    const [items, landscape] = await Promise.all([fetchCandidates(env, query, keep, 50, 12), fetchLandscape(env, query, true)]);
+    const [items, landscape] = await Promise.all([fetchCandidates(env, query, keep, 50, 12, true), fetchLandscape(env, query, true)]);
     if (!items) return null;
     return { papers: [...items].sort((a, b) => a.year - b.year || b.cited - a.cited), landscape }; // ترتیب تاریخی برای مرور پیشینه
   } catch (e) {

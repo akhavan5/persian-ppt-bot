@@ -48,6 +48,8 @@ function landscapeSection(l: Landscape | null | undefined, rtl: boolean): Handou
     : `Year by year (articles): ${yrs.map((g) => `${fmt(g.year)}: ${fmt(g.count)}`).join(" · ")}`);
   if (l.topics.length) bullets.push(rtl ? `پرتکرارترین زیرموضوع‌ها: ${list(l.topics)}` : `Most frequent subtopics: ${list(l.topics)}`);
   if (l.authors.length) bullets.push(rtl ? `پژوهشگران پرکار این حوزه (تعداد مقاله): ${list(l.authors)}` : `Most active researchers (articles): ${list(l.authors)}`);
+  if (l.countries.length) bullets.push(rtl ? `کشورهای پیشرو در انتشار: ${list(l.countries)}` : `Leading countries (articles): ${list(l.countries)}`);
+  if (l.oaPercent != null) bullets.push(rtl ? `سهم مقاله‌های دسترسی آزاد: حدود ${fmt(l.oaPercent)} درصد` : `Open-access share: about ${fmt(l.oaPercent)}%`);
   if (l.venues.length) bullets.push(rtl ? `مجله‌ها و منابع پرانتشار: ${list(l.venues)}` : `Leading journals and venues: ${list(l.venues)}`);
   return {
     heading: rtl ? "نگاه کمّی به پیشینه (OpenAlex)" : "Bibliometric Overview (OpenAlex)",
