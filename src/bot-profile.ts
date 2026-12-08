@@ -57,7 +57,7 @@ export async function showProfile(env: Env, chatId: number, userId: number, uid:
 const PL_ORDER: Chan[] = ["bale", "eitaa", "splus", "tg"];
 const PL_ICON: Record<Chan, string> = { tg: "✈️", bale: "💬", eitaa: "🟠", rubika: "🟣", splus: "🔵" };
 const PL_ANDROID: [string, string][] = [["کافه‌بازار", "https://cafebazaar.ir/app/ir.pptsaz.app"], ["مایکت", "https://myket.ir/app/ir.pptsaz.app"]];
-const PL_IOS: [string, string][] = [["سیبچه", "https://sibche.com/applications/paorpoyntsaz"], ["سیب ایرانی", "https://sibirani.com/apps/pptsaz-ir/"], ["سیب‌اپ", "https://sibapp.com/applications/pptsaz"], ["اناردونی", "https://anardoni.com/ios/app/irpptsazapp"], ["آی‌اپس", "https://iapps.ir/app/paorpoynt-saz-hosh-msnoaay/714593784191"], ["اپ‌استار", "https://app-star.store/app.php?id=pptsaz"]];
+const PL_IOS: [string, string][] = [["سیبچه", "https://sibche.com/applications/paorpoyntsaz"], ["سیب ایرانی", "https://sibirani.com/apps/pptsaz-ir/"], ["سیب‌اپ", "https://sibapp.com/applications/pptsaz"], ["اناردونی", "https://anardoni.com/ios/app/irpptsazapp"], ["آی‌اپس", "https://iapps.ir/app/paorpoynt-saz-hosh-msnoaay/714593784191"], ["اپ‌استار", "https://app-star.store/app.php?id=pptsaz"], ["سیبجو", "https://sibjo.ir/app/pptsaz"]];
 const storeLinks = (l: [string, string][]) => l.map(([n, u]) => `<a href="${u}">${n}</a>`).join(" · ");
 const siteUrl = (env: Env) => (env.SITE_URL || "https://pptsaz.ir").replace(/\/+$/, "");
 

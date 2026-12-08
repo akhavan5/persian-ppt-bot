@@ -244,7 +244,7 @@ struct AccountView: View {
 
     private static let iosStores: [(String, String)] = [
         ("سیبچه", "https://sibche.com/applications/paorpoyntsaz"), ("سیب ایرانی", "https://sibirani.com/apps/pptsaz-ir/"), ("سیب‌اپ", "https://sibapp.com/applications/pptsaz"),
-        ("اناردونی", "https://anardoni.com/ios/app/irpptsazapp"), ("آی‌اپس", "https://iapps.ir/app/paorpoynt-saz-hosh-msnoaay/714593784191"), ("اپ‌استار", "https://app-star.store/app.php?id=pptsaz"),
+        ("اناردونی", "https://anardoni.com/ios/app/irpptsazapp"), ("آی‌اپس", "https://iapps.ir/app/paorpoynt-saz-hosh-msnoaay/714593784191"), ("اپ‌استار", "https://app-star.store/app.php?id=pptsaz"), ("سیبجو", "https://sibjo.ir/app/pptsaz"),
     ]
 
     private func openURL(_ s: String) { if let u = URL(string: s) { UIApplication.shared.open(u) } }

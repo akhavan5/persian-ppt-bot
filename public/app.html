@@ -1998,7 +1998,7 @@ const PLAT_KEY = IS_EITAA ? "eitaa" : IS_BALE ? "bale" : IS_SPLUS ? "splus" : "t
 function afterMerge() { toast("پیام‌رسان به حساب دارنده‌ی این شماره وصل شد ✓"); keep.set(null); setTimeout(() => location.reload(), 900); }
 async function chPost(path, body) { const r = await api(path, { method: "POST", body }); if (r && r.channels) me.channels = r.channels; return r; }
 const PL_ANDROID = [["کافه‌بازار", "https://cafebazaar.ir/app/ir.pptsaz.app"], ["مایکت", "https://myket.ir/app/ir.pptsaz.app"]];
-const PL_IOS = [["سیبچه", "https://sibche.com/applications/paorpoyntsaz"], ["سیب ایرانی", "https://sibirani.com/apps/pptsaz-ir/"], ["سیب‌اپ", "https://sibapp.com/applications/pptsaz"], ["اناردونی", "https://anardoni.com/ios/app/irpptsazapp"], ["آی‌اپس", "https://iapps.ir/app/paorpoynt-saz-hosh-msnoaay/714593784191"], ["اپ‌استار", "https://app-star.store/app.php?id=pptsaz"]];
+const PL_IOS = [["سیبچه", "https://sibche.com/applications/paorpoyntsaz"], ["سیب ایرانی", "https://sibirani.com/apps/pptsaz-ir/"], ["سیب‌اپ", "https://sibapp.com/applications/pptsaz"], ["اناردونی", "https://anardoni.com/ios/app/irpptsazapp"], ["آی‌اپس", "https://iapps.ir/app/paorpoynt-saz-hosh-msnoaay/714593784191"], ["اپ‌استار", "https://app-star.store/app.php?id=pptsaz"], ["سیبجو", "https://sibjo.ir/app/pptsaz"]];
 // ترتیب نمایش: سایت، اندروید (بازار و مایکت)، بله، ایتا، اپل، سروش‌پلاس، تلگرام 
 const PL_ORDER = ["site", "android", "bale", "eitaa", "apple", "splus", "tg"];
 const PL_META = {

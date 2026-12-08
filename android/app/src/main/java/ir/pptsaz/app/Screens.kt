@@ -1575,7 +1575,7 @@ private fun imageLevelLabel(level: Int): String = when (level) { 0 -> "خیر"; 
 
 private val PL_IOS = listOf(
     "سیبچه" to "https://sibche.com/applications/paorpoyntsaz", "سیب ایرانی" to "https://sibirani.com/apps/pptsaz-ir/", "سیب‌اپ" to "https://sibapp.com/applications/pptsaz",
-    "اناردونی" to "https://anardoni.com/ios/app/irpptsazapp", "آی‌اپس" to "https://iapps.ir/app/paorpoynt-saz-hosh-msnoaay/714593784191", "اپ‌استار" to "https://app-star.store/app.php?id=pptsaz",
+    "اناردونی" to "https://anardoni.com/ios/app/irpptsazapp", "آی‌اپس" to "https://iapps.ir/app/paorpoynt-saz-hosh-msnoaay/714593784191", "اپ‌استار" to "https://app-star.store/app.php?id=pptsaz", "سیبجو" to "https://sibjo.ir/app/pptsaz",
 )
 
 /** یک کارت پلتفرم: آیکن رنگی، نام، وضعیت، توضیح و دکمه‌ها (content) */
