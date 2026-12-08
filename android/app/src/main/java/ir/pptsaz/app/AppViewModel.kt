@@ -246,6 +246,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     loadFiles()
                     refreshInvite()
                     viewModelScope.launch { Push.sync(getApplication()) } // توکن FCM (اگر پیکربندی شده باشد)
+                    viewModelScope.launch { prefetchToolsInfo() } // تب «ابزارها» از قبل آماده باشد (بدون تاخیر در اولین باز شدن)
                     if (me.activeJob != null && _state.value.job == null) watch(me.activeJob)
                     flushShare()
                 }
@@ -408,6 +409,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             LocalFiles.clear(getApplication())
             form.reset()
             support.reset()
+            clearToolsInfo()
             contactDrafts.values.forEach { it.reset() }
             _state.update { UiState(screen = Screen.Login, config = it.config) }
         }

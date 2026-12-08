@@ -170,6 +170,7 @@ struct RetryView: View {
 
 struct MainTabs: View {
     @EnvironmentObject var m: AppModel
+    @StateObject private var tools = ToolsModel() // اینجا ساخته می‌شود تا /api/tools همان لحظه‌ی ورود بارگذاری شود، نه بعد از باز شدن تب ابزارها
     var body: some View {
         TabView(selection: $m.selectedTab) {
             CreateView()
@@ -186,7 +187,7 @@ struct MainTabs: View {
                 .tabItem { Label("تنظیمات", systemImage: "slider.horizontal.3") }
                 .tag(2)
             // «ابزارها» (پولی؛ هر ۲ پردازش = ۱ اعتبار): بعد از «تنظیمات» نمایش داده می‌شود ولی شناسه‌ی ۴ دارد تا «حساب» همان ۳ بماند (selectedTab = 3 در جاهای دیگر)
-            ToolsView()
+            ToolsView(t: tools)
                 .readableColumn()
                 .tabItem { Label("ابزارها", systemImage: "waveform") }
                 .tag(4)
@@ -195,5 +196,6 @@ struct MainTabs: View {
                 .tabItem { Label("حساب", systemImage: "person.crop.circle.fill") }
                 .tag(3)
         }
+        .task { await tools.loadInfo() } // پیش‌بارگذاری ابزارها (تب بدون تاخیر باز شود)
     }
 }

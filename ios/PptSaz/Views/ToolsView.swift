@@ -275,7 +275,7 @@ final class ToolsModel: ObservableObject {
 
 struct ToolsView: View {
     @EnvironmentObject var m: AppModel
-    @StateObject private var t = ToolsModel()
+    @ObservedObject var t: ToolsModel // از MainTabs می‌آید تا اطلاعات ابزارها قبل از باز شدن تب پیش‌بارگذاری شود
     @State private var importing = false
     @State private var ocrPhoto: PhotosPickerItem?
     @State private var editPhoto: PhotosPickerItem?

@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -286,6 +287,14 @@ private const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spr
 
 private fun toSrt(segs: List<Api.Seg>): String =
     segs.mapIndexed { i, g -> "${i + 1}\n${srtStamp(g.s)} --> ${srtStamp(maxOf(g.e, g.s + 0.5))}\n${g.t}\n" }.joinToString("\n")
+
+/** پیش‌بارگذاری اطلاعات تب «ابزارها» (GET /api/tools) در پس‌زمینه بعد از ورود، تا اولین باز شدن تب بدون چرخ انتظار باشد؛ خطا بی‌صدا است و خود تب دوباره تلاش می‌کند. */
+suspend fun prefetchToolsInfo() {
+    try { ToolsModel.loadInfo() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+}
+
+/** هنگام خروج از حساب: وضعیت/اعتبارِ حساب قبلی در تب ابزارها نماند. */
+fun clearToolsInfo() { ToolsModel.info = null; ToolsModel.loadErr = null }
 
 private fun loadPrefs(ctx: Context) {
     if (ToolsModel.loaded) return

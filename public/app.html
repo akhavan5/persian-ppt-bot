@@ -1088,6 +1088,7 @@ async function boot() {
   show($("#pasteTopic"), TG.canPaste);
   if (IS_EITAA) { show($("#filesReview"), true); document.querySelectorAll(".eitaaDlHint").forEach((x) => show(x, true)); eitaaTexts(); askEitaaWrite(); }
   renderAll();
+  mountTools(); // پیش‌بارگذاری تب «ابزارها» در پس‌زمینه (GET /api/tools همین حالا)، تا اولین باز شدن تب بدون تاخیر باشد
   claimStartRef().then(loadInvite);
   if (!applyStart()) restoreDraft();
   if (new URLSearchParams(location.search).get("tab") === "tools") setTab("tools"); // دکمه‌ی «باز کردن در اپ» در منوی ابزارهای ربات
