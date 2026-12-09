@@ -201,7 +201,7 @@ fun parseFiles(j: JSONObject): List<FileItem> =
     }
 
 /** انواع همراهِ بعد از ساخت ارائه (همان کلیدهای سرور) به ترتیب نمایش دکمه‌ها */
-val EXTRA_KINDS = listOf("audio", "podcast", "handout", "review", "theory", "poster")
+val EXTRA_KINDS = listOf("audio", "podcast", "handout", "poster", "review", "theory")
 
 /** ارقام فارسی/عربی را به لاتین تبدیل می‌کند (برای ارسال به سرور). */
 fun normDigits(s: String): String = buildString {

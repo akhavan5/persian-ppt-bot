@@ -191,7 +191,7 @@ enum FileKind {
     }
 }
 
-let extraKinds = ["audio", "podcast", "handout", "review", "theory", "poster"]
+let extraKinds = ["audio", "podcast", "handout", "poster", "review", "theory"]
 
 func extraName(_ kind: String) -> String {
     switch kind {

@@ -28,7 +28,7 @@ export type BaseExtraKind = "poster" | "handout" | "review" | "theory" | "audio"
 /** همراه‌های ارائه: چهار همراه‌ی همه‌ی کاربران + خروجی‌های Gamma (فقط مدیر در تلگرام) */
 export type ExtraKind = BaseExtraKind | GammaKind;
 /** همراه‌های عمومی؛ وب و Mini App فقط همین‌ها را می‌شناسند (خروجی‌های Gamma اینجا نیستند) */
-export const EXTRA_KINDS: BaseExtraKind[] = ["audio", "podcast", "handout", "review", "theory", "poster"];
+export const EXTRA_KINDS: BaseExtraKind[] = ["audio", "podcast", "handout", "poster", "review", "theory"];
 /** همه‌ی همراه‌ها (برای نشانگرها و دکمه‌های مدیر) */
 export const ALL_EXTRA_KINDS: ExtraKind[] = [...EXTRA_KINDS, ...GAMMA_KINDS];
 export { isGammaKind };

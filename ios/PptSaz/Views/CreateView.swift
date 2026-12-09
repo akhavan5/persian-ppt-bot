@@ -198,19 +198,19 @@ struct CreateView: View {
             }
             Divider()
             optionToggle("جزوه‌ی Word", "doc.text", .blue, "+۱ اعتبار", $handout)
-            if m.cfg.theory {
-                Divider()
-                optionToggle("ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)", "books.vertical", .teal, "تعاریف، نظریه‌ها و چارچوب مفهومی با منابع • +۱ اعتبار", $theory)
-            }
-            if m.cfg.review {
-                Divider()
-                optionToggle("پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)", "books.vertical", .green, "مرور مقالات علمی واقعی با منابع • +۱ اعتبار", $review)
-            }
             if m.cfg.audio {
                 Divider()
                 optionToggle("اسلاید صوتی", "waveform", .pink, "روایت صوتی هر اسلاید • +۱ اعتبار", $audio)
                 Divider()
                 optionToggle("پادکست دو نفره", "mic.fill", .red, "گفتگوی دو میزبان درباره‌ی موضوع • +۱ اعتبار", $podcast)
+            }
+            if m.cfg.review {
+                Divider()
+                optionToggle("پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)", "books.vertical", .green, "مرور مقالات علمی واقعی با منابع • +۱ اعتبار", $review)
+            }
+            if m.cfg.theory {
+                Divider()
+                optionToggle("ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)", "books.vertical", .teal, "تعاریف، نظریه‌ها و چارچوب مفهومی با منابع • +۱ اعتبار", $theory)
             }
             if m.cfg.poster {
                 Divider()

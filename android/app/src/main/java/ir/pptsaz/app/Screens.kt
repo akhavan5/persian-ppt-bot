@@ -878,22 +878,6 @@ fun CreateTab(st: UiState, me: Me, vm: AppViewModel, form: CreateForm) {
                         title = "جزوه‌ی Word", subtitle = "همراه ارائه ساخته می‌شود", icon = AppIcons.Doc,
                         checked = form.handout, badge = EXTRA_CREDIT, onChange = { form.handout = it },
                     )
-                    // پیشینه‌ی پژوهش (Word، از مقالات واقعی OpenAlex): فقط وقتی سرور فعالش کرده؛ پیش‌فرض خاموش، ۱ اعتبار جدا
-                    // ادبیات تحقیق (مبانی نظری، Word): فایل جدا از پیشینه؛ فقط وقتی سرور فعالش کرده، پیش‌فرض خاموش، ۱ اعتبار جدا
-                    if (cfg.theory) {
-                        HorizontalDivider(color = cs.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
-                        ToggleRow(
-                            title = "ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)", subtitle = "تعاریف، نظریه‌ها و چارچوب مفهومی با منابع", icon = AppIcons.Doc,
-                            checked = form.theory, badge = EXTRA_CREDIT, onChange = { form.theory = it },
-                        )
-                    }
-                    if (cfg.review) {
-                        HorizontalDivider(color = cs.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
-                        ToggleRow(
-                            title = "پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)", subtitle = "مرور مقالات علمی واقعی با منابع", icon = AppIcons.Doc,
-                            checked = form.review, badge = EXTRA_CREDIT, onChange = { form.review = it },
-                        )
-                    }
                     if (cfg.poster) {
                         HorizontalDivider(color = cs.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -919,6 +903,22 @@ fun CreateTab(st: UiState, me: Me, vm: AppViewModel, form: CreateForm) {
                         ToggleRow(
                             title = "پادکست", subtitle = "گفت‌وگوی دونفره درباره‌ی موضوع ارائه", icon = AppIcons.Mic,
                             checked = form.podcast, badge = EXTRA_CREDIT, onChange = { form.podcast = it },
+                        )
+                    }
+                    // پیشینه‌ی پژوهش (Word، از مقالات واقعی OpenAlex): فقط وقتی سرور فعالش کرده؛ پیش‌فرض خاموش، ۱ اعتبار جدا
+                    if (cfg.review) {
+                        HorizontalDivider(color = cs.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                        ToggleRow(
+                            title = "پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)", subtitle = "مرور مقالات علمی واقعی با منابع", icon = AppIcons.Doc,
+                            checked = form.review, badge = EXTRA_CREDIT, onChange = { form.review = it },
+                        )
+                    }
+                    // ادبیات تحقیق (مبانی نظری، Word): فایل جدا از پیشینه؛ فقط وقتی سرور فعالش کرده، پیش‌فرض خاموش، ۱ اعتبار جدا
+                    if (cfg.theory) {
+                        HorizontalDivider(color = cs.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                        ToggleRow(
+                            title = "ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)", subtitle = "تعاریف، نظریه‌ها و چارچوب مفهومی با منابع", icon = AppIcons.Doc,
+                            checked = form.theory, badge = EXTRA_CREDIT, onChange = { form.theory = it },
                         )
                     }
                 }

@@ -169,9 +169,9 @@ function pendingView(env: Env, p: Pending, s: Settings, caps: Caps) {
     ask = "➕ <b>همراه ارائه چه چیزی ساخته شود؟</b> (اختیاری؛ هرکدام ۱ اعتبار جدا)\n"
       + (hasPoster ? "🖼 <b>پوستر:</b> اینفوگرافیک آماده‌ی اشتراک‌گذاری و چاپ (افقی برای نمایش روی صفحه، عمودی برای پیام‌رسان)\n" : "")
       + "📝 <b>جزوه:</b> جزوه‌ی Word حدود سه صفحه‌ای و قابل‌ویرایش\n"
-      + (hasTheory ? "📚 <b>ادبیات تحقیق:</b> مبانی نظری (تعریف مفاهیم، نظریه‌ها و چارچوب مفهومی) از منابع علمی واقعی، فایل Word جدا\n" : "")
-      + (hasReview ? "🔬 <b>پیشینه پژوهش:</b> مرور مقالات علمی واقعی درباره‌ی موضوع (با ارجاع و فهرست منابع)، به‌صورت فایل Word\n" : "")
       + (hasAudio ? "🔊 <b>اسلاید صوتی:</b> PPTX با صدای گوینده در هر اسلاید (جدا می‌رسد)\n🎙 <b>پادکست:</b> گفت‌وگوی دو‌نفره درباره‌ی موضوع، به‌صورت فایل صوتی (جدا می‌رسد)\n" : "")
+      + (hasReview ? "🔬 <b>پیشینه پژوهش:</b> مرور مقالات علمی واقعی درباره‌ی موضوع (با ارجاع و فهرست منابع)، به‌صورت فایل Word\n" : "")
+      + (hasTheory ? "📚 <b>ادبیات تحقیق:</b> مبانی نظری (تعریف مفاهیم، نظریه‌ها و چارچوب مفهومی) از منابع علمی واقعی، فایل Word جدا\n" : "")
       + `\n<i>${n ? `اعتبار اضافه‌ی انتخاب‌های فعلی: ${toFa(String(n))}` : "فعلاً فقط خود ارائه ساخته می‌شود."}</i>`;
     opts = [
       ...(hasPoster ? [[
@@ -180,12 +180,12 @@ function pendingView(env: Env, p: Pending, s: Settings, caps: Caps) {
         { text: mark(poster === "tall", "📱 پوستر عمودی"), callback_data: "p:extras:poster-tall" },
       ]] : []),
       [{ text: p.handout === true ? "✔️ 📝 جزوه‌ی Word — ۱ اعتبار" : "📝 جزوه‌ی Word", callback_data: "p:extras:handout" }],
-      ...(hasTheory ? [[{ text: p.theory === true ? "✔️ 📚 ادبیات تحقیق – فصل ۲ پایان‌نامه (Word) — ۱ اعتبار" : "📚 ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)", callback_data: "p:extras:theory" }]] : []),
-      ...(hasReview ? [[{ text: p.review === true ? "✔️ 🔬 پیشینه پژوهش – فصل ۳ پایان‌نامه (Word) — ۱ اعتبار" : "🔬 پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)", callback_data: "p:extras:review" }]] : []),
       ...(hasAudio ? [
         [{ text: p.audio === true ? "✔️ 🔊 اسلاید صوتی — ۱ اعتبار" : "🔊 اسلاید صوتی", callback_data: "p:extras:audio" }],
         [{ text: p.podcast === true ? "✔️ 🎙 پادکست — ۱ اعتبار" : "🎙 پادکست", callback_data: "p:extras:podcast" }],
       ] : []),
+      ...(hasReview ? [[{ text: p.review === true ? "✔️ 🔬 پیشینه پژوهش – فصل ۳ پایان‌نامه (Word) — ۱ اعتبار" : "🔬 پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)", callback_data: "p:extras:review" }]] : []),
+      ...(hasTheory ? [[{ text: p.theory === true ? "✔️ 📚 ادبیات تحقیق – فصل ۲ پایان‌نامه (Word) — ۱ اعتبار" : "📚 ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)", callback_data: "p:extras:theory" }]] : []),
       [{ text: "🚀 شروع ساخت", callback_data: "p:extras:go" }],
     ];
   } else {

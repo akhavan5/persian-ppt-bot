@@ -27,8 +27,6 @@ import { buildDocx, deckDigest, imageInfo, makeHandout, type DocImage } from "./
 import { makeReview } from "./review";
 import { fetchTheoryData } from "./theory-data";
 import { makeTheory } from "./theory";
-import { fetchTheoryData } from "./theory-data";
-import { makeTheory } from "./theory";
 import { fetchReviewData } from "./openalex";
 import { notifyPlanCreditsOut } from "./plan-notify";
 import { unmarkExtra } from "./extras";

@@ -215,15 +215,6 @@ export interface Env {
   VAPID_SUBJECT?: string;
   /** ورود با پیامک یک‌بارمصرف (OTP) از وب‌سرویس s.api.ir؛ بدون SMS_API_TOKEN ورود با شماره‌ی موبایل غیرفعال است */
   SMS_API_TOKEN?: string;
-  /** sms.ir (auth.ts: sendSmsIr): سامانه‌ی اول ارسال کد ورود؛ اگر خطا بدهد (یا تنظیم نباشد) سامانه‌ی دوم (SMS_API_TOKEN، s.api.ir) استفاده می‌شود.
-   *  SMSIR_API_KEY: کلید API پنل sms.ir (secret: wrangler secret put SMSIR_API_KEY)
-   *  SMSIR_TEMPLATE_ID: شناسه‌ی عددی قالب (اختیاری؛ پیش‌فرض ۸۵۴۶۸۵ = قالب otp)
-   *  SMSIR_PARAM_NAME: نام متغیر قالب (اختیاری؛ پیش‌فرض CODE)
-   *  SMSIR_API_URL: اختیاری (پیش‌فرض https://api.sms.ir/v1/send/verify) */
-  SMSIR_API_KEY?: string;
-  SMSIR_TEMPLATE_ID?: string;
-  SMSIR_PARAM_NAME?: string;
-  SMSIR_API_URL?: string;
   /** ارسال کد ورود در بله (علاوه بر پیامک، نه جایگزین آن) با سرویس سفیر (safir.bale.ai؛ safir.ts)؛ بدون SAFIR_API_KEY خاموش است.
    *  SAFIR_API_KEY: «Api Access Key» از پنل کسب‌وکار بله (secret: wrangler secret put SAFIR_API_KEY)
    *  SAFIR_BOT_ID: شناسه‌ی عددی بازوی فرستنده (اختیاری؛ پیش‌فرض بازوی فعلی)

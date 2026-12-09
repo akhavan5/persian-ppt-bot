@@ -11,7 +11,8 @@
  * و هر جستجو حدود ۰٫۰۰۱ دلار است (نمونه‌ی پاسخ /rate-limit در مستندات؛ قیمت قطعی نیست). برای همین:
  *   • یک شمارنده‌ی روزانه در KV (OPENALEX_DAILY_CAP، پیش‌فرض ۹۵۰) قبل از رسیدن به سقف OpenAlex جلوی درخواست را می‌گیرد
  *   • با ۴۲۹ «daily_budget» یا خطای کلید (۴۰۱/۴۰۳) تا نیمه‌شب UTC (یا یک ساعت) خاموش می‌شود
- * طبق قوانین OpenAlex هر برنامه فقط یک کلید رایگان داشته باشد (چرخش چند کلید رایگان ممنوع است)؛ برای ظرفیت بیشتر، اعتبار پیش‌پرداخت روی همان کلید.
+ * چند کلید (اختیاری): OPENALEX_API_KEY می‌تواند فهرستی با جداکننده‌ی کاما/خط‌جدید باشد؛ درخواست‌ها بین کلیدها می‌چرخد، هر کلید سقف و کلید خاموش جدا دارد و اگر یکی تمام یا رد شد، کلید بعدی جایش را می‌گیرد.
+ * توجه: OpenAlex کلید رایگان را شخصی و محدود به شبکه/دامنه‌ی ایمیل صادر می‌کند؛ استفاده از چند کلید باید مطابق شرایط خودشان باشد (راه رسمیِ ظرفیت بیشتر: اعتبار پیش‌پرداخت روی یک کلید).
  *
  * قابلیت‌های OpenAlex که استفاده می‌شوند:
  *   • search.title_abstract_keywords (پیش‌فرض خود openalex.org) + rerank=true (بازچینی ۱۰۰ نتیجه‌ی اول؛ +۰٫۰۰۱$)
@@ -39,7 +40,9 @@ const ABSTRACT_MAX = 480;
 const DEFAULT_CAP = 950;
 const OFF_KEY = "oa:off";
 
-export const openalexEnabled = (env: Env): boolean => !!String(env.OPENALEX_API_KEY ?? "").trim();
+/** فهرست کلیدها (کاما/فاصله/خط‌جدید)، بدون تکرار */
+export const oaKeys = (env: Env): string[] => [...new Set(String(env.OPENALEX_API_KEY ?? "").split(/[\s,;]+/).map((k) => k.trim()).filter(Boolean))];
+export const openalexEnabled = (env: Env): boolean => oaKeys(env).length > 0;
 
 /** آیا برای این تنظیمات باید مقاله بیاوریم؟ پیش‌فرض در همه‌ی حالت‌ها خاموش است و فقط انتخاب صریح کاربر (روشن) آن را فعال می‌کند */
 export const wantPapers = (s: { papers?: boolean }): boolean => s.papers === true;
