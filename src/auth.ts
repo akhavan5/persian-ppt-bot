@@ -156,7 +156,16 @@ export async function hitLimit(env: Env, key: string, max: number, ttl: number):
 }
 
 // ---------- ورود با پیامک یک‌بارمصرف (OTP) ----------
-export const otpEnabled = (env: Env) => !!(env.SMS_API_TOKEN ?? "").trim();
+const primarySmsEnabled = (env: Env) => !!(env.SMS_API_TOKEN ?? "").trim();
+/** سامانه‌ی پیامکی جایگزین (sms.ir)؛ فقط با کلید و شناسه‌ی قالب هر دو تنظیم‌شده فعال است */
+/** شناسه‌ی قالب «otp» در پنل sms.ir (عمومی است، محرمانه نیست)؛ با SMSIR_TEMPLATE_ID عوض می‌شود */
+const SMSIR_DEFAULT_TEMPLATE = 854685;
+const smsirTemplate = (env: Env) => {
+  const t = String(env.SMSIR_TEMPLATE_ID ?? "").trim();
+  return t !== "" && Number.isFinite(Number(t)) ? Number(t) : SMSIR_DEFAULT_TEMPLATE;
+};
+const smsirEnabled = (env: Env) => !!(env.SMSIR_API_KEY ?? "").trim();
+export const otpEnabled = (env: Env) => primarySmsEnabled(env) || smsirEnabled(env);
 /** ورود با کد ایمیلی: همان RESEND_API_KEY ایمیل‌های دیگر؛ بدون آن غیرفعال است */
 export const emailOtpEnabled = (env: Env) => emailEnabled(env);
 const OTP_TTL = 300; // ثانیه
@@ -200,8 +209,38 @@ async function dropCode(env: Env, id: string) {
   await env.KV.delete(`oc:${id}`);
 }
 
-/** ارسال کد با پیامک؛ true = سرویس پیامک پذیرفت */
+/** سامانه‌ی جایگزین sms.ir (متد Verify)؛ فقط وقتی سامانه‌ی اصلی خطا داد (یا تنظیم نبود) صدا زده می‌شود.
+ *  قالب در پنل sms.ir (ارسال سریع ← قالب‌ها) باید متغیری با نام SMSIR_PARAM_NAME (پیش‌فرض CODE) داشته باشد؛ در متن به‌صورت #CODE#. */
+async function sendSmsIr(env: Env, mobile: string, code: string): Promise<boolean> {
+  if (!smsirEnabled(env)) return false;
+  try {
+    const r = await fetch((env.SMSIR_API_URL || "https://api.sms.ir/v1/send/verify").trim(), {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json", "x-api-key": (env.SMSIR_API_KEY ?? "").trim() },
+      body: JSON.stringify({
+        mobile: mobile.replace(/^0/, ""),
+        templateId: smsirTemplate(env),
+        parameters: [{ name: (env.SMSIR_PARAM_NAME ?? "").trim() || "CODE", value: code }],
+      }),
+      signal: AbortSignal.timeout(12_000),
+    });
+    const j = (await r.json().catch(() => null)) as { status?: number; message?: string } | null;
+    if (r.ok && j?.status === 1) return true;
+    console.error("smsir otp failed", r.status, JSON.stringify(j).slice(0, 300));
+  } catch (e) {
+    console.error("smsir otp error", String(e).slice(0, 200));
+  }
+  return false;
+}
+
+/** ارسال کد با پیامک: اول سامانه‌ی اصلی (s.api.ir)، و اگر خطا داد یا تنظیم نبود، sms.ir؛ true = یکی از سرویس‌ها پذیرفت */
 async function sendSms(env: Env, mobile: string, code: string): Promise<boolean> {
+  if (primarySmsEnabled(env) && (await sendSmsPrimary(env, mobile, code))) return true;
+  return sendSmsIr(env, mobile, code);
+}
+
+/** سامانه‌ی اصلی (s.api.ir) */
+async function sendSmsPrimary(env: Env, mobile: string, code: string): Promise<boolean> {
   const token = (env.SMS_API_TOKEN ?? "").trim().replace(/^Bearer\s+/i, "");
   const template = Number.isFinite(Number(env.SMS_TEMPLATE)) && String(env.SMS_TEMPLATE ?? "").trim() !== "" ? Number(env.SMS_TEMPLATE) : 1;
   try {
