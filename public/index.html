@@ -1463,7 +1463,7 @@ $("#pfMobSend").onclick = (ev) => {
   const m = normMob($("#pfMob").value);
   if (!m) { msg.textContent = "شماره‌ی موبایل معتبر نیست؛ مثل ۰۹۱۲۳۴۵۶۷۸۹ وارد کن."; show(msg, true); return; }
   return busy(ev.currentTarget, "در حال ارسال پیامک…", async () => {
-    try { const sr = await sendCode(m); pfdSave("mobile", m); show($("#pfCodeRow"), true); $("#pfCode").focus(); countdown($("#pfMobSend"), 60, "ارسال دوباره"); toast("کد " + sentVia(sr)); }
+    try { const sr = await sendCode(m); pfdSave("mobile", m); show($("#pfCodeRow"), true); $("#pfCode").focus(); listenWebOtp($("#pfCode"), () => $("#pfMobVerify").click()); countdown($("#pfMobSend"), 60, "ارسال دوباره"); toast("کد " + sentVia(sr)); }
     catch (e) { msg.textContent = e.message; show(msg, true); }
   });
 };

@@ -157,7 +157,7 @@ export async function hitLimit(env: Env, key: string, max: number, ttl: number):
 
 // ---------- ورود با پیامک یک‌بارمصرف (OTP) ----------
 const primarySmsEnabled = (env: Env) => !!(env.SMS_API_TOKEN ?? "").trim();
-/** سامانه‌ی پیامکی جایگزین (sms.ir)؛ فقط با کلید و شناسه‌ی قالب هر دو تنظیم‌شده فعال است */
+/** sms.ir: سامانه‌ی اول ارسال پیامک؛ با SMSIR_API_KEY فعال می‌شود */
 /** شناسه‌ی قالب «otp» در پنل sms.ir (عمومی است، محرمانه نیست)؛ با SMSIR_TEMPLATE_ID عوض می‌شود */
 const SMSIR_DEFAULT_TEMPLATE = 854685;
 const smsirTemplate = (env: Env) => {
@@ -209,7 +209,8 @@ async function dropCode(env: Env, id: string) {
   await env.KV.delete(`oc:${id}`);
 }
 
-/** سامانه‌ی جایگزین sms.ir (متد Verify)؛ فقط وقتی سامانه‌ی اصلی خطا داد (یا تنظیم نبود) صدا زده می‌شود.
+/** sms.ir (متد Verify)؛ سامانه‌ی اول است و اگر خطا داد، سامانه‌ی دوم (s.api.ir) جایش را می‌گیرد.
+ *  متن قالب برای خواندن خودکار کد در مرورگر (WebOTP) باید آخرین خطش «@pptsaz.ir #CODE#» باشد.
  *  قالب در پنل sms.ir (ارسال سریع ← قالب‌ها) باید متغیری با نام SMSIR_PARAM_NAME (پیش‌فرض CODE) داشته باشد؛ در متن به‌صورت #CODE#. */
 async function sendSmsIr(env: Env, mobile: string, code: string): Promise<boolean> {
   if (!smsirEnabled(env)) return false;
@@ -233,13 +234,14 @@ async function sendSmsIr(env: Env, mobile: string, code: string): Promise<boolea
   return false;
 }
 
-/** ارسال کد با پیامک: اول سامانه‌ی اصلی (s.api.ir)، و اگر خطا داد یا تنظیم نبود، sms.ir؛ true = یکی از سرویس‌ها پذیرفت */
+/** ارسال کد با پیامک: اول sms.ir (خط خدماتی)، و اگر خطا داد یا تنظیم نبود، سامانه‌ی دوم (s.api.ir)؛ true = یکی از سرویس‌ها پذیرفت */
 async function sendSms(env: Env, mobile: string, code: string): Promise<boolean> {
-  if (primarySmsEnabled(env) && (await sendSmsPrimary(env, mobile, code))) return true;
-  return sendSmsIr(env, mobile, code);
+  if (smsirEnabled(env) && (await sendSmsIr(env, mobile, code))) return true;
+  if (primarySmsEnabled(env)) return sendSmsPrimary(env, mobile, code);
+  return false;
 }
 
-/** سامانه‌ی اصلی (s.api.ir) */
+/** سامانه‌ی دوم (s.api.ir)؛ فقط وقتی sms.ir خطا بدهد یا تنظیم نباشد */
 async function sendSmsPrimary(env: Env, mobile: string, code: string): Promise<boolean> {
   const token = (env.SMS_API_TOKEN ?? "").trim().replace(/^Bearer\s+/i, "");
   const template = Number.isFinite(Number(env.SMS_TEMPLATE)) && String(env.SMS_TEMPLATE ?? "").trim() !== "" ? Number(env.SMS_TEMPLATE) : 1;
