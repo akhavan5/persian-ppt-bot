@@ -37,6 +37,7 @@ import { KW_PAGES, applyKwFaq } from "./landing-data-kw";
 import { KW2_PAGES, applyKw2Faq } from "./landing-data-kw2";
 import { applyKw3Faq } from "./landing-data-kw3";
 import { REVIEW_PAGES, applyReviewFaq } from "./landing-data-review";
+import { THEORY_PAGES, applyTheoryFaq } from "./landing-data-theory";
 
 const UPDATED = "2026-10-05";
 const UPDATED_NEW = "2026-10-08"; // صفحه‌هایی که در ۱۷ مهر ۱۴۰۵ محتوایشان گسترش یافت
@@ -759,6 +760,6 @@ const BASE_PAGES: Page[] = [
 // صفحه‌های قابلیت‌ها (ساخت از لینک، اینفوگرافیک، جزوه‌ی Word، ساخت از Excel) در landing-data-features.ts هستند
 // صفحه‌های کلیدواژه‌های سرچ کنسول (دانلود فونت فارسی، ساخت با گوشی) در landing-data-seo.ts هستند
 // صفحه‌های کلیدواژه‌ی ۶ آذر ۱۴۰۵ (سایت ساخت پاورپوینت، اپ ساخت پاورپوینت، قالب دانش‌آموزی، جدول‌ساز فارسی) در landing-data-kw.ts هستند
-export const PAGES: Page[] = applyReviewFaq(applyKw3Faq(applyKw2Faq(applyKwFaq([...BASE_PAGES, ...EXTRA_PAGES, ...AUDIENCE_PAGES, ...FEATURE_PAGES, ...SEO_PAGES, ...KW_PAGES, ...KW2_PAGES, ...REVIEW_PAGES]))));
+export const PAGES: Page[] = applyTheoryFaq(applyReviewFaq(applyKw3Faq(applyKw2Faq(applyKwFaq([...BASE_PAGES, ...EXTRA_PAGES, ...AUDIENCE_PAGES, ...FEATURE_PAGES, ...SEO_PAGES, ...KW_PAGES, ...KW2_PAGES, ...REVIEW_PAGES, ...THEORY_PAGES])))));
 
 export const PAGE_BY_SLUG = new Map(PAGES.map((p) => [p.slug, p]));

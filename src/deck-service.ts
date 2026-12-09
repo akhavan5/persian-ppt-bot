@@ -115,18 +115,18 @@ export function cleanSource(raw: unknown): string {
 export interface Denied { error: string; status: number; needPlan?: boolean; noCredit?: boolean; /** کمبود اعتبار برای همراهان (پوستر/جزوه/اسلاید صوتی/پادکست): متن خطا برای نمایش در پنجره‌ی پلن آماده است */ extras?: boolean; busy?: boolean }
 type Quota = Awaited<ReturnType<typeof spendCredit>>;
 export type Begin =
-  | { ok: true; topic: string; source: string; settings: Settings; imageCount: number; quota: Quota; /** کسر جداگانه‌ی اعتبار پوستر (فقط وقتی پوستر خواسته شده) */ posterQuota: Quota | null; /** کسر جداگانه‌ی اعتبار جزوه (Word) */ handoutQuota: Quota | null; /** کسر جداگانه‌ی اعتبار پیشینه‌ی پژوهش (Word) */ reviewQuota: Quota | null; /** کسر جداگانه‌ی اعتبار اسلاید صوتی */ audioQuota: Quota | null; /** کسر جداگانه‌ی اعتبار پادکست */ podcastQuota: Quota | null; undo: () => Promise<void> }
+  | { ok: true; topic: string; source: string; settings: Settings; imageCount: number; quota: Quota; /** کسر جداگانه‌ی اعتبار پوستر (فقط وقتی پوستر خواسته شده) */ posterQuota: Quota | null; /** کسر جداگانه‌ی اعتبار جزوه (Word) */ handoutQuota: Quota | null; /** کسر جداگانه‌ی اعتبار پیشینه‌ی پژوهش (Word) */ reviewQuota: Quota | null; /** کسر جداگانه‌ی اعتبار ادبیات تحقیق – فصل ۲ پایان‌نامه (Word) */ theoryQuota: Quota | null; /** کسر جداگانه‌ی اعتبار اسلاید صوتی */ audioQuota: Quota | null; /** کسر جداگانه‌ی اعتبار پادکست */ podcastQuota: Quota | null; undo: () => Promise<void> }
   | { ok: false; denied: Denied };
 
-type Extra = "poster" | "handout" | "review" | "audio" | "podcast";
-const EXTRA_NAMES: Record<Extra, string> = { poster: "پوستر", handout: "جزوه", review: "پیشینه پژوهش", audio: "اسلاید صوتی", podcast: "پادکست" };
+type Extra = "poster" | "handout" | "review" | "theory" | "audio" | "podcast";
+const EXTRA_NAMES: Record<Extra, string> = { poster: "پوستر", handout: "جزوه", review: "پیشینه پژوهش", theory: "ادبیات تحقیق", audio: "اسلاید صوتی", podcast: "پادکست" };
 const deny = (error: string, status: number, extra: Partial<Denied> = {}): Begin => ({ ok: false, denied: { error, status, ...extra } });
 
 /**
  * اعتبارسنجی + کسر اعتبار + قفل. uid: شناسه‌ی اصلی کاربر (حساب وب یا تلگرامِ بدون اتصال).
  * بعد از موفقیت، فراخواننده باید یا launchDeck را صدا بزند یا (در صورت خطا) undo را.
  */
-export async function beginDeck(env: Env, uid: string | number, topicRaw: string, want: { slides?: number; /** اسلاید تصویر داشته باشد؟ (تعداد از روی تعداد اسلاید محاسبه می‌شود) */ images?: boolean; /** تصویر «زیاد» (فقط پلن‌دارها): نرمال + ۱ */ imagesMany?: boolean; mode?: Mode; source?: unknown; /** پوستر همراه ارائه: ۱ اعتبار دیگر */ poster?: boolean; /** جزوه‌ی Word همراه ارائه: ۱ اعتبار دیگر */ handout?: boolean; /** پیشینه‌ی پژوهش (Word، از مقالات OpenAlex) همراه ارائه: ۱ اعتبار دیگر */ review?: boolean; /** اسلاید صوتی همراه ارائه: ۱ اعتبار دیگر */ audio?: boolean; /** پادکست همراه ارائه: ۱ اعتبار دیگر */ podcast?: boolean } = {}): Promise<Begin> {
+export async function beginDeck(env: Env, uid: string | number, topicRaw: string, want: { slides?: number; /** اسلاید تصویر داشته باشد؟ (تعداد از روی تعداد اسلاید محاسبه می‌شود) */ images?: boolean; /** تصویر «زیاد» (فقط پلن‌دارها): نرمال + ۱ */ imagesMany?: boolean; mode?: Mode; source?: unknown; /** پوستر همراه ارائه: ۱ اعتبار دیگر */ poster?: boolean; /** جزوه‌ی Word همراه ارائه: ۱ اعتبار دیگر */ handout?: boolean; /** پیشینه‌ی پژوهش (Word، از مقالات OpenAlex) همراه ارائه: ۱ اعتبار دیگر */ review?: boolean; /** ادبیات تحقیق (مبانی نظری، Word) همراه ارائه: ۱ اعتبار دیگر */ theory?: boolean; /** اسلاید صوتی همراه ارائه: ۱ اعتبار دیگر */ audio?: boolean; /** پادکست همراه ارائه: ۱ اعتبار دیگر */ podcast?: boolean } = {}): Promise<Begin> {
   const topic = topicRaw.replace(/\s+/g, " ").trim();
   if (topic.length < 3) return deny("موضوع خیلی کوتاه است؛ کمی کامل‌تر بنویس.", 400);
   if (topic.length > 600) return deny("موضوع بیش از حد طولانی است (حداکثر ۶۰۰ کاراکتر).", 400);
@@ -150,7 +150,7 @@ export async function beginDeck(env: Env, uid: string | number, topicRaw: string
 
   // ۲) از اینجا قفل مال ماست: هر خروجِ زودهنگام یا خطا باید قفل (و اعتبار کسرشده) را برگرداند
   let spent: Quota | null = null;
-  const extras: Record<Extra, Quota | null> = { poster: null, handout: null, review: null, audio: null, podcast: null };
+  const extras: Record<Extra, Quota | null> = { poster: null, handout: null, review: null, theory: null, audio: null, podcast: null };
   const refundExtras = async () => {
     for (const q of Object.values(extras)) if (q) await refundCredit(env, uid, q.source, q.day).catch((e) => console.error("refund", e));
   };
@@ -162,7 +162,7 @@ export async function beginDeck(env: Env, uid: string | number, topicRaw: string
     }
     spent = quota;
     // همراهان اختیاری ارائه (پوستر، جزوه، اسلاید صوتی، پادکست): هر کدام ۱ اعتبار جدا. اگر موجودی کافی نبود، همه‌ی کسرها برمی‌گردد و هیچ کاری شروع نمی‌شود
-    const wanted = ([want.poster && posterEnabled(env) ? "poster" : null, want.handout ? "handout" : null, want.review && reviewEnabled(env) ? "review" : null, want.audio && audioEnabled(env) ? "audio" : null, want.podcast && audioEnabled(env) ? "podcast" : null].filter(Boolean)) as Extra[];
+    const wanted = ([want.poster && posterEnabled(env) ? "poster" : null, want.handout ? "handout" : null, want.review && reviewEnabled(env) ? "review" : null, want.theory && theoryEnabled(env) ? "theory" : null, want.audio && audioEnabled(env) ? "audio" : null, want.podcast && audioEnabled(env) ? "podcast" : null].filter(Boolean)) as Extra[];
     for (const k of wanted) {
       const q = await spendCredit(env, uid);
       if (!q.ok) {
@@ -196,7 +196,7 @@ export async function beginDeck(env: Env, uid: string | number, topicRaw: string
       await refundExtras();
       await releaseLock(env, uid).catch((e) => console.error("unlock", e));
     };
-    return { ok: true, topic, source, settings, imageCount, quota: lastSpent ? { ...quota, left: lastSpent.left } : quota, posterQuota: extras.poster, handoutQuota: extras.handout, reviewQuota: extras.review, audioQuota: extras.audio, podcastQuota: extras.podcast, undo };
+    return { ok: true, topic, source, settings, imageCount, quota: lastSpent ? { ...quota, left: lastSpent.left } : quota, posterQuota: extras.poster, handoutQuota: extras.handout, reviewQuota: extras.review, theoryQuota: extras.theory, audioQuota: extras.audio, podcastQuota: extras.podcast, undo };
   } catch (e) {
     if (spent) await refundCredit(env, uid, spent.source, spent.day).catch((err) => console.error("refund", err));
     await refundExtras();
@@ -209,6 +209,8 @@ export async function beginDeck(env: Env, uid: string | number, topicRaw: string
 export const posterEnabled = (env: Env) => hasBrowser(env);
 /** پیشینه‌ی پژوهش همراه ارائه: به مقاله‌های واقعی OpenAlex نیاز دارد (OPENALEX_API_KEY)؛ بدون آن، گزینه‌اش نمایش داده نمی‌شود */
 export const reviewEnabled = (env: Env) => openalexEnabled(env);
+/** ادبیات تحقیق (مبانی نظری) همراه ارائه: مثل پیشینه به OpenAlex (و متن کامل مقاله‌ها) نیاز دارد */
+export const theoryEnabled = (env: Env) => openalexEnabled(env);
 /** اسلاید صوتی و پادکست: نیاز به کلید Gemini (TTS) و Workflow جدا (persian-ppt-audio)؛ بدون آن‌ها گزینه‌هایش نمایش داده نمی‌شود */
 export const audioEnabled = (env: Env) => !!env.AUDIO_WORKFLOW && ttsEnabled(env);
 export interface PosterWant { layout: "wide" | "tall" }
@@ -230,6 +232,8 @@ export async function launchDeck(env: Env, b: Extract<Begin, { ok: true }>, uid:
     ...(b.handoutQuota ? { handout: { credit: b.handoutQuota.source, day: b.handoutQuota.day } } : {}),
     // پیشینه‌ی پژوهش (Word) همراه ارائه (۱ اعتبار جدا که beginDeck کسر کرده)
     ...(b.reviewQuota ? { review: { credit: b.reviewQuota.source, day: b.reviewQuota.day } } : {}),
+    // ادبیات تحقیق – فصل ۲ پایان‌نامه (Word) همراه ارائه (۱ اعتبار جدا که beginDeck کسر کرده)
+    ...(b.theoryQuota ? { theory: { credit: b.theoryQuota.source, day: b.theoryQuota.day } } : {}),
     // اسلاید صوتی و پادکست همراه ارائه (AudioWorkflow جدا بعد از تحویل ارائه؛ هرکدام ۱ اعتبار جدا که beginDeck کسر کرده)
     ...(b.audioQuota ? { audio: { credit: b.audioQuota.source, day: b.audioQuota.day } } : {}),
     ...(b.podcastQuota ? { podcast: { credit: b.podcastQuota.source, day: b.podcastQuota.day } } : {}),

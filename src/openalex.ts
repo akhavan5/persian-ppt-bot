@@ -31,7 +31,7 @@ import { askQuick } from "./llm";
 export interface Papers { /** خط‌های یادداشت برای مدل (با چکیده) */ notes: string; /** مرجع‌های آماده برای اسلاید منابع */ refs: string[] }
 
 const API = "https://api.openalex.org/works";
-const UA = "persian-ppt-bot/1.0 (+https://pptsaz.ir)";
+export const UA = "persian-ppt-bot/1.0 (+https://pptsaz.ir)";
 const TIMEOUT_MS = 8_000;
 const KEEP_N = 6;   // چند اثر بماند
 const NOTES_MAX_CHARS = 3500; // سقف جدا؛ از بودجه‌ی یادداشت‌های وب کسر نمی‌شود
@@ -46,26 +46,35 @@ export const wantPapers = (s: { papers?: boolean }): boolean => s.papers === tru
 
 const utcDay = () => new Date().toISOString().slice(0, 10);
 /** ثانیه‌ی مانده تا نیمه‌شب UTC (زمان ریست بودجه‌ی OpenAlex)؛ حداقل ۶۰ چون کمترین TTL در KV همین است */
-const secondsToMidnightUtc = () => {
+export const secondsToMidnightUtc = () => {
   const n = new Date();
   const next = Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() + 1);
   return Math.max(60, Math.ceil((next - n.getTime()) / 1000));
 };
 
-/** آیا امروز هنوز بودجه هست؟ (فقط می‌خواند، چیزی مصرف نمی‌کند؛ پیش از کوئری هوش مصنوعی صدا زده می‌شود تا وقتی خاموش/پر است یک کوئری بیهوده نزنیم) */
-async function budgetLeft(env: Env, need = 1): Promise<{ ok: boolean; n: number; key: string }> {
-  const key = `oa:n:${utcDay()}`;
-  if ((await env.KV.get(OFF_KEY).catch(() => null)) !== null) return { ok: false, n: 0, key };
-  const cap = Math.max(1, Math.floor(Number(env.OPENALEX_DAILY_CAP) || DEFAULT_CAP));
-  const n = Number(await env.KV.get(key).catch(() => "0")) || 0;
-  if (n + need > cap) { console.log("openalex daily cap reached", n, "/", cap); return { ok: false, n, key }; }
-  return { ok: true, n, key };
+const offKey = (i: number) => (i === 0 ? OFF_KEY : `${OFF_KEY}:${i}`);
+const cntKey = (i: number) => (i === 0 ? `oa:n:${utcDay()}` : `oa:n:${utcDay()}:${i}`);
+export interface Slot { ok: boolean; n: number; key: string; /** شماره‌ی کلید */ i: number }
+/** آیا امروز هنوز بودجه هست؟ (فقط می‌خواند). با چند کلید، از یک نقطه‌ی شروع تصادفی می‌چرخد و اولین کلیدِ روشن و دارای ظرفیت را برمی‌گرداند */
+export async function budgetLeft(env: Env, need = 1): Promise<Slot> {
+  const keys = oaKeys(env), cap = Math.max(1, Math.floor(Number(env.OPENALEX_DAILY_CAP) || DEFAULT_CAP));
+  if (!keys.length) return { ok: false, n: 0, key: cntKey(0), i: 0 };
+  const start = Math.floor(Math.random() * keys.length);
+  for (let t = 0; t < keys.length; t++) {
+    const i = (start + t) % keys.length, key = cntKey(i);
+    if ((await env.KV.get(offKey(i)).catch(() => null)) !== null) continue;
+    const n = Number(await env.KV.get(key).catch(() => "0")) || 0;
+    if (n + need > cap) continue;
+    return { ok: true, n, key, i };
+  }
+  console.log("openalex: no key has budget left today", keys.length);
+  return { ok: false, n: 0, key: cntKey(0), i: 0 };
 }
-/** یک واحد از سقف روزانه برمی‌دارد (درست پیش از درخواست واقعی) */
-const spend = (env: Env, b: { n: number; key: string }, units = 1) => env.KV.put(b.key, String(Math.round((b.n + units) * 10) / 10), { expirationTtl: 2 * 86400 }).catch(() => {}); // KV اتمی نیست؛ برای یک سقف نرم کافی است
-const switchOff = (env: Env, seconds: number) => env.KV.put(OFF_KEY, "1", { expirationTtl: Math.max(60, seconds) }).catch(() => {});
+/** واحد را از سقف روزانه‌ی همان کلید برمی‌دارد (درست پیش از درخواست واقعی) */
+export const spend = (env: Env, b: { n: number; key: string }, units = 1) => env.KV.put(b.key, String(Math.round((b.n + units) * 10) / 10), { expirationTtl: 2 * 86400 }).catch(() => {}); // KV اتمی نیست؛ برای یک سقف نرم کافی است
+export const switchOff = (env: Env, seconds: number, i = 0) => env.KV.put(offKey(i), "1", { expirationTtl: Math.max(60, seconds) }).catch(() => {});
 
-const clean = (s: unknown, n: number) => String(s ?? "").normalize("NFKC").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+export const clean = (s: unknown, n: number) => String(s ?? "").normalize("NFKC").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
 
 /** OpenAlex چکیده را به شکل {کلمه: [جایگاه‌ها]} می‌دهد؛ به متن برمی‌گردانیم */
 function abstractOf(inv: unknown): string {
@@ -87,7 +96,7 @@ const QUERY_SYSTEM =
   "Output ONLY 3 to 8 English keywords or a short phrase suited to searching scholarly paper titles and abstracts, " +
   "using standard scientific terminology. Capture the core research subject; drop slide counts, design or format words, and request phrasing. " +
   "No quotes, no operators, no explanation, a single line.";
-async function englishQuery(env: Env, q: string, modelId?: string): Promise<string> {
+export async function englishQuery(env: Env, q: string, modelId?: string): Promise<string> {
   const plain = (s: string) => s.replace(/[^\p{L}\p{N}\s-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 150);
   const fallback = ARABIC_SCRIPT.test(q) ? "" : plain(q);
   try {
@@ -138,20 +147,21 @@ function citeOf(names: string[], year: number): string {
   return l.length === 1 ? `${l[0]}, ${year}` : l.length === 2 ? `${l[0]} & ${l[1]}, ${year}` : `${l[0]} et al., ${year}`;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const thisYear = () => new Date().getUTCFullYear();
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export const thisYear = () => new Date().getUTCFullYear();
 
 /** یک درخواست به OpenAlex با تکرار (backoff) برای ۴۲۹ غیر بودجه، ۵xx و timeout. خطای بودجه/کلید ⇒ خاموش‌کردن و null */
-async function oaGet(env: Env, params: Record<string, string>): Promise<any | null> {
+export async function oaGet(env: Env, params: Record<string, string>, ki = 0): Promise<any | null> {
+  const apiKey = oaKeys(env)[ki] ?? oaKeys(env)[0] ?? "";
   const u = new URL(API);
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const r = await fetch(u, { headers: { authorization: `Bearer ${String(env.OPENALEX_API_KEY).trim()}`, "user-agent": UA }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      const r = await fetch(u, { headers: { authorization: `Bearer ${apiKey}`, "user-agent": UA }, signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (r.ok) return await r.json();
       const body = await r.text().catch(() => "");
-      if (r.status === 429 && /daily_budget/.test(body)) { await switchOff(env, secondsToMidnightUtc()); console.error("openalex daily budget spent; off until 00:00 UTC"); return null; }
-      if (r.status === 401 || r.status === 403) { await switchOff(env, 3600); console.error("openalex key rejected", r.status, body.slice(0, 120)); return null; }
+      if (r.status === 429 && /daily_budget/.test(body)) { await switchOff(env, secondsToMidnightUtc(), ki); console.error("openalex daily budget spent; key", ki, "off until 00:00 UTC"); return null; }
+      if (r.status === 401 || r.status === 403) { await switchOff(env, 3600, ki); console.error("openalex key rejected", ki, r.status, body.slice(0, 120)); return null; }
       if ((r.status === 429 || r.status >= 500) && attempt < 2) { await sleep(700 * 2 ** attempt); continue; }
       console.error("openalex", r.status, body.slice(0, 120));
       return null;
@@ -164,7 +174,7 @@ async function oaGet(env: Env, params: Record<string, string>): Promise<any | nu
   return null;
 }
 
-const SELECT = "id,doi,display_name,publication_year,authorships,abstract_inverted_index,primary_location,cited_by_count,open_access,biblio,primary_topic,type";
+export const SELECT = "id,doi,display_name,publication_year,authorships,abstract_inverted_index,primary_location,cited_by_count,open_access,biblio,primary_topic,type";
 /** فیلتر پایه: مقاله/مرور، انگلیسی، دارای چکیده، غیر ابطال‌شده، از سال from به بعد. relaxed = بدون محدودیت زبان و سال */
 const baseFilter = (o: { relaxed?: boolean; fromYear: number; minCited?: number }) => [
   "type:article|review", "has_abstract:true", "is_retracted:false",
@@ -172,7 +182,7 @@ const baseFilter = (o: { relaxed?: boolean; fromYear: number; minCited?: number 
   ...(o.minCited ? [`cited_by_count:>${o.minCited}`] : []),
 ].join(",");
 
-function toItem(w: any): PaperItem | null {
+export function toItem(w: any): PaperItem | null {
   const title = clean(w?.display_name, 180);
   const year = Number(w?.publication_year) || 0;
   const abs = abstractOf(w?.abstract_inverted_index);
@@ -225,17 +235,17 @@ async function fetchCandidates(env: Env, query: string, keep: number, fetchN: nu
     const units = 2 + (landmarkN ? 1 : 0) + (semantic ? 1 : 0);
     const b = await budgetLeft(env, units);
     if (!b.ok) return null;
-    await spend(env, b, units); // جستجو + rerank (+ پراستناد) (+ معنایی)
+    await spend(env, b, units); const get = (p: Record<string, string>) => oaGet(env, p, b.i); // جستجو + rerank (+ پراستناد) (+ معنایی)
     const common = { "search.title_abstract_keywords": query, select: SELECT };
     const [relData, lmData, semData] = await Promise.all([
-      oaGet(env, { ...common, filter: baseFilter({ relaxed, fromYear: thisYear() - 15 }), per_page: String(fetchN), rerank: "true" })
-        .then((d) => d ?? oaGet(env, { ...common, filter: baseFilter({ relaxed, fromYear: thisYear() - 15 }), per_page: String(fetchN) })), // اگر rerank رد شد بدون آن
+      get({ ...common, filter: baseFilter({ relaxed, fromYear: thisYear() - 15 }), per_page: String(fetchN), rerank: "true" })
+        .then((d) => d ?? get({ ...common, filter: baseFilter({ relaxed, fromYear: thisYear() - 15 }), per_page: String(fetchN) })), // اگر rerank رد شد بدون آن
       landmarkN
-        ? oaGet(env, { ...common, filter: baseFilter({ relaxed, fromYear: 2000, minCited: 50 }), sort: "cited_by_count:desc", per_page: String(landmarkN) })
+        ? get({ ...common, filter: baseFilter({ relaxed, fromYear: 2000, minCited: 50 }), sort: "cited_by_count:desc", per_page: String(landmarkN) })
         : Promise.resolve(null),
       // معنایی: بدون rerank/sort و فقط با فیلترهای مجاز (cited_by_count و topics.id مجاز نیستند ⇒ ۴۰۰)؛ خطا ⇒ null و نادیده گرفته می‌شود
       semantic
-        ? oaGet(env, { "search.semantic": query, select: SELECT, per_page: "25",
+        ? get({ "search.semantic": query, select: SELECT, per_page: "25",
             filter: ["type:article|review", "has_abstract:true", "is_retracted:false", ...(relaxed ? [] : ["language:en", `publication_year:${thisYear() - 15}-${thisYear()}`])].join(",") })
         : Promise.resolve(null),
     ]);
@@ -264,10 +274,10 @@ async function fetchLandscape(env: Env, query: string, full: boolean): Promise<L
       : ["publication_year", "primary_topic.id"];
     const b = await budgetLeft(env, dims.length);
     if (!b.ok) return null;
-    await spend(env, b, dims.length);
+    await spend(env, b, dims.length); const get = (p: Record<string, string>) => oaGet(env, p, b.i);
     const from = thisYear() - 9;
     const filter = `type:article|review,is_retracted:false,publication_year:${from}-${thisYear()}`;
-    const res = await Promise.all(dims.map((g) => oaGet(env, { "search.title_abstract_keywords": query, filter, group_by: g })));
+    const res = await Promise.all(dims.map((g) => get({ "search.title_abstract_keywords": query, filter, group_by: g })));
     const groups = (i: number): { key: string; name: string; count: number }[] =>
       (Array.isArray(res[i]?.group_by) ? res[i].group_by : []).map((x: any) => ({ key: String(x?.key ?? ""), name: clean(x?.key_display_name, 80), count: Number(x?.count) || 0 }))
         .filter((x: any) => x.name && x.count > 0).sort((a: any, b: any) => b.count - a.count);

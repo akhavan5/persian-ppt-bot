@@ -41,6 +41,7 @@ struct Config {
     var link = false
     var poster = false
     var audio = false
+    var theory = false // ادبیات تحقیق (Word، مبانی نظری) همراه ارائه؛ سرور کلید OpenAlex دارد
     var review = false // پیشینه‌ی پژوهش (Word) همراه ارائه؛ سرور کلید OpenAlex دارد
     var pdf = false
     var voice = false
@@ -190,14 +191,15 @@ enum FileKind {
     }
 }
 
-let extraKinds = ["audio", "podcast", "handout", "review", "poster"]
+let extraKinds = ["audio", "podcast", "handout", "review", "theory", "poster"]
 
 func extraName(_ kind: String) -> String {
     switch kind {
     case "audio": return "اسلاید صوتی"
     case "podcast": return "پادکست"
     case "handout": return "جزوه‌ی Word"
-    case "review": return "پیشینه پژوهش (Word)"
+    case "review": return "پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)"
+    case "theory": return "ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)"
     case "poster": return "پوستر"
     default: return kind
     }
@@ -209,6 +211,7 @@ func extraIcon(_ kind: String) -> String {
     case "podcast": return "mic.fill"
     case "handout": return "doc.text"
     case "review": return "text.book.closed"
+    case "theory": return "books.vertical"
     default: return "photo.artframe"
     }
 }
@@ -247,6 +250,8 @@ struct JobState {
     var posterFailed = false
     var reviewId: String? = nil
     var reviewFailed = false
+    var theoryId: String? = nil
+    var theoryFailed = false
     var audioWaiting = false
     var podcastWaiting = false
     var audioFailed = false
@@ -283,6 +288,7 @@ func parseConfig(_ j: J) -> Config {
     c.poster = j["poster"].bool
     c.audio = j["audio"].bool
     c.review = j["review"].bool
+    c.theory = j["theory"].bool
     c.pdf = j["pdf"].bool
     c.voice = j["voice"].bool
     c.dailyFree = j["dailyFree"].int

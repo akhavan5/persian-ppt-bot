@@ -245,7 +245,8 @@ table.plans tr.cur td{font-weight:700;color:var(--btn)}
           <label class="sw" id="pRow" hidden><span>🖼 پوستر (اینفوگرافیک) <span class="muted">· ۱ اعتبار جدا</span></span><input type="checkbox" id="pOn"></label>
           <div id="pLay" style="padding-bottom:6px" hidden><select id="pChoice"><option value="wide">پوستر افقی (مناسب نمایش روی صفحه)</option><option value="tall">پوستر عمودی (مناسب پیام‌رسان)</option></select></div>
           <label class="sw"><span>📝 جزوه‌ی <bdi>Word</bdi> <span class="muted">· ۱ اعتبار جدا</span></span><input type="checkbox" id="hOn"></label>
-          <label class="sw" id="rRow" hidden><span>🔬 پیشینه پژوهش (<bdi>Word</bdi>) <span class="muted">· ۱ اعتبار جدا</span></span><input type="checkbox" id="rOn"></label>
+          <label class="sw" id="tRow" hidden><span>📚 ادبیات تحقیق – فصل ۲ پایان‌نامه (<bdi>Word</bdi>) <span class="muted">· ۱ اعتبار جدا</span></span><input type="checkbox" id="tOn"></label>
+          <label class="sw" id="rRow" hidden><span>🔬 پیشینه پژوهش – فصل ۳ پایان‌نامه (<bdi>Word</bdi>) <span class="muted">· ۱ اعتبار جدا</span></span><input type="checkbox" id="rOn"></label>
           <label class="sw" id="aRow" hidden><span>🔊 اسلاید صوتی <span class="muted">· ۱ اعتبار جدا</span></span><input type="checkbox" id="aOn"></label>
           <label class="sw" id="cRow" hidden><span>🎙 پادکست <span class="muted">· ۱ اعتبار جدا</span></span><input type="checkbox" id="cOn"></label>
         </div>
@@ -273,7 +274,8 @@ table.plans tr.cur td{font-weight:700;color:var(--btn)}
         <button class="btn ghost" id="donePdfView" type="button" style="margin-top:8px" hidden>👁 مشاهده‌ی PDF</button>
         <button class="btn ghost" id="doneSite" type="button" style="margin-top:8px" hidden>🌐 مشاهده در سایت</button>
         <button class="btn ghost" id="doneHandout" type="button" style="margin-top:8px" hidden>📝 ارسال جزوه (Word) به چت</button>
-        <button class="btn ghost" id="doneReview" type="button" style="margin-top:8px" hidden>🔬 ارسال پیشینه پژوهش (Word) به چت</button>
+        <button class="btn ghost" id="doneTheory" type="button" style="margin-top:8px" hidden>📚 ارسال ادبیات تحقیق – فصل ۲ پایان‌نامه (Word) به چت</button>
+        <button class="btn ghost" id="doneReview" type="button" style="margin-top:8px" hidden>🔬 ارسال پیشینه پژوهش – فصل ۳ پایان‌نامه (Word) به چت</button>
         <button class="btn ghost" id="donePoster" type="button" style="margin-top:8px" hidden>🖼 ارسال پوستر به چت</button>
         <button class="btn ghost" id="doneAudio" type="button" style="margin-top:8px" hidden>🔊 ارسال اسلاید صوتی به چت</button>
         <button class="btn ghost" id="donePodcast" type="button" style="margin-top:8px" hidden>🎙 ارسال پادکست به چت</button>
@@ -1208,7 +1210,7 @@ function applyStart() {
 }
 let draftT;
 // انتخاب‌های فرم (تعداد اسلاید، تصویر، پوستر، جزوه) همراه موضوع در CloudStorage می‌ماند؛ در تنظیمات مشترکِ ربات/سایت نوشته نمی‌شود (پیش‌فرض بقیه‌ی کانال‌ها عوض نشود)
-const draftJson = (withTopic) => JSON.stringify({ t: withTopic ? $("#topic").value.slice(0, 600) : "", s: $("#slides").value, i: $("#imgs").value, p: $("#pOn").checked, pc: $("#pChoice").value, h: $("#hOn").checked, r: $("#rOn").checked, a: $("#aOn").checked, c: $("#cOn").checked });
+const draftJson = (withTopic) => JSON.stringify({ t: withTopic ? $("#topic").value.slice(0, 600) : "", s: $("#slides").value, i: $("#imgs").value, p: $("#pOn").checked, pc: $("#pChoice").value, h: $("#hOn").checked, r: $("#rOn").checked, th: $("#tOn").checked, a: $("#aOn").checked, c: $("#cOn").checked });
 function saveDraft() { clearTimeout(draftT); draftT = setTimeout(() => TG.cloud.set("draft", draftJson(true)), 1200); }
 async function restoreDraft() {
   const raw = await TG.cloud.get("draft");
@@ -1221,6 +1223,7 @@ async function restoreDraft() {
     if (typeof d.p === "boolean") $("#pOn").checked = d.p;
     if (d.pc === "wide" || d.pc === "tall") $("#pChoice").value = d.pc;
     if (typeof d.h === "boolean") $("#hOn").checked = d.h;
+    if (typeof d.th === "boolean") $("#tOn").checked = !!cfg.theory && d.th;
     if (typeof d.r === "boolean") $("#rOn").checked = !!cfg.review && d.r;
     if (typeof d.a === "boolean") $("#aOn").checked = d.a;
     if (typeof d.c === "boolean") $("#cOn").checked = d.c;
@@ -1238,7 +1241,7 @@ $("#slides").addEventListener("change", (e) => {
   }
 });
 $("#imgs").addEventListener("change", (e) => { if (e.target.value === "2" && !me.premium) { e.target.value = "1"; toast("تصویر «زیاد» فقط برای کاربران دارای پلن پلاس/پرو فعال است."); } });
-for (const id of ["#topic", "#slides", "#imgs", "#pOn", "#pChoice", "#hOn", "#rOn", "#aOn", "#cOn"]) for (const ev of ["input", "change"]) $(id).addEventListener(ev, saveDraft);
+for (const id of ["#topic", "#slides", "#imgs", "#pOn", "#pChoice", "#hOn", "#rOn", "#tOn", "#aOn", "#cOn"]) for (const ev of ["input", "change"]) $(id).addEventListener(ev, saveDraft);
 
 // ---------- ساخت ----------
 const FILE_ACCEPT = ".txt,.md,.csv,.json,.html,.htm,.docx,.pptx,.xlsx,.pdf,.png,.jpg,.jpeg";
@@ -1260,6 +1263,7 @@ function renderMake() {
   show($("#pRow"), !!cfg.poster); show($("#pLay"), !!cfg.poster && $("#pOn").checked); show($("#linkBtn"), !!cfg.link && !srcText);
   $("#file").accept = FILE_ACCEPT + (cfg.voice ? "," + AUDIO_EXT.map((e) => "." + e).join(",") : "");
   $("#pick").textContent = cfg.voice ? "📎 آپلود فایل یا ویس (اختیاری)" : "📎 آپلود فایل (اختیاری)";
+  show($("#tRow"), !!cfg.theory); // ادبیات تحقیق: فقط وقتی سرور OpenAlex دارد؛ پیش‌فرض خاموش
   show($("#rRow"), !!cfg.review); // پیشینه پژوهش: فقط وقتی سرور OpenAlex دارد؛ پیش‌فرض خاموش
   show($("#aRow"), !!cfg.audio); show($("#cRow"), !!cfg.audio); // اسلاید صوتی و پادکست: فقط وقتی سرور فعالشان کرده؛ پیش‌فرض خاموش
   $("#pOn").onchange = () => show($("#pLay"), $("#pOn").checked);
@@ -1504,6 +1508,7 @@ $("#go").onclick = async () => {
       ...(cfg.poster && $("#pOn").checked ? { poster: $("#pChoice").value } : {}),
       ...($("#hOn").checked ? { handout: true } : {}),
       ...(cfg.review && $("#rOn").checked ? { review: true } : {}),
+      ...(cfg.theory && $("#tOn").checked ? { theory: true } : {}),
       ...(cfg.audio && $("#aOn").checked ? { audio: true } : {}),
       ...(cfg.audio && $("#cOn").checked ? { podcast: true } : {}),
     } }));
@@ -1602,12 +1607,14 @@ function showDone(jobId, s, took = 0) {
   const pdfView = $("#donePdfView"); show(pdfView, IS_EITAA && !!cfg.poster); pdfView.onclick = (e) => viewPdf(jobId, e.currentTarget);
   const siteBtn = $("#doneSite"); show(siteBtn, true); siteBtn.onclick = (e) => openOnSite(jobId, e.currentTarget);
   const gsBtn = $("#doneGs"); show(gsBtn, !!cfg.googleClientId); gsBtn.onclick = (e) => openOnSite(jobId, e.currentTarget, null, GS_NOTE);
+  const tBtn = $("#doneTheory"); show(tBtn, s.theory === "ok" && !!s.theoryId);
+  if (!tBtn.hidden) tBtn.onclick = (e) => sendToChat(s.theoryId, e.currentTarget);
   const rBtn = $("#doneReview"); show(rBtn, s.review === "ok" && !!s.reviewId);
   if (!rBtn.hidden) rBtn.onclick = (e) => sendToChat(s.reviewId, e.currentTarget);
   show(hBtn, s.handout === "ok" && !!s.handoutId); show(pBtn, s.poster === "ok" && !!s.posterId); show(img, false);
   if (!hBtn.hidden) hBtn.onclick = (e) => sendToChat(s.handoutId, e.currentTarget);
   if (!pBtn.hidden) { pBtn.onclick = (e) => sendToChat(s.posterId, e.currentTarget); posterPreview(s.posterId); }
-  const warn = [s.poster === "failed" ? "ساخت پوستر ناموفق بود و اعتبارش برگشت." : "", s.handout === "failed" ? "ساخت جزوه ناموفق بود و اعتبارش برگشت." : "", s.review === "failed" ? "ساخت پیشینه پژوهش ناموفق بود (مقاله‌ی علمی کافی پیدا نشد یا خطایی رخ داد) و اعتبارش برگشت." : ""].filter(Boolean).join(" ");
+  const warn = [s.poster === "failed" ? "ساخت پوستر ناموفق بود و اعتبارش برگشت." : "", s.handout === "failed" ? "ساخت جزوه ناموفق بود و اعتبارش برگشت." : "", s.theory === "failed" ? "ساخت ادبیات تحقیق ناموفق بود (منبع علمی کافی پیدا نشد یا خطایی رخ داد) و اعتبارش برگشت." : "", s.review === "failed" ? "ساخت پیشینه پژوهش ناموفق بود (مقاله‌ی علمی کافی پیدا نشد یا خطایی رخ داد) و اعتبارش برگشت." : ""].filter(Boolean).join(" ");
   $("#doneWarn").textContent = warn; show($("#doneWarn"), !!warn);
   fbReset(s.title);
   trackAudio(s);
@@ -1804,7 +1811,7 @@ async function openOnSite(id, btn, to, note) {
 // ---------- فایل‌ها ----------
 // همراه‌های بعد از ساخت ارائه: زیر هر ارائه دکمه‌ی پوستر، جزوه، اسلاید صوتی و پادکست (هرکدام ۱ اعتبار جدا) فقط وقتی هنوز برای همان ارائه ساخته نشده‌اند
 const EXTRA_BTNS = {
-  audio: [["🔊 اسلاید صوتی", null]], podcast: [["🎙 پادکست", null]], handout: [["📝 جزوه (Word)", null]], review: [["🔬 پیشینه پژوهش (Word)", null]],
+  audio: [["🔊 اسلاید صوتی", null]], podcast: [["🎙 پادکست", null]], handout: [["📝 جزوه (Word)", null]], review: [["🔬 پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)", null]], theory: [["📚 ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)", null]],
   poster: [["🖼 پوستر افقی", "wide"], ["🖼 پوستر عمودی", "tall"]],
 };
 async function makeExtra(f, kind, layout, btn) {
@@ -1863,7 +1870,7 @@ async function loadFiles() {
   if (!list.length) { box.replaceChildren(h("span", { class: "muted" }, "فایلی نداری. فایل هر ارائه تا ۲۴ ساعت اینجا می‌ماند.")); return; }
   box.replaceChildren(...list.map((f) => {
     const hrs = Math.max(1, Math.ceil((f.t + 86400000 - Date.now()) / 3600000));
-    const kind = f.sample ? f.label : f.poster ? "🖼 پوستر" : f.review ? "🔬 پیشینه پژوهش (Word)" : f.handout ? "📝 جزوه (Word)" : f.doc === "text" ? "📝 متن (txt)" : f.doc === "table" ? "📊 جدول (اکسل)" : f.speech ? "🗣 صدای متن به صدا" : f.audio === "podcast" ? "🎙 پادکست" : f.audio === "slides" ? (f.slides ? `🔊 اسلاید صوتی · ${fa(f.slides)} اسلاید` : "🔊 صدای یک اسلاید") : `📊 ${fa(f.slides)} اسلاید`;
+    const kind = f.sample ? f.label : f.poster ? "🖼 پوستر" : f.theory ? "📚 ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)" : f.review ? "🔬 پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)" : f.handout ? "📝 جزوه (Word)" : f.doc === "text" ? "📝 متن (txt)" : f.doc === "table" ? "📊 جدول (اکسل)" : f.speech ? "🗣 صدای متن به صدا" : f.audio === "podcast" ? "🎙 پادکست" : f.audio === "slides" ? (f.slides ? `🔊 اسلاید صوتی · ${fa(f.slides)} اسلاید` : "🔊 صدای یک اسلاید") : `📊 ${fa(f.slides)} اسلاید`;
     const slot = f.audio === "podcast" ? h("div", { class: "pp-slot" }) : null;
     const playBtn = slot ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => {
       if (slot.firstChild) { slot.firstChild.dispose && slot.firstChild.dispose(); slot.replaceChildren(); e.currentTarget.textContent = "▶ پخش"; return; }

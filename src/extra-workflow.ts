@@ -23,8 +23,12 @@ import { fontCaption } from "./themes";
 import { generateImage } from "./images";
 import { IG_WIDTH, renderInfographicHtml } from "./infographic-html";
 import { makeInfographic, renderInfographicImage } from "./infographic";
-import { buildDocx, imageInfo, makeHandout, type DocImage } from "./handout";
+import { buildDocx, deckDigest, imageInfo, makeHandout, type DocImage } from "./handout";
 import { makeReview } from "./review";
+import { fetchTheoryData } from "./theory-data";
+import { makeTheory } from "./theory";
+import { fetchTheoryData } from "./theory-data";
+import { makeTheory } from "./theory";
 import { fetchReviewData } from "./openalex";
 import { notifyPlanCreditsOut } from "./plan-notify";
 import { unmarkExtra } from "./extras";
@@ -36,7 +40,7 @@ const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingm
 const LLM_STEP = { retries: { limit: 1, delay: "10 seconds" }, timeout: "5 minutes" } as const;
 
 export interface ExtraParams {
-  kind: "poster" | "handout" | "review";
+  kind: "poster" | "handout" | "review" | "theory";
   /** تلگرام: چت مقصد؛ وب: ۰ */
   chatId: number;
   statusMessageId: number;
@@ -56,11 +60,11 @@ export interface ExtraParams {
   credit: { source: CreditSource; day: string };
 }
 /** هم‌شکل خروجی AudioWorkflow تا وب هر دو را یک‌جور بخواند */
-export interface ExtraOut { kind: "poster" | "handout" | "review"; title: string; ids: string[]; note: string }
+export interface ExtraOut { kind: "poster" | "handout" | "review" | "theory"; title: string; ids: string[]; note: string }
 
 /** نام و برچسب هر همراه (پیام‌ها، اعلان‌ها) */
-const NAME: Record<ExtraParams["kind"], string> = { poster: "پوستر", handout: "جزوه", review: "پیشینه پژوهش" };
-const LABEL: Record<ExtraParams["kind"], string> = { poster: "🖼 پوستر", handout: "📝 جزوه", review: "🔬 پیشینه پژوهش" };
+const NAME: Record<ExtraParams["kind"], string> = { poster: "پوستر", handout: "جزوه", review: "پیشینه پژوهش", theory: "ادبیات تحقیق" };
+const LABEL: Record<ExtraParams["kind"], string> = { poster: "🖼 پوستر", handout: "📝 جزوه", review: "🔬 پیشینه پژوهش", theory: "📚 ادبیات تحقیق" };
 
 async function guard<T>(fn: () => Promise<T>): Promise<T> {
   try { return await fn(); } catch (e) {
@@ -111,7 +115,7 @@ export class ExtraWorkflow extends WorkflowEntrypoint<Env, ExtraParams> {
         const s = await getSettings(this.env, uid).catch(() => null);
         return { title: p.deck.title, theme: p.theme, font: p.font, digits: p.digits, lang: p.lang, tone: s?.tone, model: s?.model };
       });
-      const out = kind === "poster" ? await this.poster(event, step, plan, status, web) : kind === "review" ? await this.review(event, step, plan, status, web) : await this.handout(event, step, plan, status, web);
+      const out = kind === "poster" ? await this.poster(event, step, plan, status, web) : kind === "theory" ? await this.theory(event, step, plan, status, web) : kind === "review" ? await this.review(event, step, plan, status, web) : await this.handout(event, step, plan, status, web);
 
       if (!web) await step.do("finish", () => status(`✅ ${name} آماده شد؛ فایل را بالا ببین.`)).catch(() => {}); // خطای پیام پایانی نباید به «برگشت اعتبار» برسد
       let miniAppChat: number | null = null; // چتی که پیام مینی‌اپ را گرفته (برای جلوگیری از پیام تکراری در notify-others)
@@ -231,6 +235,37 @@ export class ExtraWorkflow extends WorkflowEntrypoint<Env, ExtraParams> {
   }
 
   // ---------- پیشینه پژوهش (Word، از مقالات علمی OpenAlex) ----------
+  /** ادبیات تحقیق (مبانی نظری): منابع واقعی OpenAlex با گزیده‌ی متن کامل ← makeTheory ← Word */
+  private async theory(event: WorkflowEvent<ExtraParams>, step: WorkflowStep, plan: { title: string; theme: string; font: string; digits: boolean; lang?: OutLang; tone?: string; model?: string },
+    status: (t: string) => Promise<unknown>, web: boolean): Promise<ExtraOut> {
+    const { chatId, uid, deckId, mark } = event.payload;
+    const tv = await step.do("theory-content", { ...LLM_STEP, timeout: "7 minutes" }, () =>
+      guard(async () => {
+        await status("📚 جستجوی منابع نظری و دریافت متن مقاله‌ها (OpenAlex)…");
+        const p = await loadPreview(this.env, uid, deckId);
+        if (!p) throw new NonRetryableError("متن ارائه منقضی شده است (۲۴ ساعت)");
+        const td = await fetchTheoryData(this.env, plan.title, deckDigest(p.deck), plan.model, plan.lang);
+        if (!td || td.sources.length < 2) throw new NonRetryableError("منبع علمی کافی برای مبانی نظری این موضوع پیدا نشد");
+        await status("📚 نوشتن ادبیات تحقیق بر پایه‌ی منابع…");
+        return makeTheory(this.env, plan.title, p.deck, td, { lang: plan.lang, tone: plan.tone, model: plan.model });
+      }));
+    const fid = `${deckId}-theory`;
+    const rtl = plan.lang !== "en";
+    const fileTitle = `${rtl ? "ادبیات تحقیق" : "Theoretical foundations"}: ${tv.title}`.slice(0, 160);
+    await step.do("theory-build", { retries: { limit: 1, delay: "5 seconds" }, timeout: "4 minutes" }, async () => {
+      await status("📚 ساخت فایل ادبیات تحقیق…");
+      const data = await buildDocx(tv, { lang: plan.lang, theme: plan.theme, font: plan.font, digits: plan.digits, site: this.env.SITE_URL || "https://pptsaz.ir", mark });
+      const tname = fileNameWithSite(this.env, tv.title, "docx", rtl ? "ادبیات تحقیق" : "Theoretical foundations");
+      if (web) {
+        if (!(await saveFile(this.env, uid, fid, data, tname, fileTitle, 0))) throw new Error("theory too large to store");
+        return;
+      }
+      await sendDocument(this.env, chatId, data, tname, `📚 <b>${esc(tv.title)}</b>\nادبیات تحقیق – فصل ۲ پایان‌نامه (Word) · بر پایه‌ی مقالات علمی OpenAlex${fontCaption(plan.font)}`, { mime: DOCX_MIME, reply_markup: siteMarkup(fid) });
+      await saveFile(this.env, uid, fid, data, tname, fileTitle, 0).catch((err) => console.error("saveFile theory", err));
+    });
+    return { kind: "theory", title: tv.title, ids: web ? [fid] : [], note: "" };
+  }
+
   private async review(event: WorkflowEvent<ExtraParams>, step: WorkflowStep, plan: { title: string; theme: string; font: string; digits: boolean; lang?: OutLang; tone?: string; model?: string },
     status: (t: string) => Promise<unknown>, web: boolean): Promise<ExtraOut> {
     const { chatId, uid, deckId, mark } = event.payload;
@@ -257,7 +292,7 @@ export class ExtraWorkflow extends WorkflowEntrypoint<Env, ExtraParams> {
         if (!(await saveFile(this.env, uid, fid, data, rname, fileTitle, 0))) throw new Error("review too large to store");
         return;
       }
-      await sendDocument(this.env, chatId, data, rname, `🔬 <b>${esc(rv.title)}</b>\nپیشینه پژوهش (Word) · بر پایه‌ی مقالات علمی OpenAlex${fontCaption(plan.font)}`, { mime: DOCX_MIME, reply_markup: siteMarkup(fid) });
+      await sendDocument(this.env, chatId, data, rname, `🔬 <b>${esc(rv.title)}</b>\nپیشینه پژوهش – فصل ۳ پایان‌نامه (Word) · بر پایه‌ی مقالات علمی OpenAlex${fontCaption(plan.font)}`, { mime: DOCX_MIME, reply_markup: siteMarkup(fid) });
       await saveFile(this.env, uid, fid, data, rname, fileTitle, 0).catch((err) => console.error("saveFile review", err));
     });
     return { kind: "review", title: rv.title, ids: web ? [fid] : [], note: "" };

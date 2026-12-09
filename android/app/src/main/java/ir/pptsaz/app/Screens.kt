@@ -462,7 +462,7 @@ fun LoginScreen(st: UiState, vm: AppViewModel) {
 
 /** وضعیت فرم «ساخت»؛ در AppViewModel نگه داشته می‌شود تا با عوض‌کردن تب و چرخش صفحه پاک نشود (و متن بلند وارد Bundle نشود). */
 @Stable
-class CreateForm(topic: String = "", source: String = "", handout: Boolean = false, poster: String = "", audio: Boolean = false, podcast: Boolean = false, review: Boolean = false) {
+class CreateForm(topic: String = "", source: String = "", handout: Boolean = false, poster: String = "", audio: Boolean = false, podcast: Boolean = false, review: Boolean = false, theory: Boolean = false) {
     var topic by mutableStateOf(topic)
     var source by mutableStateOf(source)
     var handout by mutableStateOf(handout)
@@ -470,6 +470,7 @@ class CreateForm(topic: String = "", source: String = "", handout: Boolean = fal
     var audio by mutableStateOf(audio)
     var podcast by mutableStateOf(podcast)
     var review by mutableStateOf(review)
+    var theory by mutableStateOf(theory)
 
     /** برگشت به حالت اولِ فرم (مقادیر پیش‌فرض همان‌هایی است که Draft.load برای پیش‌نویس خالی می‌دهد). */
     fun reset() {
@@ -480,6 +481,7 @@ class CreateForm(topic: String = "", source: String = "", handout: Boolean = fal
         audio = false
         podcast = false
         review = false
+        theory = false
     }
 }
 
@@ -506,7 +508,7 @@ fun MainScreen(st: UiState, vm: AppViewModel) {
     val form = vm.form
     // ذخیره‌ی خودکار پیش‌نویس روی گوشی (با ۰٫۷ ثانیه تاخیر تا با هر حرف نوشته نشود)
     LaunchedEffect(form) {
-        snapshotFlow { listOf<Any>(form.topic, form.source, form.handout, form.poster, form.audio, form.podcast, form.review) }.collectLatest {
+        snapshotFlow { listOf<Any>(form.topic, form.source, form.handout, form.poster, form.audio, form.podcast, form.review, form.theory) }.collectLatest {
             delay(700)
             Draft.save(ctx, form)
         }
@@ -877,10 +879,18 @@ fun CreateTab(st: UiState, me: Me, vm: AppViewModel, form: CreateForm) {
                         checked = form.handout, badge = EXTRA_CREDIT, onChange = { form.handout = it },
                     )
                     // پیشینه‌ی پژوهش (Word، از مقالات واقعی OpenAlex): فقط وقتی سرور فعالش کرده؛ پیش‌فرض خاموش، ۱ اعتبار جدا
+                    // ادبیات تحقیق (مبانی نظری، Word): فایل جدا از پیشینه؛ فقط وقتی سرور فعالش کرده، پیش‌فرض خاموش، ۱ اعتبار جدا
+                    if (cfg.theory) {
+                        HorizontalDivider(color = cs.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                        ToggleRow(
+                            title = "ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)", subtitle = "تعاریف، نظریه‌ها و چارچوب مفهومی با منابع", icon = AppIcons.Doc,
+                            checked = form.theory, badge = EXTRA_CREDIT, onChange = { form.theory = it },
+                        )
+                    }
                     if (cfg.review) {
                         HorizontalDivider(color = cs.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
                         ToggleRow(
-                            title = "پیشینه پژوهش (Word)", subtitle = "مرور مقالات علمی واقعی با منابع", icon = AppIcons.Doc,
+                            title = "پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)", subtitle = "مرور مقالات علمی واقعی با منابع", icon = AppIcons.Doc,
                             checked = form.review, badge = EXTRA_CREDIT, onChange = { form.review = it },
                         )
                     }
@@ -923,7 +933,7 @@ fun CreateTab(st: UiState, me: Me, vm: AppViewModel, form: CreateForm) {
         ) {
             GradientButton(
                 text = if (running) "در حال ساخت…" else "ساخت ارائه",
-                onClick = { vm.generate(form.topic, s.slides, form.handout, form.source, (if (cfg.poster) form.poster.ifEmpty { null } else null), s.images, cfg.audio && form.audio, cfg.audio && form.podcast, s.imagesMany && me.premium, cfg.review && form.review) },
+                onClick = { vm.generate(form.topic, s.slides, form.handout, form.source, (if (cfg.poster) form.poster.ifEmpty { null } else null), s.images, cfg.audio && form.audio, cfg.audio && form.podcast, s.imagesMany && me.premium, cfg.review && form.review, cfg.theory && form.theory) },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !running && !st.busy,
                 icon = AppIcons.Sparkles,
@@ -956,7 +966,7 @@ private fun ExtraButtons(deckId: String, title: String, kinds: List<String>, job
     if (show.isEmpty() && pending.isEmpty()) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         pending.forEach { k ->
-            val name = when (k) { "poster" -> "🖼 پوستر"; "handout" -> "📝 جزوه"; "review" -> "🔬 پیشینه پژوهش"; "audio" -> "🔊 اسلاید صوتی"; else -> "🎙 پادکست" }
+            val name = when (k) { "poster" -> "🖼 پوستر"; "handout" -> "📝 جزوه"; "review" -> "🔬 پیشینه پژوهش"; "theory" -> "📚 ادبیات تحقیق"; "audio" -> "🔊 اسلاید صوتی"; else -> "🎙 پادکست" }
             val jp = jobs["$deckId|$k"] ?: ExtraProg("")
             // اسلاید صوتی و پادکست درصد واقعی دارند (نوار)؛ پوستر و جزوه فقط پیام متنی
             if (k == "audio" || k == "podcast") ExtraProgressRow(name, jp.msg, jp.pct)
@@ -970,7 +980,8 @@ private fun ExtraButtons(deckId: String, title: String, kinds: List<String>, job
                         "audio" -> SoftButton("اسلاید صوتی", { vm.makeExtra(deckId, title, "audio") }, icon = AppIcons.Slides)
                         "podcast" -> SoftButton("پادکست", { vm.makeExtra(deckId, title, "podcast") }, icon = AppIcons.Mic)
                         "handout" -> SoftButton("جزوه (Word)", { vm.makeExtra(deckId, title, "handout") }, icon = AppIcons.Doc)
-                        "review" -> SoftButton("پیشینه پژوهش (Word)", { vm.makeExtra(deckId, title, "review") }, icon = AppIcons.Doc)
+                        "theory" -> SoftButton("ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)", { vm.makeExtra(deckId, title, "theory") }, icon = AppIcons.Doc)
+                        "review" -> SoftButton("پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)", { vm.makeExtra(deckId, title, "review") }, icon = AppIcons.Doc)
                         "poster" -> {
                             SoftButton("پوستر افقی", { vm.makeExtra(deckId, title, "poster", "wide") }, icon = AppIcons.Image)
                             SoftButton("پوستر عمودی", { vm.makeExtra(deckId, title, "poster", "tall") }, icon = AppIcons.Image)
@@ -1051,7 +1062,9 @@ private fun JobCard(job: JobState, vm: AppViewModel, pdf: Boolean = false, extra
                 SoftButton("پیش‌نمایش اسلایدها", { vm.openViewer(Viewer.Preview(job.id)) }, Modifier.fillMaxWidth(), icon = AppIcons.Eye)
                 if (pdf) SoftButton("دانلود نسخه‌ی PDF", { vm.downloadPdf(job.id) }, Modifier.fillMaxWidth(), icon = AppIcons.Doc)
                 job.handoutId?.let { hid -> SoftButton("دانلود جزوه (Word)", { vm.download(hid) }, Modifier.fillMaxWidth(), icon = AppIcons.Doc) }
-                job.reviewId?.let { rid -> SoftButton("دانلود پیشینه پژوهش (Word)", { vm.download(rid) }, Modifier.fillMaxWidth(), icon = AppIcons.Doc) }
+                job.theoryId?.let { tid -> SoftButton("دانلود ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)", { vm.download(tid) }, Modifier.fillMaxWidth(), icon = AppIcons.Doc) }
+                if (job.theoryFailed) Text("ساخت ادبیات تحقیق ناموفق بود (منبع علمی کافی پیدا نشد یا خطایی رخ داد)؛ اعتبارش برگشت و ارائه‌ی شما سالم است.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                job.reviewId?.let { rid -> SoftButton("دانلود پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)", { vm.download(rid) }, Modifier.fillMaxWidth(), icon = AppIcons.Doc) }
                 if (job.reviewFailed) Text("ساخت پیشینه پژوهش ناموفق بود (مقاله‌ی علمی کافی پیدا نشد یا خطایی رخ داد)؛ اعتبارش برگشت و ارائه‌ی شما سالم است.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 job.posterId?.let { pid -> SoftButton("نمایش پوستر", { vm.openViewer(Viewer.Poster(pid)) }, Modifier.fillMaxWidth(), icon = AppIcons.Image) }
                 if (job.posterFailed) Text("ساخت پوستر ناموفق بود؛ ارائه‌ی شما سالم است.", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

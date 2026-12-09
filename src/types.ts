@@ -99,6 +99,8 @@ export interface DeckParams {
   handout?: { credit: "plan" | "bonus" | "none"; day: string };
   /** «پیشینه پژوهش» (Word، بر پایه‌ی مقالات واقعی OpenAlex) همراه ارائه، در همین Workflow؛ ۱ اعتبار جدا. خالی = بدون پیشینه */
   review?: { credit: "plan" | "bonus" | "none"; day: string };
+  /** «ادبیات تحقیق» (مبانی نظری، Word، بر پایه‌ی مقالات واقعی OpenAlex با گزیده‌ی متن کامل) همراه ارائه؛ ۱ اعتبار جدا. فایل جدا از پیشینه */
+  theory?: { credit: "plan" | "bonus" | "none"; day: string };
   /** اسلاید صوتی همراه ارائه (صدای گوینده داخل خود PPTX)؛ در AudioWorkflow جدا ساخته می‌شود و ۱ اعتبار جدا دارد. خالی = بدون اسلاید صوتی */
   audio?: { credit: "plan" | "bonus" | "none"; day: string };
   /** پادکست دو‌گوینده همراه ارائه (AudioWorkflow جدا؛ ۱ اعتبار جدا). خالی = بدون پادکست */

@@ -24,11 +24,11 @@ import { isRubikaId } from "./rubika-format";
 import { isEitaaId } from "./eitaa-format";
 import { isSplusId } from "./splus-format";
 
-export type BaseExtraKind = "poster" | "handout" | "review" | "audio" | "podcast";
+export type BaseExtraKind = "poster" | "handout" | "review" | "theory" | "audio" | "podcast";
 /** همراه‌های ارائه: چهار همراه‌ی همه‌ی کاربران + خروجی‌های Gamma (فقط مدیر در تلگرام) */
 export type ExtraKind = BaseExtraKind | GammaKind;
 /** همراه‌های عمومی؛ وب و Mini App فقط همین‌ها را می‌شناسند (خروجی‌های Gamma اینجا نیستند) */
-export const EXTRA_KINDS: BaseExtraKind[] = ["audio", "podcast", "handout", "review", "poster"];
+export const EXTRA_KINDS: BaseExtraKind[] = ["audio", "podcast", "handout", "review", "theory", "poster"];
 /** همه‌ی همراه‌ها (برای نشانگرها و دکمه‌های مدیر) */
 export const ALL_EXTRA_KINDS: ExtraKind[] = [...EXTRA_KINDS, ...GAMMA_KINDS];
 export { isGammaKind };
@@ -38,9 +38,9 @@ export const isGammaAdmin = (env: Env, tgId: unknown): boolean =>
 /** نوع فایل صوتی از روی شناسه: اسلاید صوتی (…-audio و …-audio-sN) یا پادکست (…-podcast) */
 export const audioKind = (id: string): "slides" | "podcast" | undefined => (/-audio(-s\d+)?$/.test(id) ? "slides" : /-podcast(-\d+)?$/.test(id) ? "podcast" : undefined);
 /** فقط «ارائه‌ی اصلی» (نه پوستر/جزوه/اسلاید صوتی/پادکست): دکمه‌ی PDF و دکمه‌های ساخت همراه فقط برای این است */
-export const isMainDeck = (id: string, name: string) => !/\.(png|jpe?g|webp|docx|wav|mp3|txt|srt|xlsx)$/i.test(name) && !audioKind(id) && !/-(poster|handout|review)$/.test(id);
+export const isMainDeck = (id: string, name: string) => !/\.(png|jpe?g|webp|docx|wav|mp3|txt|srt|xlsx)$/i.test(name) && !audioKind(id) && !/-(poster|handout|review|theory)$/.test(id);
 export const EXTRA_NAME: Record<ExtraKind, string> = {
-  poster: "پوستر", handout: "جزوه", review: "پیشینه پژوهش", audio: "اسلاید صوتی", podcast: "پادکست",
+  poster: "پوستر", handout: "جزوه", review: "پیشینه پژوهش", theory: "ادبیات تحقیق", audio: "اسلاید صوتی", podcast: "پادکست",
   ...(Object.fromEntries(GAMMA_SPECS.map((g) => [g.kind, `${g.name} Gamma`])) as Record<GammaKind, string>),
 };
 
@@ -49,7 +49,8 @@ const CODES: Record<string, { kind: ExtraKind; layout?: "wide" | "tall"; text: s
   a: { kind: "audio", text: "🔊 اسلاید صوتی" },
   c: { kind: "podcast", text: "🎙 پادکست" },
   h: { kind: "handout", text: "📝 جزوه (Word)" },
-  r: { kind: "review", text: "🔬 پیشینه پژوهش (Word)" },
+  r: { kind: "review", text: "🔬 پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)" },
+  t: { kind: "theory", text: "📚 ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)" },
   pw: { kind: "poster", layout: "wide", text: "🖼 پوستر افقی" },
   pt: { kind: "poster", layout: "tall", text: "🖼 پوستر عمودی" },
   ...Object.fromEntries(GAMMA_SPECS.map((g) => [g.code, { kind: g.kind, text: g.button }])),
@@ -69,6 +70,7 @@ export const extraEnabled = (env: Env, kind: ExtraKind): boolean =>
   isGammaKind(kind) ? gammaEnabled(env) && !!env.GAMMA_WORKFLOW
     : kind === "poster" ? posterEnabled(env) && !!env.EXTRA_WORKFLOW
     : kind === "handout" ? !!env.EXTRA_WORKFLOW
+    : kind === "theory" ? !!env.EXTRA_WORKFLOW && openalexEnabled(env) // مبانی نظری: مقاله‌های واقعی OpenAlex + متن کامل
     : kind === "review" ? !!env.EXTRA_WORKFLOW && openalexEnabled(env) // به مقاله‌های واقعی OpenAlex نیاز دارد (OPENALEX_API_KEY)
     : audioEnabled(env);
 
@@ -94,6 +96,7 @@ export async function madeExtras(env: Env, uid: Uid, deckId: string, files?: Fil
     if (f.id === `${deckId}-poster`) made.add("poster");
     else if (f.id === `${deckId}-handout`) made.add("handout");
     else if (f.id === `${deckId}-review`) made.add("review");
+    else if (f.id === `${deckId}-theory`) made.add("theory");
     else if (/-audio(-s\d+)?$/.test(f.id)) made.add("audio");
     else if (/-podcast(-\d+)?$/.test(f.id)) made.add("podcast");
   }
@@ -198,6 +201,7 @@ export async function startExtra(env: Env, uid: Uid, deckId: string, kind: Extra
     : kind === "podcast" ? "🎙 پادکست در صف است… (چند دقیقه طول می‌کشد)"
     : kind === "audio" ? "🔊 اسلاید صوتی در صف است… (صدای هر اسلاید داخل خود فایل پاورپوینت گذاشته می‌شود)"
     : kind === "handout" ? "📝 جزوه‌ی Word در صف است… (چند دقیقه طول می‌کشد)"
+    : kind === "theory" ? "📚 ادبیات تحقیق در صف است… (جستجوی منابع نظری، دریافت متن مقاله‌ها و نوشتن؛ چند دقیقه طول می‌کشد)"
     : kind === "review" ? "🔬 پیشینه پژوهش در صف است… (جستجوی مقالات علمی و نوشتن؛ چند دقیقه طول می‌کشد)" : "🖼 پوستر در صف است… (چند دقیقه طول می‌کشد)";
   let statusId = 0;
   try {

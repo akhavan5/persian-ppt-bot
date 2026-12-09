@@ -19,8 +19,10 @@ import { fontCaption } from "./themes";
 import { generateImage } from "./images";
 import { IG_WIDTH, renderInfographicHtml } from "./infographic-html";
 import { makeInfographic, renderInfographicImage } from "./infographic";
-import { buildDocx, imageInfo, makeHandout, type DocImage } from "./handout";
+import { buildDocx, deckDigest, imageInfo, makeHandout, type DocImage } from "./handout";
 import { makeReview } from "./review";
+import { fetchTheoryData } from "./theory-data";
+import { makeTheory } from "./theory";
 import { withStore } from "./store";
 import { notifyPlanCreditsOut } from "./plan-notify";
 import { completeReferral } from "./referral";
@@ -65,6 +67,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
     // کاربر دارای پلن (اعتبار این ارائه از پلن کم شده) ⇒ فایل‌ها بدون واترمارک؛ رایگان/هدیه ⇒ با نام سایت. نام فایل‌ها برای همه آدرس سایت دارد.
     const mark = event.payload.credit !== "plan";
     const handout = event.payload.handout; // جزوه‌ی Word همراه ارائه (اختیاری، ۱ اعتبار جدا)
+    const theory = event.payload.theory; // ادبیات تحقیق (مبانی نظری، Word) همراه ارائه (اختیاری، ۱ اعتبار جدا)
     const review = event.payload.review; // پیشینه‌ی پژوهش (Word، از مقالات واقعی OpenAlex) همراه ارائه (اختیاری، ۱ اعتبار جدا)
     const poster = event.payload.poster; // پوستر همراه ارائه (اختیاری): در همین Workflow و با همان ۱ اعتبار
     const audio = event.payload.audio; // اسلاید صوتی همراه ارائه (اختیاری، ۱ اعتبار جدا): بعد از تحویل ارائه در AudioWorkflow جدا ساخته می‌شود
@@ -76,10 +79,10 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
       : editMessage(this.env, chatId, mid, t)).catch(() => {});
 
     const notes: string[] = []; // هشدارهای همراهان ناموفق برای پیام پایانی
-    let built: { title: string; slides: number; name: string; poster?: "ok" | "failed"; handout?: "ok" | "failed"; review?: "ok" | "failed"; /** pending ⇒ در AudioWorkflow جدا (شناسه‌ی <کار>-audio) در حال ساخت است */ audio?: "pending" | "failed"; podcast?: "pending" | "failed" };
+    let built: { title: string; slides: number; name: string; poster?: "ok" | "failed"; handout?: "ok" | "failed"; review?: "ok" | "failed"; theory?: "ok" | "failed"; /** pending ⇒ در AudioWorkflow جدا (شناسه‌ی <کار>-audio) در حال ساخت است */ audio?: "pending" | "failed"; podcast?: "pending" | "failed" };
     /** پیام پایانی تلگرام؛ اعتبار کم ⇒ دکمه‌های خرید. با پوستر، بعد از آن نمایش داده می‌شود (posterNote: نتیجه‌ی پوستر) */
     const finalStatus = async (posterNote: string) => {
-      const done = `✅ آماده شد! فایل${poster || handout || review || audio || podcast ? "‌ها" : ""} بالا را ببین.${posterNote} برای ساخت ارائه‌ی بعدی، موضوع جدید را بفرست.`;
+      const done = `✅ آماده شد! فایل${poster || handout || review || theory || audio || podcast ? "‌ها" : ""} بالا را ببین.${posterNote} برای ساخت ارائه‌ی بعدی، موضوع جدید را بفرست.`;
       const c = await getCredit(this.env, userId).catch(() => null);
       if (c && !c.unlimited && c.total <= 1) {
         const warn = c.total === 0 ? "⚠️ اعتبارت تمام شد." : "⚠️ فقط ۱ ارائه‌ی دیگر اعتبار داری.";
@@ -205,7 +208,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
           : await getUserSeen(this.env, (event.payload.tgId ?? userId) as number).catch(() => null);
         await logDeck(this.env, { id: root, userId, n: seen?.n ?? "", u: seen?.u ?? null, title: deck.title, slides: deck.slides.length, t: Date.now(), p: deckPlat, ...(event.payload.appv ? { av: event.payload.appv } : {}), ...(event.payload.andv ? { an: event.payload.andv } : {}), ...(event.payload.orig ? { o: event.payload.orig } : {}) })
           .catch((err) => console.error("logDeck", err));
-        if (!web && !poster && !handout && !review && !audio && !podcast) await finalStatus("");
+        if (!web && !poster && !handout && !review && !theory && !audio && !podcast) await finalStatus("");
       }).catch((err) => console.error("post step", String(err).slice(0, 200)));
       built = { title: meta.title, slides: meta.slides, name: meta.name };
 
@@ -316,7 +319,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
               if (!(await saveFile(this.env, userId, rid, data, rname, fileTitle, 0))) throw new Error("review too large to store");
               return;
             }
-            await sendDocument(this.env, chatId, data, rname, `🔬 <b>${esc(rv.title)}</b>\nپیشینه پژوهش (Word) · بر پایه‌ی مقالات علمی OpenAlex${fontCaption(settings.font)}`, { mime: DOCX_MIME, reply_markup: siteMarkup(rid) });
+            await sendDocument(this.env, chatId, data, rname, `🔬 <b>${esc(rv.title)}</b>\nپیشینه پژوهش – فصل ۳ پایان‌نامه (Word) · بر پایه‌ی مقالات علمی OpenAlex${fontCaption(settings.font)}`, { mime: DOCX_MIME, reply_markup: siteMarkup(rid) });
             await saveFile(this.env, userId, rid, data, rname, fileTitle, 0).catch((err) => console.error("saveFile review", err));
           });
           reviewOk = true;
@@ -327,6 +330,43 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
         }
         built.review = reviewOk ? "ok" : "failed";
         if (!reviewOk) notes.push("⚠️ ساخت پیشینه‌ی پژوهش ناموفق بود (مقاله‌ی علمی کافی پیدا نشد یا خطایی رخ داد)؛ اعتبارش برگردانده شد.");
+      }
+
+      // ادبیات تحقیق (مبانی نظری، Word) همراه ارائه: مقاله‌های واقعی OpenAlex با گزیده‌ی متن کامل (تعریف‌ها/نظریه‌ها) + محتوای همین ارائه؛
+      // فایل جدا از پیشینه. بدون حداقل دو منبع واقعی نمی‌نویسیم ⇒ ناموفق و برگشت اعتبار
+      if (theory) {
+        let theoryOk = false;
+        try {
+          const tv = await step.do("theory-content", { retries: { limit: 1, delay: "10 seconds" }, timeout: "7 minutes" }, () =>
+            guard(async () => {
+              await status("📚 جستجوی منابع نظری و دریافت متن مقاله‌ها (OpenAlex)…");
+              const td = await fetchTheoryData(this.env, deck.title, deckDigest(deck), settings.model, settings.lang);
+              if (!td || td.sources.length < 2) throw new NonRetryableError("منبع علمی کافی برای مبانی نظری این موضوع پیدا نشد");
+              await status("📚 نوشتن ادبیات تحقیق بر پایه‌ی منابع…");
+              return makeTheory(this.env, deck.title, deck, td, { lang: settings.lang, tone: settings.tone, model: settings.model });
+            }));
+          await step.do("theory-build", { retries: { limit: 1, delay: "5 seconds" }, timeout: "4 minutes" }, async () => {
+            await status("📚 ساخت فایل ادبیات تحقیق…");
+            const rtl = settings.lang !== "en";
+            const data = await buildDocx(tv, { lang: settings.lang, theme: settings.theme, font: settings.font, digits: settings.digits, site: this.env.SITE_URL || "https://pptsaz.ir", mark });
+            const tname = fileNameWithSite(this.env, tv.title, "docx", rtl ? "ادبیات تحقیق" : "Theoretical foundations");
+            const tid = `${root}-theory`;
+            const fileTitle = `${rtl ? "ادبیات تحقیق" : "Theoretical foundations"}: ${tv.title}`.slice(0, 160);
+            if (web) {
+              if (!(await saveFile(this.env, userId, tid, data, tname, fileTitle, 0))) throw new Error("theory too large to store");
+              return;
+            }
+            await sendDocument(this.env, chatId, data, tname, `📚 <b>${esc(tv.title)}</b>\nادبیات تحقیق – فصل ۲ پایان‌نامه (Word) · بر پایه‌ی مقالات علمی OpenAlex${fontCaption(settings.font)}`, { mime: DOCX_MIME, reply_markup: siteMarkup(tid) });
+            await saveFile(this.env, userId, tid, data, tname, fileTitle, 0).catch((err) => console.error("saveFile theory", err));
+          });
+          theoryOk = true;
+          await markExtra(this.env, userId, root, "theory").catch(() => {});
+        } catch (te) {
+          console.error("theory failed", te);
+          await step.do("refund-theory-fail", () => refundCredit(this.env, userId, theory.credit, theory.day)).catch((rf) => console.error("refund theory", rf));
+        }
+        built.theory = theoryOk ? "ok" : "failed";
+        if (!theoryOk) notes.push("⚠️ ساخت ادبیات تحقیق ناموفق بود (منبع علمی کافی برای مبانی نظری پیدا نشد یا خطایی رخ داد)؛ اعتبارش برگردانده شد.");
       }
       // اسلاید صوتی و پادکست همراه ارائه: ارائه تا اینجا تحویل شده؛ هرکدام در AudioWorkflow جدا ساخته می‌شود (چند دقیقه، با تلاش مجدد برای کلیدهای TTS).
       // اگر شروعشان ممکن نشد فقط اعتبار همان برمی‌گردد؛ بعد از شروع، برگشت اعتبار با خودِ AudioWorkflow است.
@@ -357,7 +397,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
         }
       }
       if (!web && (started.audio || started.podcast)) notes.push(`${[started.audio ? "🔊 اسلاید صوتی" : "", started.podcast ? "🎙 پادکست" : ""].filter(Boolean).join(" و ")} چند دقیقه‌ی دیگر در پیام‌های جدا می‌رسد.`);
-      if ((poster || handout || review || audio || podcast) && !web) await step.do("final-status", () => finalStatus(notes.length ? "\n" + notes.join("\n") : "")).catch(() => {}); // خطای پیام پایانی نباید به «برگشت اعتبار» برسد
+      if ((poster || handout || review || theory || audio || podcast) && !web) await step.do("final-status", () => finalStatus(notes.length ? "\n" + notes.join("\n") : "")).catch(() => {}); // خطای پیام پایانی نباید به «برگشت اعتبار» برسد
     } catch (e) {
       if (handedOff) throw e; // نمونه‌ی تازه مسئول برگشت اعتبار/اطلاع‌رسانی است؛ اینجا دوباره برنگردانیم
       console.error("deck workflow failed", e);
@@ -365,6 +405,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
       await step.do("refund", () => refundCredit(this.env, userId, credit ?? "none", day));
       if (handout) await step.do("refund-handout", () => refundCredit(this.env, userId, handout.credit, handout.day));
       if (review) await step.do("refund-review", () => refundCredit(this.env, userId, review.credit, review.day));
+      if (theory) await step.do("refund-theory", () => refundCredit(this.env, userId, theory.credit, theory.day));
       if (poster) await step.do("refund-poster", () => refundCredit(this.env, userId, poster.credit, poster.day));
       // اسلاید صوتی/پادکستی که شروع نشده برمی‌گردد؛ شروع‌شده‌ها اعتبارشان را AudioWorkflow خودش برمی‌گرداند
       if (audio && !started.audio) await step.do("refund-audio", () => refundCredit(this.env, userId, audio.credit, audio.day));
@@ -398,7 +439,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
       if (decks > 0 && decks <= 2) await completeReferral(this.env, userId).catch((e) => console.error("completeReferral", e));
     });
     // اعلام تمام شدن اعتبار پلن (فقط ایمیل): اگر اعتبار این ارائه (یا پوستر/جزوه‌اش) از پلن کم شده و اکنون اعتبار پلن صفر است. بعد از «finish»، بدون تلاش مجدد؛ خطایش به اعتبار یا کار نمی‌رسد.
-    if (credit === "plan" || poster?.credit === "plan" || handout?.credit === "plan" || review?.credit === "plan" || audio?.credit === "plan" || podcast?.credit === "plan") {
+    if (credit === "plan" || poster?.credit === "plan" || handout?.credit === "plan" || review?.credit === "plan" || theory?.credit === "plan" || audio?.credit === "plan" || podcast?.credit === "plan") {
       await step.do("plan-credits-out", { retries: { limit: 0, delay: "1 second" }, timeout: "30 seconds" }, () => notifyPlanCreditsOut(this.env, userId))
         .catch((e) => console.error("plan-credits-out", String(e).slice(0, 200)));
     }
@@ -413,9 +454,9 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
         // مینی‌اپ بله دانلود مستقیم ندارد؛ هر چه ساخته شده (ارائه + پوستر + جزوه) خودکار به چت بله فرستاده می‌شود (bale-autosend.ts).
         // شکست ارسال فقط لاگ می‌شود و پیام «آماده شد» پایین باز هم می‌رود؛ کاربر می‌تواند از داخل اپ «ارسال به چت» بزند.
         const autoSent = botPlatform(tgChat) === "bale"
-          ? await autoSendToBale(this.env, userId, tgChat, [root, ...(built.poster === "ok" ? [`${root}-poster`] : []), ...(built.handout === "ok" ? [`${root}-handout`] : []), ...(built.review === "ok" ? [`${root}-review`] : [])]) > 0
+          ? await autoSendToBale(this.env, userId, tgChat, [root, ...(built.poster === "ok" ? [`${root}-poster`] : []), ...(built.handout === "ok" ? [`${root}-handout`] : []), ...(built.review === "ok" ? [`${root}-review`] : []), ...(built.theory === "ok" ? [`${root}-theory`] : [])]) > 0
           : false;
-        const extras = [built.poster === "ok" ? "🖼 پوستر" : "", built.handout === "ok" ? "📝 جزوه" : "", built.review === "ok" ? "🔬 پیشینه پژوهش" : "", built.audio === "pending" ? "🔊 اسلاید صوتی (چند دقیقه‌ی دیگر)" : "", built.podcast === "pending" ? "🎙 پادکست (چند دقیقه‌ی دیگر)" : ""].filter(Boolean);
+        const extras = [built.poster === "ok" ? "🖼 پوستر" : "", built.handout === "ok" ? "📝 جزوه" : "", built.review === "ok" ? "🔬 پیشینه پژوهش" : "", built.theory === "ok" ? "📚 ادبیات تحقیق" : "", built.audio === "pending" ? "🔊 اسلاید صوتی (چند دقیقه‌ی دیگر)" : "", built.podcast === "pending" ? "🎙 پادکست (چند دقیقه‌ی دیگر)" : ""].filter(Boolean);
         const text = `✅ <b>${esc(built.title)}</b> آماده شد (${toFa(String(built.slides))} اسلاید${extras.length ? " + " + extras.join(" + ") : ""}).\n${autoSent ? "فایل‌ها همین‌جا برایت فرستاده شد؛ بعداً هم می‌توانی از داخل اپ دوباره بگیری." : "برای گرفتن فایل، اپ را باز کن؛ فایل‌ها ۲۴ ساعت نگه داشته می‌شوند."}`;
         await sendMessage(this.env, tgChat, text, await appReadyMarkup(this.env, tgChat, root, true)); // true = پیام ارائه: دکمه‌ی Google Slides هم
       }).catch((e) => console.error("notify-app", String(e).slice(0, 200)));
@@ -434,7 +475,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
     // بعد از «finish» و بدون تلاش مجدد؛ هر خطایش فقط لاگ می‌شود و به اعتبار یا نتیجه‌ی کار اثر ندارد.
     await step.do("notify-others", { retries: { limit: 0, delay: "1 second" }, timeout: "60 seconds" }, async () => {
       const n = toFa(String(built.slides));
-      const extras = [built.poster === "ok" ? "🖼 پوستر" : "", built.handout === "ok" ? "📝 جزوه" : "", built.review === "ok" ? "🔬 پیشینه پژوهش" : "", built.audio === "pending" ? "🔊 اسلاید صوتی (چند دقیقه‌ی دیگر)" : "", built.podcast === "pending" ? "🎙 پادکست (چند دقیقه‌ی دیگر)" : ""].filter(Boolean);
+      const extras = [built.poster === "ok" ? "🖼 پوستر" : "", built.handout === "ok" ? "📝 جزوه" : "", built.review === "ok" ? "🔬 پیشینه پژوهش" : "", built.theory === "ok" ? "📚 ادبیات تحقیق" : "", built.audio === "pending" ? "🔊 اسلاید صوتی (چند دقیقه‌ی دیگر)" : "", built.podcast === "pending" ? "🎙 پادکست (چند دقیقه‌ی دیگر)" : ""].filter(Boolean);
       const more = extras.length ? " + " + extras.join(" + ") : "";
       await notifyOtherChannels(this.env, userId, {
         title: "ارائه‌ات آماده شد ✅",

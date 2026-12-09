@@ -22,7 +22,7 @@ const strArr = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(B
 const noMarks = (s: string) => s.replace(/[⟦⟧]/g, "");
 
 /** {{n}} ← ⟦(cite)⟧ (ارجاع لاتین درون‌متنی)؛ n نامعتبر حذف می‌شود */
-function withCites(text: string, papers: PaperItem[]): string {
+export function withCites(text: string, papers: PaperItem[]): string {
   return noMarks(text)
     .replace(/\{\{\s*(\d{1,2})\s*\}\}/g, (_m, n: string) => { const p = papers[Number(n) - 1]; return p ? `⟦(${p.cite})⟧` : ""; })
     .replace(/\s{2,}/g, " ").replace(/\s+([.،؛:!؟])/g, "$1").trim();
@@ -89,7 +89,7 @@ export function normalizeReview(data: any, topic: string, papers: PaperItem[], l
     sections,
     keypoints: [],
     image_query: "",
-    kicker: rtl ? "پیشینه پژوهش بر پایه‌ی مقالات علمی" : "Literature Review",
+    kicker: rtl ? "پیشینه پژوهش – فصل ۳ پایان‌نامه" : "Literature Review",
     refs: [...papers].map((p) => p.ref).sort((a, b) => a.localeCompare(b, "en")),
     refsTitle: rtl ? "منابع (OpenAlex)" : "References (OpenAlex)",
   };

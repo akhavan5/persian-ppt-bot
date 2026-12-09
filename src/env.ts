@@ -215,15 +215,6 @@ export interface Env {
   VAPID_SUBJECT?: string;
   /** ورود با پیامک یک‌بارمصرف (OTP) از وب‌سرویس s.api.ir؛ بدون SMS_API_TOKEN ورود با شماره‌ی موبایل غیرفعال است */
   SMS_API_TOKEN?: string;
-  /** سامانه‌ی پیامکی جایگزین sms.ir (auth.ts: sendSmsIr)؛ فقط وقتی سامانه‌ی اصلی خطا بدهد (یا SMS_API_TOKEN نباشد) استفاده می‌شود.
-   *  SMSIR_API_KEY: کلید API پنل sms.ir (secret: wrangler secret put SMSIR_API_KEY)
-   *  SMSIR_TEMPLATE_ID: شناسه‌ی عددی قالب «ارسال سریع» (اختیاری؛ پیش‌فرض ۸۵۴۶۸۵ = قالب otp؛ متن قالب باید #CODE# داشته باشد)
-   *  SMSIR_PARAM_NAME: نام متغیر قالب (اختیاری؛ پیش‌فرض CODE)
-   *  SMSIR_API_URL: اختیاری (پیش‌فرض https://api.sms.ir/v1/send/verify) */
-  SMSIR_API_KEY?: string;
-  SMSIR_TEMPLATE_ID?: string;
-  SMSIR_PARAM_NAME?: string;
-  SMSIR_API_URL?: string;
   /** ارسال کد ورود در بله (علاوه بر پیامک، نه جایگزین آن) با سرویس سفیر (safir.bale.ai؛ safir.ts)؛ بدون SAFIR_API_KEY خاموش است.
    *  SAFIR_API_KEY: «Api Access Key» از پنل کسب‌وکار بله (secret: wrangler secret put SAFIR_API_KEY)
    *  SAFIR_BOT_ID: شناسه‌ی عددی بازوی فرستنده (اختیاری؛ پیش‌فرض بازوی فعلی)
@@ -245,6 +236,7 @@ export interface Env {
   /** اختیاری: Exa (exa.ai) کنار Tavily برای جستجوی پشت‌صحنه؛ یک یا چند کلید (هر خط یا «;» یا «,»)، با تمام شدن اعتبار/محدودیت نرخ یک کلید خودکار کلید بعدی استفاده می‌شود (exa.ts) */
   EXA_API_KEY?: string;
   /** اختیاری: مقالات پژوهشی واقعی از OpenAlex (openalex.org؛ کلید رایگان از openalex.org/settings/api). فقط وقتی کاربر تنظیم «مقالات پژوهشی» را روشن کند (پیش‌فرض خاموش است) یا همراه «پیشینه پژوهش» (extras.ts) را بسازد؛ بدون این کلید دکمه‌ی پیشینه پژوهش نمایش داده نمی‌شود. فقط یک کلید (قوانین OpenAlex چرخش چند کلید رایگان را ممنوع کرده)؛ بودجه‌ی رایگان ~۱ دلار در روز (نیمه‌شب UTC ریست) ≈ ۱۰۰۰ جستجو (openalex.ts) */
+  /** یک کلید، یا چند کلید با جداکننده‌ی کاما/خط‌جدید برای چرخش و جایگزینی خودکار (هر کلید سقف روزانه‌ی جدا دارد؛ شرایط OpenAlex را رعایت کن) */
   OPENALEX_API_KEY?: string;
   /** سقف نرم جستجوی روزانه‌ی OpenAlex در KV، کمتر از بودجه‌ی واقعی (پیش‌فرض ۹۵۰) */
   OPENALEX_DAILY_CAP?: string;

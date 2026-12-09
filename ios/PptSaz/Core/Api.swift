@@ -218,12 +218,13 @@ final class Api {
 
     // MARK: ساخت
 
-    func generate(topic: String, slides: Int, handout: Bool, source: String, poster: String?, images: Bool, imagesMany: Bool, audio: Bool, podcast: Bool, review: Bool = false) async throws -> String {
+    func generate(topic: String, slides: Int, handout: Bool, source: String, poster: String?, images: Bool, imagesMany: Bool, audio: Bool, podcast: Bool, review: Bool = false, theory: Bool = false) async throws -> String {
         var b: [String: Any] = ["topic": topic, "slides": slides, "handout": handout, "images": images, "imagesMany": images && imagesMany]
         if let p = poster, !p.isEmpty { b["poster"] = p }
         if audio { b["audio"] = true }
         if podcast { b["podcast"] = true }
         if review { b["review"] = true }
+        if theory { b["theory"] = true }
         if !source.isEmpty { b["source"] = source }
         return try await call("POST", "/api/generate", b)["jobId"].str
     }

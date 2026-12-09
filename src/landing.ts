@@ -535,6 +535,7 @@ for (const [page, slugs] of Object.entries(KW3_ARTICLES)) ARTICLES_FOR[page] = [
 // ۱۷ آذر ۱۴۰۵: لینک‌دهی دوطرفه‌ی صفحه‌ی «پیشینه پژوهش با هوش مصنوعی» (literature-review-maker) و دو مقاله‌ی blog-data-review
 const REVIEW_ARTICLES: Record<string, string[]> = {
   "literature-review-maker": ["literature-review-guide", "ai-literature-review-real-sources", "thesis-defense-slides-guide", "thesis-to-powerpoint-ai"],
+  "theoretical-foundations-maker": ["literature-review-guide", "ai-literature-review-real-sources", "thesis-defense-slides-guide"],
   "thesis-defense": ["literature-review-guide"],
   "proposal-presentation": ["literature-review-guide"],
   "article-presentation": ["literature-review-guide", "ai-literature-review-real-sources"],
@@ -543,6 +544,8 @@ const REVIEW_ARTICLES: Record<string, string[]> = {
 };
 for (const [page, slugs] of Object.entries(REVIEW_ARTICLES)) ARTICLES_FOR[page] = [...new Set([...(ARTICLES_FOR[page] ?? []), ...slugs])];
 const REVIEW_RELATED: Record<string, string[]> = {
+  "literature-review-maker": ["theoretical-foundations-maker"],
+  "theoretical-foundations-maker": ["literature-review-maker"],
   "thesis-defense": ["literature-review-maker"],
   "proposal-presentation": ["literature-review-maker"],
   "article-presentation": ["literature-review-maker"],
@@ -558,6 +561,8 @@ const REVIEW_RELATED: Record<string, string[]> = {
   "telegram-bot": ["literature-review-maker"],
 };
 for (const [page, slugs] of Object.entries(REVIEW_RELATED)) MORE_RELATED[page] = [...new Set([...(MORE_RELATED[page] ?? []), ...slugs])];
+// ادبیات تحقیق (مبانی نظری): لینک از صفحه‌های دانشگاهی
+for (const page of ["thesis-defense", "proposal-presentation", "article-presentation", "student", "handout-maker", "ppt-saz"]) MORE_RELATED[page] = [...new Set([...(MORE_RELATED[page] ?? []), "theoretical-foundations-maker"])];
 
 /** مقاله → صفحه‌های فرودی که به آن لینک می‌دهند؛ برای لینک برگشتی از مقاله به صفحه‌های ابزار (لینک‌دهی داخلی دوطرفه). */
 export const LANDINGS_FOR_POST: Map<string, string[]> = (() => {
