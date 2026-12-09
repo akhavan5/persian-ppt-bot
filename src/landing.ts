@@ -532,6 +532,33 @@ const KW3_ARTICLES: Record<string, string[]> = {
 };
 for (const [page, slugs] of Object.entries(KW3_ARTICLES)) ARTICLES_FOR[page] = [...new Set([...(ARTICLES_FOR[page] ?? []), ...slugs])];
 
+// ۱۷ آذر ۱۴۰۵: لینک‌دهی دوطرفه‌ی صفحه‌ی «پیشینه پژوهش با هوش مصنوعی» (literature-review-maker) و دو مقاله‌ی blog-data-review
+const REVIEW_ARTICLES: Record<string, string[]> = {
+  "literature-review-maker": ["literature-review-guide", "ai-literature-review-real-sources", "thesis-defense-slides-guide", "thesis-to-powerpoint-ai"],
+  "thesis-defense": ["literature-review-guide"],
+  "proposal-presentation": ["literature-review-guide"],
+  "article-presentation": ["literature-review-guide", "ai-literature-review-real-sources"],
+  "handout-maker": ["ai-literature-review-real-sources"],
+  student: ["literature-review-guide"],
+};
+for (const [page, slugs] of Object.entries(REVIEW_ARTICLES)) ARTICLES_FOR[page] = [...new Set([...(ARTICLES_FOR[page] ?? []), ...slugs])];
+const REVIEW_RELATED: Record<string, string[]> = {
+  "thesis-defense": ["literature-review-maker"],
+  "proposal-presentation": ["literature-review-maker"],
+  "article-presentation": ["literature-review-maker"],
+  "handout-maker": ["literature-review-maker"],
+  "infographic-maker": ["literature-review-maker"],
+  student: ["literature-review-maker"],
+  free: ["literature-review-maker"],
+  "ppt-saz": ["literature-review-maker"],
+  "file-to-pptx": ["literature-review-maker"],
+  "audio-slide-podcast": ["literature-review-maker"],
+  "engineering-presentation": ["literature-review-maker"],
+  "medical-presentation": ["literature-review-maker"],
+  "telegram-bot": ["literature-review-maker"],
+};
+for (const [page, slugs] of Object.entries(REVIEW_RELATED)) MORE_RELATED[page] = [...new Set([...(MORE_RELATED[page] ?? []), ...slugs])];
+
 /** مقاله → صفحه‌های فرودی که به آن لینک می‌دهند؛ برای لینک برگشتی از مقاله به صفحه‌های ابزار (لینک‌دهی داخلی دوطرفه). */
 export const LANDINGS_FOR_POST: Map<string, string[]> = (() => {
   const m = new Map<string, string[]>();
