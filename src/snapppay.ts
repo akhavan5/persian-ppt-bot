@@ -44,20 +44,6 @@ export interface SnapResult<T = any> {
 
 const TOKEN_KEY = "snp:token";
 
-/**
- * روش‌های پرداختی که به اسنپ‌پی اعلام می‌شود (مستند ۲.۱: paymentMethodTypes در eligible و forcedPaymentMethodTypes در token).
- * پیش‌فرض هر سه روش: INSTALLMENT (اقساطی)، FINANCING، POSTPAID (پرداخت آخر ماه).
- * SNAPPPAY_METHODS (اختیاری): فهرست جداشده با کاما برای تغییر، یا «none» تا هیچ‌کدام فرستاده نشود (کاربر همه‌ی روش‌های فعال را می‌بیند).
- * توجه: forcedPaymentMethodTypes باید از سمت تیم اسنپ‌پی برای پذیرنده فعال شده باشد، وگرنه نادیده گرفته می‌شود.
- */
-const SNAP_METHODS_ALL = ["INSTALLMENT", "FINANCING", "POSTPAID"] as const;
-export const snapMethods = (env: Env): string[] => {
-  const raw = (env.SNAPPPAY_METHODS ?? "").trim();
-  if (!raw) return [...SNAP_METHODS_ALL];
-  if (/^(none|-|off)$/i.test(raw)) return [];
-  return raw.split(/[,\s;]+/).map((x) => x.trim().toUpperCase()).filter((x) => (SNAP_METHODS_ALL as readonly string[]).includes(x));
-};
-
 const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** رله‌ی nginx روی هر پاسخ /snapp/ هدر X-Snapp-Relay: hit می‌گذارد. اگر پاسخی بدون آن آمد، درخواست به پاد/مسیری بدون بلوک /snapp/ رسیده (۴۰۴ یا صفحه‌ی nginx)؛ پس تا ۴ بار دوباره می‌زنیم. برای آدرس مستقیم api.snapppay.* بررسی خاموش است. */
 async function relayFetch(base: string, url: string, mk: () => RequestInit): Promise<Response> {
@@ -130,25 +116,14 @@ async function call<T = any>(env: Env, method: "GET" | "POST", path: string, bod
 /** موبایل ایران (09XXXXXXXXX) → +98XXXXXXXXXX؛ نامعتبر → null */
 export const snapMobile = (m09: string | null): string | null => (m09 && /^09\d{9}$/.test(m09) ? `+98${m09.slice(1)}` : null);
 
-/** یک‌بار eligible با فهرست روش‌های مشخص؛ خطا ⇒ null */
-async function eligibleFor(env: Env, amountRial: number, methods: string[]): Promise<{ eligible: boolean; title: string; description: string } | null> {
-  const r = await call<{ eligible?: boolean; title_message?: string; description?: string }>(env, "GET", `/api/online/offer/v1/eligible?amount=${Math.round(amountRial)}${methods.length ? `&paymentMethodTypes=${methods.join(",")}` : ""}`, undefined, 10_000);
-  if (!r.ok || !r.data) return null;
-  return { eligible: r.data.eligible === true, title: String(r.data.title_message ?? ""), description: String(r.data.description ?? "") };
-}
-
 /**
  * ۱) بررسی امکان پرداخت اقساطی برای یک مبلغ (ریال). متن‌ها بدون هیچ تغییری نشان داده می‌شوند؛ خطا ⇒ null (روش نمایش داده نشود).
- * تصمیم نمایش/عدم نمایش با همه‌ی روش‌های فعال (snapMethods) است تا مشتری از همه‌ی روش‌ها بتواند پرداخت کند (توکن هم همین‌ها را می‌فرستد).
- * ولی چون با چند روش، اسنپ‌پی پیام عمومی («۴ قسطه، آخر ماه، اعتبار بانکی») بدون مبلغ می‌دهد، برای «مبلغ هر قسط» یک بار هم فقط با INSTALLMENT می‌پرسیم
- * و اگر eligible=true بود همان عنوان و توضیحِ اقساطی (بی‌تغییر) نمایش داده می‌شود؛ وگرنه پیام عمومی.
+ * طبق درخواست اسنپ‌پی، پارامتر paymentMethodTypes اصلاً ارسال نمی‌شود (کاربر در صفحه‌ی پرداخت همه‌ی روش‌های فعال خود را می‌بیند).
  */
 export async function snapEligible(env: Env, amountRial: number): Promise<{ eligible: boolean; title: string; description: string } | null> {
-  const all = await eligibleFor(env, amountRial, snapMethods(env));
-  if (!all || !all.eligible) return all;
-  if (!snapMethods(env).includes("INSTALLMENT")) return all;
-  const inst = await eligibleFor(env, amountRial, ["INSTALLMENT"]);
-  return inst && inst.eligible && inst.title && inst.description ? inst : all;
+  const r = await call<{ eligible?: boolean; title_message?: string; description?: string }>(env, "GET", `/api/online/offer/v1/eligible?amount=${Math.round(amountRial)}`, undefined, 10_000);
+  if (!r.ok || !r.data) return null;
+  return { eligible: r.data.eligible === true, title: String(r.data.title_message ?? ""), description: String(r.data.description ?? "") };
 }
 
 /** سبد خرید (مشترک بین token و update). مالیات و ارسال داخل مبلغ است (isShipmentIncluded/isTaxIncluded=true) پس totalAmount = count × amount */
@@ -166,10 +141,9 @@ const cartBody = (c: SnapCart, mobile: string | null, extra: Record<string, unkn
   ...extra,
 });
 
-/** ۲) دریافت payment token. transactionId: ۵ تا ۱۰ نویسه، یکتا؛ از ۱۰ نویسه به بالا حتماً حرف داشته باشد */
+/** ۲) دریافت payment token. transactionId: ۵ تا ۱۰ نویسه، یکتا؛ از ۱۰ نویسه به بالا حتماً حرف داشته باشد. forcedPaymentMethodTypes عمداً ارسال نمی‌شود (درخواست اسنپ‌پی) */
 export async function snapGetToken(env: Env, p: { cart: SnapCart; mobile: string; returnURL: string; transactionId: string }): Promise<SnapResult<{ paymentToken: string; paymentPageUrl: string }>> {
-  const m = snapMethods(env);
-  return call(env, "POST", "/api/online/payment/v1/token", cartBody(p.cart, p.mobile, { returnURL: p.returnURL, transactionId: p.transactionId, ...(m.length ? { forcedPaymentMethodTypes: m } : {}) }));
+  return call(env, "POST", "/api/online/payment/v1/token", cartBody(p.cart, p.mobile, { returnURL: p.returnURL, transactionId: p.transactionId }));
 }
 
 /** ۳) verify؛ مهلت ۳۰ ثانیه (مستند). فقط یک‌بار برای هر سفارش صدا زده شود */

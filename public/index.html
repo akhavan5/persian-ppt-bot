@@ -149,6 +149,9 @@ textarea{min-height:110px;resize:vertical}
 /* گایدلاین PDP اسنپ‌پی: عنوان Bold رنگ #1A1C23، توضیح Regular رنگ #616475؛ حداقل فونت ۱۴px دسکتاپ/تبلت و ۱۲px موبایل */
 .snp b{font-size:14px;line-height:1.6;font-weight:700;color:#1A1C23}
 .snp span{font-size:14px;line-height:1.7;font-weight:400;color:#616475}
+.gw .snp{margin:8px 0 0;pointer-events:none}.gw .gwp{display:block;margin:8px 0 0;font-size:.78rem;font-weight:700;color:#64748b}.gw .gwp+.snp{margin-top:4px}
+#snpRes .tid{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#f8fafc}#snpRes .tid small{display:block;color:var(--muted);font-size:.8rem}
+#snpRes .tid code{display:block;direction:ltr;text-align:left;font-size:1.1rem;font-weight:700;letter-spacing:.04em;margin:4px 0 8px;user-select:all;word-break:break-all}
 .snp.off{display:block;font-size:.8rem;color:var(--muted);text-align:center}
 @media(max-width:640px){.snp{gap:12px}.snp b,.snp span{font-size:12px}}
 @media(max-width:640px){.gw .gwl,.snp .snpl{width:32px;height:32px}}/* لوگوی اسنپ‌پی: همان آیکن رسمی (گوشه‌ها همان انحنای خود لوگو؛ بدون برش دایره‌ای)، ۴۰px دسکتاپ/تبلت و ۳۲px موبایل */
@@ -989,6 +992,14 @@ address{font-style:normal}
 </dialog>
 
 <!-- خرید پلن برای ربات تلگرام (با لینک ربات؛ بدون ورود به حساب وب) -->
+<dialog id="snpRes" aria-labelledby="snpResT">
+  <button class="x" type="button" id="snpResClose" aria-label="بستن">×</button>
+  <h2 id="snpResT" style="margin-top:0;font-size:1.15rem">نتیجه‌ی پرداخت اسنپ‌پی</h2>
+  <p class="msg info" id="snpResMsg"></p>
+  <div class="tid"><small>شماره تراکنش اسنپ‌پی (transaction_id)</small><code id="snpResTid"></code><button class="btn ghost" type="button" id="snpResCopy">کپی شماره تراکنش</button></div>
+  <p class="muted" style="margin:0 0 10px;font-size:.85rem">برای پیگیری پرداخت با پشتیبانی، این شماره را نگه دار.</p>
+  <button class="btn block" type="button" id="snpResOk">باشه</button>
+</dialog>
 <dialog id="tgBuy">
   <button class="x" type="button" id="tgBuyClose" aria-label="بستن">×</button>
   <h2 style="margin-top:0;font-size:1.15rem">👑 خرید پلن برای ربات تلگرام</h2>
@@ -1232,6 +1243,8 @@ $("#openLogin").onclick = () => openAuth();
 $("#authClose").onclick = () => $("#authDlg").close();
 $("#buyClose").onclick = () => $("#buy").close();
 $("#tgBuyClose").onclick = () => $("#tgBuy").close();
+$("#snpResClose").onclick = $("#snpResOk").onclick = () => $("#snpRes").close();
+$("#snpResCopy").onclick = async () => { try { await navigator.clipboard.writeText($("#snpResTid").textContent); toast("شماره تراکنش کپی شد."); } catch { toast("کپی نشد؛ شماره را دستی انتخاب کن."); } };
 $("#pfClose").onclick = () => $("#profileDlg").close();
 
 async function claimStoredRef() {
@@ -1681,7 +1694,7 @@ let payGw = null;
 const GW_INFO = {
   aqaye: { tag: "کارتی", desc: "پرداخت مستقیم با کارت بانکی عضو شتاب" },
   digipay: { tag: "کارت · اعتباری", desc: "پرداخت با کارت بانکی، کیف پول یا خرید اعتباری و اقساطی دیجی‌پی" },
-  snapppay: { tag: "اقساطی", desc: "خرید اقساطی با اسنپ‌پی؛ مبلغ هر قسط زیر قیمت هر پلن نشان داده می‌شود", logo: "/img/snapppay.svg" },
+  snapppay: { tag: "اقساطی", snp: true }, // توضیح این درگاه پویاست: همان عنوان و متن eligible هر پلن (لوگو + عنوان + توضیح، طبق گایدلاین)
 };
 // اسنپ‌پی: طبق مستند، eligible با هر مبلغ (هر پلن) از سمت سرور پرسیده می‌شود؛ true ⇒ عنوان و توضیحِ برگشتی بی‌تغییر نمایش، false/خطا ⇒ این روش نمایش داده نمی‌شود.
 // کش فقط تا بسته‌شدن پنجره‌ی خرید می‌ماند (openBuy آن را پاک می‌کند) تا هر بار مبلغ/شرایط تازه پرسیده شود.
@@ -1736,8 +1749,9 @@ function renderGw() {
   box.replaceChildren(h("p", { class: "gwt muted" }, "درگاه پرداخت را انتخاب کن:"), ...list.map((g) => {
     const info = GW_INFO[g.id] || {}, on = g.id === payGw;
     return h("button", { class: "gw" + (on ? " on" : ""), type: "button", role: "radio", "aria-checked": String(on), onclick: () => { payGw = g.id; renderGw(); } },
-      h("div", { class: "gwh" }, h("span", { class: "gwn" }, info.logo ? snpLogo("gwl", "") : null, g.name), info.tag ? h("span", { class: "gwb" }, info.tag) : null),
-      info.desc ? h("p", {}, info.desc) : null);
+      h("div", { class: "gwh" }, h("span", { class: "gwn" }, g.name), info.tag ? h("span", { class: "gwb" }, info.tag) : null),
+      info.desc ? h("p", {}, info.desc) : null,
+      ...(info.snp ? ((me ? me.plans : cfg.plans) || []).filter((p) => snpOk(p.id)).flatMap((p) => [h("span", { class: "gwp" }, `پلن ${p.name}`), snpView(snpEl[p.id])]) : []));
   }));
 }
 function openBuy(why = "") {
@@ -1843,7 +1857,13 @@ function handlePayReturn() {
     fail: "پرداخت ناموفق بود؛ اگر مبلغی کسر شده باشد، بانک آن را برمی‌گرداند.",
     error: "تایید پرداخت با خطا روبه‌رو شد؛ چند دقیقه بعد همین صفحه را دوباره باز کن یا به پشتیبانی پیام بده.",
   };
-  toast(T[p] || "");
+  // بازگشت از اسنپ‌پی: شماره‌ی تراکنش (transaction_id) همراه نتیجه به کاربر نشان داده می‌شود
+  const tid = q.get("tid");
+  if (tid && /^[A-Za-z0-9]{5,10}$/.test(tid) && T[p]) {
+    $("#snpResMsg").textContent = T[p]; $("#snpResMsg").className = "msg " + (p === "ok" ? "info" : "err");
+    $("#snpResTid").textContent = tid;
+    if (!$("#snpRes").open) $("#snpRes").showModal();
+  } else toast(T[p] || "");
   if (me) refreshMe();
 }
 

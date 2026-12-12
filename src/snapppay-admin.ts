@@ -30,7 +30,7 @@ export async function snapppayAdmin(env: Env, req: Request, url: URL, ip: string
   const order = String(body.order ?? url.searchParams.get("order") ?? "");
 
   if (act === "orders" && req.method === "GET") {
-    const l = await listSnappOrders(env, 100);
+    const l = await listSnappOrders(env, 100, String(url.searchParams.get("q") ?? "")); // q: جستجو با transactionId اسنپ‌پی یا شماره‌ی سفارش
     return json({ orders: l.map((r) => ({ order: r.order, plan: r.plan ?? null, toman: r.toman ?? Math.round(r.amount / 10), state: r.state, t: r.t, tid: r.tid ?? null, updates: r.upd ?? [] })) });
   }
   if (act === "status" && req.method === "GET") {

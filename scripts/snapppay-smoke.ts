@@ -32,12 +32,14 @@ const txs = new Map<string, Tx>();
 const inject = { verify: [] as string[], settle: [] as string[], eligible: true };
 let tokenSeq = 0;
 const calls: string[] = [];
+const raw: { path: string; query: string; body: string }[] = [];
 const ok = (response: unknown) => new Response(JSON.stringify({ successful: true, response }), { status: 200, headers: { "content-type": "application/json" } });
 const bad = (http: number, errorCode: number, message = "x") => new Response(JSON.stringify({ successful: false, errorData: { errorCode, message, data: null } }), { status: http, headers: { "content-type": "application/json" } });
 
 async function snapMock(u: URL, init: RequestInit): Promise<Response> {
   const path = u.pathname, method = (init.method ?? "GET").toUpperCase();
   calls.push(`${method} ${path}`);
+  raw.push({ path, query: u.search, body: init.body ? String(init.body) : "" });
   if (path === "/api/online/v1/oauth/token") {
     const auth = String((init.headers as Record<string, string>).authorization ?? "");
     if (!auth.startsWith("Basic ") || !String(init.body).includes("scope=online-merchant") || !String(init.body).includes("grant_type=password")) return bad(401, 1000);
@@ -100,14 +102,14 @@ async function snapMock(u: URL, init: RequestInit): Promise<Response> {
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: any, init: any = {}) => {
   const u = new URL(typeof input === "string" ? input : input.url);
-  if (u.host === "snapp.test") return snapMock(u, init);
+  if (u.host === "api.snapppay.test") return snapMock(u, init);
   return realFetch(input, init);
 }) as typeof fetch;
 
 // ---------- محیط ----------
 const env = withStore({
   DB: d1(), FILES: {} as any, ASSETS: {} as any,
-  SNAPPPAY_BASE_URL: "https://snapp.test/", SNAPPPAY_CLIENT_ID: "cid", SNAPPPAY_CLIENT_SECRET: "sec", SNAPPPAY_USERNAME: "u", SNAPPPAY_PASSWORD: "p",
+  SNAPPPAY_BASE_URL: "https://api.snapppay.test/", SNAPPPAY_CLIENT_ID: "cid", SNAPPPAY_CLIENT_SECRET: "sec", SNAPPPAY_USERNAME: "u", SNAPPPAY_PASSWORD: "p",
 } as unknown as Env);
 let n = 0;
 const mkUser = () => ({ id: `w_${(++n).toString(16).padStart(16, "0")}`, mobile: "09000000000", name: "تست" }) as any;
@@ -139,6 +141,8 @@ check("اسنپ‌پی در لیست درگاه‌ها", payGateways(env).some((
 { // eligible
   const r = (await (await snapppayEligible(env, new URL("https://pptsaz.ir/api/pay/snapppay/eligible?plan=plus"), "1.1.1.1")).json()) as any;
   check("eligible: عنوان/توضیح بدون تغییر از API", r.eligible === true && r.title === "پرداخت اقساطی اسنپ‌پی" && r.description.includes("قسط"), JSON.stringify(r));
+  const el = raw.filter((x) => x.path.endsWith("/eligible"));
+  check("eligible: پارامتر paymentMethodTypes اصلاً ارسال نمی‌شود", el.length >= 1 && el.every((x) => !/paymentMethodTypes/i.test(x.query)), JSON.stringify(el));
   inject.eligible = false;
   const r2 = (await (await snapppayEligible(env, new URL("https://pptsaz.ir/api/pay/snapppay/eligible?plan=pro"), "1.1.1.1")).json()) as any;
   check("eligible=false برمی‌گردد", r2.eligible === false);
@@ -151,9 +155,15 @@ check("اسنپ‌پی در لیست درگاه‌ها", payGateways(env).some((
   const u = mkUser(); const s = await start(u);
   check("start: رکورد pending با gw/tid/ptoken و مبلغ ریالی", s.rec?.state === "pending" && s.rec.gw === "snapppay" && /^s[a-z0-9]{9}$/.test(s.rec.tid) && s.rec.amount === PLANS[0].price * 10_000, JSON.stringify(s.rec));
   check("start: انتقال از طریق /api/pay/go", s.j.url?.startsWith("/api/pay/go?t="));
+  const tk = raw.filter((x) => x.path.endsWith("/payment/v1/token")).pop();
+  check("token: پارامتر forcedPaymentMethodTypes اصلاً ارسال نمی‌شود", !!tk && !/forcedPaymentMethodTypes/i.test(tk.body), tk?.body);
   gatewayPay(s.rec);
   const r = await cb(s.order, { transactionId: s.rec.tid, state: "OK", amount: String(s.rec.amount) });
   check("موفق: بازگشت pay=ok", loc(r).includes("pay=ok"), loc(r));
+  check("callback: transaction_id در آدرس صفحه‌ی نتیجه می‌آید", new URL(loc(r)).searchParams.get("tid") === s.rec.tid, loc(r));
+  const found = await listSnappOrders(env, 10, s.rec.tid.toUpperCase().slice(0, 7));
+  check("جستجو با transactionId (بخشی، حساس‌نبودن به حروف)", found.length === 1 && found[0].order === s.order, JSON.stringify(found.map((x) => x.order)));
+  check("جستجوی ناموجود ⇒ خالی", (await listSnappOrders(env, 10, "zzzzzzzz")).length === 0);
   check("موفق: وضعیت اسنپ‌پی SETTLE", txs.get(s.rec.ptoken)!.status === "SETTLE");
   const sub = await getActiveSub(env, u.id);
   check("موفق: پلن فعال شد", sub?.plan === "plus" && sub.credits === PLANS[0].credits + 1, JSON.stringify(sub));
@@ -182,6 +192,8 @@ check("اسنپ‌پی در لیست درگاه‌ها", payGateways(env).some((
 { // FAILED
   const u = mkUser(); const s = await start(u);
   const r = await cb(s.order, { transactionId: s.rec.tid, state: "FAILED", amount: String(s.rec.amount) });
+  check("FAILED: transaction_id هم به کاربر نشان داده می‌شود", new URL(loc(r)).searchParams.get("tid") === s.rec.tid, loc(r));
+  check("جستجو، سفارش ناموفق/pending را هم پیدا می‌کند", (await listSnappOrders(env, 10, s.rec.tid)).length === 1);
   check("state=FAILED ⇒ pay=cancel و رکورد failed، بدون پلن", loc(r).includes("pay=cancel") && (await state(s.order)) === "failed" && !(await getActiveSub(env, u.id)));
 }
 { // مغایرت مبلغ
@@ -193,6 +205,7 @@ check("اسنپ‌پی در لیست درگاه‌ها", payGateways(env).some((
 { // transactionId اشتباه
   const u = mkUser(); const s = await start(u); gatewayPay(s.rec);
   const r = await cb(s.order, { transactionId: "sxxxxxxxxx", state: "OK", amount: String(s.rec.amount) });
+  check("transactionId نامطابق ⇒ tid جعلی نمایش داده نمی‌شود", !new URL(loc(r)).searchParams.has("tid"), loc(r));
   check("transactionId نامطابق ⇒ رد", loc(r).includes("pay=fail") && !(await getActiveSub(env, u.id)));
 }
 { // cron: callback هرگز نرسید

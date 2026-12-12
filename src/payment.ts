@@ -927,7 +927,9 @@ async function snapFinalize(env: Env, rec: PayRecord, order: string): Promise<Sn
 
 /** POST /api/pay/callback/snapppay/<سفارش> — بازگشت کاربر از اسنپ‌پی (فرم: transactionId, state, amount). نتیجه از Get Payment Status گرفته می‌شود؛ state فقط تعیین می‌کند verify را شروع کنیم یا نه. */
 export async function snapppayCallback(env: Env, req: Request, url: URL): Promise<Response> {
-  const go = (q: string) => Response.redirect(`${url.origin}/?${q}`, 303);
+  // transactionId اسنپ‌پی (همان مقدار پارامتر بازگشتی) در همه‌ی حالت‌ها به صفحه‌ی نتیجه می‌رود تا به کاربر نشان داده شود؛ فقط وقتی با رکورد همین سفارش یکی باشد
+  let shownTid = "";
+  const go = (q: string) => Response.redirect(`${url.origin}/?${q}${shownTid ? `&tid=${encodeURIComponent(shownTid)}` : ""}`, 303);
   const order = url.pathname.split("/").pop() ?? "";
   if (!ORDER_RE.test(order) || !snapEnabled(env)) return go("pay=fail");
 
@@ -940,6 +942,7 @@ export async function snapppayCallback(env: Env, req: Request, url: URL): Promis
 
   const rec = (await env.KV.get(`pay:${order}`, "json")) as PayRecord | null;
   if (!rec || rec.gw !== "snapppay" || !rec.ptoken || !rec.tid || field("transactionId") !== rec.tid) return go("pay=fail"); // transactionId باید همان تراکنشِ ساخته‌شده برای همین سفارش باشد
+  shownTid = rec.tid;
   const okQ = `pay=ok&n=${rec.count}${rec.plan ? `&p=${encodeURIComponent(rec.plan)}` : ""}`;
   if (rec.state === "paid") return go(okQ);
   if (rec.state === "canceled") return go("pay=fail");
@@ -1055,12 +1058,23 @@ export async function snapppayUpdateOrder(env: Env, order: string, newToman: num
   return { ok: true, msg: `مبلغ سفارش از ${cur.toLocaleString("en-US")} به ${newToman.toLocaleString("en-US")} تومان کاهش یافت.` };
 }
 
-/** فهرست سفارش‌های اسنپ‌پی برای پنل مدیر (جدیدترین اول) */
-export async function listSnappOrders(env: Env, limit = 40): Promise<(PayRecord & { order: string })[]> {
+/**
+ * فهرست سفارش‌های اسنپ‌پی برای پنل مدیر (جدیدترین اول).
+ * بدون q: فقط پرداخت‌شده و کنسل‌شده. با q (جستجو): بر اساس شماره‌ی تراکنش اسنپ‌پی (transactionId) یا شماره‌ی سفارش خودمان، در همه‌ی وضعیت‌ها (pending/failed هم).
+ */
+export async function listSnappOrders(env: Env, limit = 40, q = ""): Promise<(PayRecord & { order: string })[]> {
   await env.KV.ready();
-  const rs = (await env.DB.prepare(
-    "SELECT k, v FROM kv WHERE k >= ?1 AND k < ?2 AND (exp IS NULL OR exp > ?3) AND json_extract(v,'$.gw')='snapppay' AND json_extract(v,'$.state') IN ('paid','canceled') ORDER BY json_extract(v,'$.t') DESC LIMIT ?4")
-    .bind("pay:", "pay:\u{10FFFF}", Math.floor(Date.now() / 1000), limit).all<{ k: string; v: string }>()).results ?? [];
+  const term = q.trim().slice(0, 64);
+  const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+  const rs = (await (term
+    ? env.DB.prepare(
+      "SELECT k, v FROM kv WHERE k >= ?1 AND k < ?2 AND (exp IS NULL OR exp > ?3) AND json_extract(v,'$.gw')='snapppay' " +
+      "AND (LOWER(json_extract(v,'$.tid')) LIKE LOWER(?5) ESCAPE '\\' OR k LIKE ?5 ESCAPE '\\') ORDER BY json_extract(v,'$.t') DESC LIMIT ?4")
+      .bind("pay:", "pay:\u{10FFFF}", Math.floor(Date.now() / 1000), limit, like)
+    : env.DB.prepare(
+      "SELECT k, v FROM kv WHERE k >= ?1 AND k < ?2 AND (exp IS NULL OR exp > ?3) AND json_extract(v,'$.gw')='snapppay' AND json_extract(v,'$.state') IN ('paid','canceled') ORDER BY json_extract(v,'$.t') DESC LIMIT ?4")
+      .bind("pay:", "pay:\u{10FFFF}", Math.floor(Date.now() / 1000), limit)
+  ).all<{ k: string; v: string }>()).results ?? [];
   const out: (PayRecord & { order: string })[] = [];
   for (const r of rs) { try { out.push({ ...(JSON.parse(r.v) as PayRecord), order: r.k.slice(4) }); } catch { /* رکورد خراب */ } }
   return out;

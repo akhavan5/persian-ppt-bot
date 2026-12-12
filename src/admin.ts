@@ -135,7 +135,7 @@ async function identify(env: Env, id: Uid): Promise<Ident> {
 const cardId = (i: Ident): Uid => i.tgId ?? (i.webId as string);
 
 // ---------- ورودی متنی منتظر (جستجو، اعتبار دلخواه، پیام به کاربر، پیام همگانی) ----------
-type Pending = { k: "search" } | { k: "bc" } | { k: "cr"; id: Uid } | { k: "msg"; id: Uid } | { k: "ver"; s: StoreId | "all" } | { k: "pushw" } | { k: "wpushw" } | { k: "sr"; uid: string } | { k: "spu"; order: string };
+type Pending = { k: "search" } | { k: "bc" } | { k: "cr"; id: Uid } | { k: "msg"; id: Uid } | { k: "ver"; s: StoreId | "all" } | { k: "pushw" } | { k: "wpushw" } | { k: "sr"; uid: string } | { k: "spu"; order: string } | { k: "sps" };
 const inKey = (adminId: number) => `adm:in:${adminId}`;
 const setInput = (env: Env, adminId: number, p: Pending) => env.KV.put(inKey(adminId), JSON.stringify(p), { expirationTtl: 600 });
 const clearInput = (env: Env, adminId: number) => env.KV.delete(inKey(adminId));
@@ -726,12 +726,23 @@ const snapTxt = (st?: string) => (st ? (SNAP_ST[st.toUpperCase()] ?? esc(st)) : 
 async function snappListScreen(env: Env, page: number, note = ""): Promise<Screen> {
   const all = await listSnappOrders(env, 60);
   const slice = all.slice(page * PAGE, page * PAGE + PAGE);
-  const back = [cb("🔄 تازه‌سازی", `ad:sp:l:${page}`), cb("💰 پرداخت‌ها", "ad:pm:s:0"), ...backHome];
+  const back = [cb("🔎 جستجو با شماره تراکنش", "ad:sp:s"), cb("🔄 تازه‌سازی", `ad:sp:l:${page}`), cb("💰 پرداخت‌ها", "ad:pm:s:0"), ...backHome];
   return {
     text: `🅢 <b>سفارش‌های اسنپ‌پی</b> (پرداخت‌شده و کنسل‌شده)\nکل: ${fa(all.length)}\n${note ? `\n${note}\n` : ""}\n` +
       (slice.length ? slice.map((r, i) => `${fa(page * PAGE + i + 1)}. ${r.state === "canceled" ? "🚫" : "✅"} <b>${esc(planLabel(r.plan ?? null))}</b> · ${money(r.toman ?? Math.round(r.amount / 10))} تومان · ${fmtTime(r.t)}\n    🧾 <code>${esc(r.order)}</code>${r.upd?.length ? " · ✏️ آپدیت‌شده" : ""}`).join("\n\n") : "هنوز سفارشی ثبت نشده است.") +
       "\n\n<i>برای کنسل یا کاهش مبلغ، سفارش را باز کن.</i>",
     kb: [...slice.map((r, i) => [cb(`${fa(page * PAGE + i + 1)}. ${planLabel(r.plan ?? null)} · ${money(r.toman ?? Math.round(r.amount / 10))}`, `ad:sp:v:${r.order}`)]), pager("ad:sp:l", page, (page + 1) * PAGE < all.length), back].filter((r) => r.length),
+  };
+}
+
+/** جستجوی سفارش اسنپ‌پی با شماره‌ی تراکنش (transactionId) یا شماره‌ی سفارش؛ همه‌ی وضعیت‌ها */
+async function snappSearchScreen(env: Env, q: string): Promise<Screen> {
+  const found = await listSnappOrders(env, 8, q);
+  const stLbl = (s: string) => (s === "paid" ? "✅" : s === "canceled" ? "🚫" : s === "pending" ? "⏳" : "✖️");
+  return {
+    text: `🔎 <b>جستجوی اسنپ‌پی:</b> <code>${esc(q.slice(0, 64))}</code>\nنتیجه: ${fa(found.length)}\n\n` +
+      (found.length ? found.map((r) => `${stLbl(r.state)} <b>${esc(planLabel(r.plan ?? null))}</b> · ${money(r.toman ?? Math.round(r.amount / 10))} تومان · ${fmtTime(r.t)}\n    🔖 <code>${esc(r.tid ?? "—")}</code>\n    🧾 <code>${esc(r.order)}</code>`).join("\n\n") : "سفارشی با این شماره پیدا نشد."),
+    kb: [...found.map((r) => [cb(`${stLbl(r.state)} ${r.tid ?? r.order}`, `ad:sp:v:${r.order}`)]), [cb("🔎 جستجوی دیگر", "ad:sp:s"), cb("🔙 فهرست", "ad:sp:l:0")], backHome],
   };
 }
 
@@ -1250,6 +1261,13 @@ export async function handleAdminInput(env: Env, chatId: number, adminId: number
     return true;
   }
 
+  if (p.k === "sps") {
+    const q = toEn(text).trim();
+    if (!q || q.length > 64) { await setInput(env, adminId, p); await sendMessage(env, chatId, "شماره‌ی تراکنش (transaction_id) را بفرست؛ حداکثر ۶۴ نویسه. یا /cancel."); return true; }
+    await sendScreen(env, chatId, await snappSearchScreen(env, q));
+    return true;
+  }
+
   if (p.k === "spu") {
     const rec = await loadSnappRec(env, p.order);
     const cur = rec ? (rec.toman ?? Math.round(rec.amount / 10)) : 0;
@@ -1361,6 +1379,7 @@ export async function handlePanelCallback(env: Env, cq: any) {
         const act = parts[2], arg = parts[3] ?? "", extra = parts[4] ?? "";
         if (act === "l") return await show(await snappListScreen(env, Math.max(0, Math.min(2000, Number(arg) || 0))));
         if (act === "v") return await show(await snappOrderScreen(env, arg));
+        if (act === "s") return await prompt({ k: "sps" }, "🔎 <b>جستجوی سفارش اسنپ‌پی</b>\n\nشماره‌ی تراکنش اسنپ‌پی (<code>transaction_id</code>) یا شماره‌ی سفارش را بفرست (بخشی از آن هم کافی است).", "ad:sp:l:0");
         if (act === "c") return await show({
           text: `❌ <b>کنسل سفارش اسنپ‌پی؟</b>\n\n🧾 <code>${esc(arg)}</code>\n\n⚠️ برگشت‌ناپذیر است: سفارش در اسنپ‌پی لغو و اقساط کاربر برگردانده می‌شود. پیش از ادامه مطمئن شو کاربر طبق قانون شما حق لغو دارد.\nاشتراک کاربر چه شود؟`,
           kb: [[cb("❌ کنسل + برداشتن اشتراک", `ad:sp:cy:${arg}:1`)], [cb("❌ فقط کنسل سفارش (اشتراک بماند)", `ad:sp:cy:${arg}:0`)], [cb("↩️ انصراف", `ad:sp:v:${arg}`)]],
