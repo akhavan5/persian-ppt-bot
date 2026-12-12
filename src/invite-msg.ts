@@ -26,12 +26,28 @@ export const eitaaInviteLink = (env: Env, id: RefId) => { const l = eitaaLink(en
 const botNames = new Map<string, string>();
 const envOf = (env: Env, plat: "tg" | "bale" | "rubika" | "splus"): Env =>
   plat === "tg" ? (env.PLATFORM ? { ...env, PLATFORM: undefined } : env) : env.PLATFORM === plat ? env : { ...env, PLATFORM: plat };
-/** نام کاربری ربات پلتفرم (بدون @)؛ ناموفق = "" */
+/** نام کاربری ربات پلتفرم (بدون @)؛ ناموفق = "".
+ *  اصلاح کندی /api/me: قبلاً getMe تا ۳۰ ثانیه منتظر می‌ماند و خطا کش نمی‌شد؛ الان سقف ۳ ثانیه و نتیجه (موفق ۷ روز، ناموفق ۱۰ دقیقه) در KV کش می‌شود. */
 export async function botUsername(env: Env, plat: "tg" | "bale" | "rubika" | "splus"): Promise<string> {
   const hit = botNames.get(plat);
   if (hit) return hit;
-  const name = String((await tg<{ username?: string }>(envOf(env, plat), "getMe").catch(() => ({ username: "" }))).username ?? "");
+  const key = `botname:${plat}`;
+  const cached = await env.KV.get(key).catch(() => null);
+  if (cached) { // "-" یعنی اخیراً ناموفق بوده؛ تا ۱۰ دقیقه دوباره امتحان نمی‌کنیم
+    if (cached !== "-") botNames.set(plat, cached);
+    return cached === "-" ? "" : cached;
+  }
+  const t0 = Date.now();
+  let timedOut = false;
+  let why = "";
+  const name = await Promise.race([
+    tg<{ username?: string }>(envOf(env, plat), "getMe").then((r) => String(r.username ?? "")),
+    new Promise<string>((res) => setTimeout(() => { timedOut = true; res(""); }, 3000)),
+  ]).catch((e) => { why = String(e).slice(0, 160); return ""; });
+  // TEMP-DIAG: لاگ موقت برای داشبورد Cloudflare (Workers → persian-ppt-bot → Observability/Logs؛ جستجوی «[getMe]»). بعد از پیدا شدن پیام‌رسان مشکل‌دار می‌شود حذفش کرد.
+  console.warn(`[getMe] ${plat} ${name ? "OK" : timedOut ? "TIMEOUT>3s" : "FAILED"} ${Date.now() - t0}ms ${why}`.trim());
   if (name) botNames.set(plat, name);
+  await env.KV.put(key, name || "-", { expirationTtl: name ? 7 * 86400 : 600 }).catch(() => {});
   return name;
 }
 
