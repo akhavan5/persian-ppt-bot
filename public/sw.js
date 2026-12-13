@@ -64,15 +64,19 @@ self.addEventListener("push", (e) => {
   );
 });
 
+// لینک پوش می‌تواند هر سایت https باشد (پوش فقط از پنل مدیر فرستاده می‌شود)؛ http و بقیه‌ی پروتکل‌ها (javascript:، data: و...) به صفحه‌ی اصلی می‌روند.
+const extOk = (u) => u.protocol === "https:";
+
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   let target = new URL("/", self.location.origin);
   try {
     const u = new URL((e.notification.data && e.notification.data.url) || "/", self.location.origin);
-    if (u.origin === self.location.origin) target = u; // فقط همین سایت
+    if (u.origin === self.location.origin || extOk(u)) target = u;
   } catch { /* آدرس نامعتبر: صفحه‌ی اصلی */ }
   e.waitUntil(
     (async () => {
+      if (target.origin !== self.location.origin) { await self.clients.openWindow(target.href); return; } // سایت بیرونی: همیشه در تب تازه
       const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       const w = wins.find((c) => new URL(c.url).origin === self.location.origin);
       if (w) { await w.focus(); if (w.navigate && new URL(w.url).pathname !== target.pathname) await w.navigate(target.href).catch(() => {}); return; }
