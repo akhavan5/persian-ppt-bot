@@ -999,14 +999,21 @@ async function pushScreen(env: Env, chatId: number, head = ""): Promise<Screen> 
 
 // ---------- پوش وب (PWA/مرورگر): شمارنده و ارسال همگانی ----------
 const wpDraftKey = (chatId: number) => `webpush:draft:${chatId}`;
+/** پیش‌نویس پوش وب در KV به‌صورت JSON ذخیره می‌شود ({title, body, url?}) نه متنِ «عنوان | متن | لینک»؛ پس باید با JSON.parse خوانده شود (parsePushDraft فقط برای متنِ تایپ‌شده‌ی مدیر است) */
+async function readWpDraft(env: Env, chatId: number): Promise<{ title: string; body: string; url?: string } | null> {
+  try {
+    const raw = await env.KV.get(wpDraftKey(chatId));
+    const d = raw ? JSON.parse(raw) : null;
+    return d && typeof d.title === "string" && typeof d.body === "string" && d.title && d.body ? { title: d.title, body: d.body, ...(typeof d.url === "string" && d.url ? { url: d.url } : {}) } : null;
+  } catch { return null; }
+}
 async function webPushScreen(env: Env, chatId: number, head = ""): Promise<Screen> {
   const top = head ? head + "\n\n" : "";
   const back = [cb("🔙 اپ اندروید/iOS", "ad:ap"), ...backHome];
   if (!webPushEnabled(env)) return { text: `${top}⚠️ پوش وب فعال نیست: <code>VAPID_PUBLIC_KEY</code> و <code>VAPID_PRIVATE_KEY</code> تنظیم نشده‌اند (ساخت: <code>npx tsx scripts/vapid-keys.ts</code>).`, kb: [back] };
   const c = await webPushCounts(env).catch(() => null);
   const stat = c ? `👥 مشترک: <b>${fa(c.accounts)}</b> حساب · ${fa(c.devices)} دستگاه` : "👥 شمارش مشترک‌ها ممکن نشد.";
-  const raw = await env.KV.get(wpDraftKey(chatId)).catch(() => null);
-  const draft = raw ? parsePushDraft(raw) : null;
+  const draft = await readWpDraft(env, chatId);
   if (!draft) {
     return { text: `${top}🔔 <b>پوش وب</b>\n${stat}\n\nپیش‌نویسی نیست. با «✍️ نوشتن» متن را بنویس؛ پیش‌نمایش را می‌بینی و با دکمه تایید می‌کنی.\n<i>به همه‌ی حساب‌های دارای اشتراک (تا ۳ دستگاه‌ی تازه‌تر هر حساب) فرستاده می‌شود.</i>`, kb: [[cb("✍️ نوشتن پوش", "ad:ww")], [cb("🔄 تازه‌سازی", "ad:wq")], back] };
   }
@@ -1461,8 +1468,7 @@ export async function handlePanelCallback(env: Env, cq: any) {
       case "wc": await env.KV.delete(wpDraftKey(chatId)); return await show(await webPushScreen(env, chatId, "🗑 پیش‌نویس حذف شد."));
       case "ws": {
         if (!webPushEnabled(env)) return await show(await webPushScreen(env, chatId));
-        const raw = await env.KV.get(wpDraftKey(chatId));
-        const draft = raw ? parsePushDraft(raw) : null;
+        const draft = await readWpDraft(env, chatId);
         if (!draft) return await show(await webPushScreen(env, chatId, "⌛️ پیش‌نویس منقضی شده است؛ دوباره بنویس."));
         await env.KV.delete(wpDraftKey(chatId)); // جلوگیری از ارسال دوباره با دو بار زدن دکمه
         const wmsg: WebPushMsg = { ...draft, tag: "promo" };
