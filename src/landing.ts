@@ -79,7 +79,7 @@ export const MEDIAAD_BESIDE_YEKTANET_SLOTS = `<div id="mediaad-Rly2g" ></div> <d
 export const MEDIAAD_HERO_SLOT = `<div id="mediaad-rm4mJ" ></div>`;
 
 /** جایگاه تبلیغ مدیاد؛ زیر بخش‌های محتوایی. شناسه را تغییر ندهید. */
-export const MEDIAAD_CONTENT_SLOT = `<div id="mediaad-X2V5O" ></div>`;
+export const MEDIAAD_CONTENT_SLOT = `<div style="text-align:center;margin:16px 0"><a href="https://1xai.ir/?utm_source=pptsaz&amp;utm_medium=banner&amp;utm_campaign=grant7" target="_blank" rel="noopener"><img src="/img/1xai-728x90.png" srcset="/img/1xai-728x90.png 1x, /img/1xai-728x90-2x.png 2x" width="728" height="90" alt="1xAi؛ همهٔ هوش‌های مصنوعی در یک‌جا" loading="lazy" decoding="async" style="max-width:100%;height:auto;border-radius:8px"></a></div>`;
 
 /** جایگاه تبلیغ چسبان مدیاد؛ خودش جای نمایش را پیدا می‌کند، فقط یک‌بار در هر صفحه (قبل از فوتر). شناسه را تغییر ندهید. */
 export const MEDIAAD_STICKY_SLOT = `<div id="mediaad-3e9jx" ></div>
