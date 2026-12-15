@@ -7,7 +7,7 @@ import { ap, AP_ERR, BASE as AQAYE_BASE, TRANSID_RE, isSandbox as aqayeSandbox }
 import { SNAP_ERR, snapCancel, snapEligible, snapEnabled, snapGetToken, snapMobile, snapSettle, snapStatus, snapUpdate, snapVerify, type SnapCart } from "./snapppay";
 
 /**
- * پلن‌های ماهانه (price: هزار تومان): پلاس ۱۴۹۰ (۵ اعتبار) و پرو ۲۷۴۰ (۱۱ اعتبار). هر پلن ۳۰ روز اعتبار دارد و تمدید خودکار ندارد.
+ * پلن‌های ماهانه (price: هزار تومان): پلاس ۱۷۹۰ (۵ اعتبار) و پرو ۳۳۴۰ (۱۱ اعتبار). هر پلن ۳۰ روز اعتبار دارد و تمدید خودکار ندارد.
  * مدل‌های کلودفلر برای همه رایگان است؛ مدل‌های ویژه‌ی ارائه‌دهنده‌ی دوم (EXTRA_LLM_*) فقط برای دارندگان پلن فعال است. پلن‌ها اعتبار می‌فروشند و سقف اسلاید هر ارائه را بالا می‌برند
  * (رایگان ۶، پلاس ۲۰، پرو ۳۵ اسلاید) و تعداد تصویر هر ارائه را (رایگان ۱، پلاس ۳، پرو ۶).
  */
@@ -22,8 +22,8 @@ export const offPctOf = (price: number): number => Math.round((1 - price / oldPr
 
 const planOf = (p: Omit<Plan, "oldPrice" | "off">): Plan => ({ ...p, oldPrice: oldPriceOf(p.price), off: offPctOf(p.price) });
 export const PLANS: Plan[] = [
-  planOf({ id: "plus", name: "پلاس", price: 1490, credits: 5, days: 30, maxSlides: PLAN_MAX_SLIDES.plus, maxImages: PLAN_MAX_IMAGES.plus }),
-  planOf({ id: "pro", name: "پرو", price: 2740, credits: 11, days: 30, maxSlides: PLAN_MAX_SLIDES.pro, maxImages: PLAN_MAX_IMAGES.pro }),
+  planOf({ id: "plus", name: "پلاس", price: 1790, credits: 5, days: 30, maxSlides: PLAN_MAX_SLIDES.plus, maxImages: PLAN_MAX_IMAGES.plus }),
+  planOf({ id: "pro", name: "پرو", price: 3340, credits: 11, days: 30, maxSlides: PLAN_MAX_SLIDES.pro, maxImages: PLAN_MAX_IMAGES.pro }),
 ];
 
 /**
