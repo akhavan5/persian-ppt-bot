@@ -1,7 +1,6 @@
-/** ارسال ایمیل با Resend (https://resend.com/docs/api-reference/emails/send-email) و Brevo.
- *  اگر هر دو کلید تنظیم باشند ارسال یکی در میان بین Resend و Brevo پخش می‌شود؛ اگر یکی خطا داد همان ایمیل با دیگری (سالم) می‌رود.
- *  اگر سهمیه‌ی Resend پر شد، ۱۵ دقیقه همه با Brevo می‌روند و بعد دوباره Resend وارد چرخه می‌شود. با یک کلید فقط همان سرویس استفاده می‌شود.
- *  بدون هیچ‌کدام از کلیدها هیچ ایمیلی فرستاده نمی‌شود و بقیه‌ی برنامه بدون تغییر کار می‌کند.
+/** ارسال ایمیل با Brevo (اولویت اول) و Resend (پشتیبان؛ https://resend.com/docs/api-reference/emails/send-email).
+ *  همیشه اول Brevo؛ اگر خطا داد یا سهمیه‌اش تمام شد، همان ایمیل با Resend می‌رود و در حالت سهمیه/دسترسی ۱۵ دقیقه مستقیم Resend استفاده می‌شود.
+ *  با یک کلید فقط همان سرویس استفاده می‌شود. بدون هیچ‌کدام از کلیدها ایمیلی فرستاده نمی‌شود.
  *  ارسال هرگز نباید ثبت‌نام یا پرداخت را خراب کند؛ پس خطاها فقط لاگ می‌شوند و false برمی‌گردد. */
 import type { Env } from "./env";
 import { b64encode } from "./b64";
@@ -32,8 +31,8 @@ function fromAddress(env: Env): string {
   return `${BRAND} <info@${new URL(siteOf(env)).hostname}>`;
 }
 
-const RESEND_BLOCK_KEY = "mail:resend-block";
-const RESEND_BLOCK_TTL = 900; // ثانیه؛ بعد از آن اولین ایمیل دوباره سراغ Resend می‌رود
+const BREVO_BLOCK_KEY = "mail:brevo-block";
+const BREVO_BLOCK_TTL = 900; // ثانیه؛ وقتی سهمیه/دسترسی Brevo مشکل دارد تا این مدت همه‌ی ایمیل‌ها مستقیم با Resend می‌روند، بعد دوباره اول Brevo
 
 interface Sent { ok: boolean; /** سهمیه‌ی روزانه/ماهانه تمام شده */ quota?: boolean; /** خطای درخواست (بدنه‌ی ناقص/آدرس نامعتبر): سرویس دوم هم رد می‌کند */ bad?: boolean }
 
@@ -74,7 +73,7 @@ function parseFrom(from: string): { name?: string; email: string } {
   return mt ? { ...(mt[1] ? { name: mt[1].replace(/^"|"$/g, "") } : {}), email: mt[2] } : { email: from.trim() };
 }
 
-async function viaBrevo(env: Env, m: EmailMsg): Promise<boolean> {
+async function viaBrevo(env: Env, m: EmailMsg): Promise<Sent> {
   try {
     const r = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
@@ -91,46 +90,31 @@ async function viaBrevo(env: Env, m: EmailMsg): Promise<boolean> {
       }),
       signal: AbortSignal.timeout(m.attachments?.length ? 25000 : 6000),
     });
-    if (!r.ok) {
-      console.error("brevo", r.status, (await r.text().catch(() => "")).slice(0, 300));
-      return false;
-    }
-    console.log("email sent via brevo", m.tag ?? "");
-    return true;
+    if (r.ok) { console.log("email sent via brevo", m.tag ?? ""); return { ok: true }; }
+    const body = (await r.text().catch(() => "")).slice(0, 300);
+    console.error("brevo", r.status, body);
+    // سهمیه‌ی روزانه تمام شد (۴۰۲/۴۲۹) یا کلید/دسترسی مشکل دارد (۴۰۱/۴۰۳): چند دقیقه کنار می‌ماند تا هر ایمیل بی‌دلیل منتظر خطای Brevo نشود
+    return { ok: false, quota: r.status === 402 || r.status === 429 || r.status === 401 || r.status === 403 };
   } catch (e) {
     console.error("brevo", e);
-    return false;
+    return { ok: false };
   }
 }
-
-// شمارنده‌ی نوبت (در حافظه‌ی همین isolate، بدون هزینه‌ی KV)؛ شروع تصادفی تا isolateهای جدید همه با Resend شروع نکنند
-let turn = Math.random() < 0.5 ? 0 : 1;
 
 export async function sendEmail(env: Env, m: EmailMsg): Promise<boolean> {
   if (!emailEnabled(env)) return false;
   const hasResend = !!env.RESEND_API_KEY?.trim(), hasBrevo = !!env.BREVO_API_KEY?.trim();
   if (!hasBrevo) return (await viaResend(env, m)).ok;
-  if (!hasResend) return viaBrevo(env, m);
+  if (!hasResend) return (await viaBrevo(env, m)).ok;
 
-  // هر دو فعال‌اند: یکی در میان؛ Resend تا وقتی سهمیه‌اش پر شده کنار می‌ماند و همه‌ی ایمیل‌ها با Brevo می‌روند
-  const blocked = !!(await env.KV.get(RESEND_BLOCK_KEY).catch(() => null));
-  const first: "resend" | "brevo" = blocked ? "brevo" : (turn++ % 2 === 0 ? "resend" : "brevo");
-
-  const tryResend = async (): Promise<Sent> => {
-    const r = await viaResend(env, m);
-    if (!r.ok && r.quota) await env.KV.put(RESEND_BLOCK_KEY, "1", { expirationTtl: RESEND_BLOCK_TTL }).catch(() => {});
-    return r;
-  };
-
-  if (first === "resend") {
-    const r = await tryResend();
+  // اول همیشه Brevo؛ اگر خطا داد یا سهمیه‌اش تمام شد همان ایمیل با Resend می‌رود
+  const blocked = !!(await env.KV.get(BREVO_BLOCK_KEY).catch(() => null));
+  if (!blocked) {
+    const r = await viaBrevo(env, m);
     if (r.ok) return true;
-    if (r.bad) return false;          // درخواست ناقص/آدرس نامعتبر: سرویس دوم هم رد می‌کند
-    return viaBrevo(env, m);           // خطا ⇒ همان ایمیل با سرویس سالم
+    if (r.quota) await env.KV.put(BREVO_BLOCK_KEY, "1", { expirationTtl: BREVO_BLOCK_TTL }).catch(() => {});
   }
-  if (await viaBrevo(env, m)) return true;
-  if (blocked) return false;           // Resend هنوز در سهمیه‌ی پر است
-  return (await tryResend()).ok;       // Brevo خطا داد ⇒ Resend
+  return (await viaResend(env, m)).ok;
 }
 
 /** بایت‌ها → base64 (تکه‌تکه تا حافظه‌ی رشته‌ی میانی بزرگ نشود) */
