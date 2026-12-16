@@ -101,15 +101,40 @@ async function viaBrevo(env: Env, m: EmailMsg): Promise<Sent> {
   }
 }
 
+
+/** Brevo ایمیل را با ۲۰۱ «می‌پذیرد» و کمبود اعتبار را بعداً فقط در لاگ خودش می‌نویسد («insufficient credits»)؛ پس از خطای API قابل تشخیص نیست.
+ *  اعتبار ارسال را از GET /v3/account می‌خوانیم (نتیجه ۵ دقیقه در KV می‌ماند)؛ اگر صفر بود ۱۰ دقیقه همه‌ی ایمیل‌ها با Resend می‌روند.
+ *  اگر پاسخ خوانده نشد یا ساختارش فرق داشت، مثل قبل فرض می‌کنیم اعتبار هست (هیچ‌وقت ارسال را متوقف نمی‌کند). */
+const BREVO_NOCREDIT_KEY = "mail:brevo-nocredit", BREVO_CREDIT_OK_KEY = "mail:brevo-credit-ok";
+async function brevoHasCredits(env: Env): Promise<boolean> {
+  try {
+    if (await env.KV.get(BREVO_NOCREDIT_KEY)) return false;
+    if (await env.KV.get(BREVO_CREDIT_OK_KEY)) return true;
+    const r = await fetch("https://api.brevo.com/v3/account", { headers: { "api-key": env.BREVO_API_KEY!.trim(), accept: "application/json" }, signal: AbortSignal.timeout(4000) });
+    if (!r.ok) return true;
+    const j = (await r.json()) as { plan?: { type?: string; creditsType?: string; credits?: number }[] };
+    const sends = (j.plan ?? []).filter((x) => /send/i.test(x.creditsType ?? "") && typeof x.credits === "number");
+    if (sends.length && sends.every((x) => (x.credits as number) <= 0)) {
+      console.error("brevo no credits", JSON.stringify(sends));
+      await env.KV.put(BREVO_NOCREDIT_KEY, "1", { expirationTtl: 600 }).catch(() => {});
+      return false;
+    }
+    await env.KV.put(BREVO_CREDIT_OK_KEY, "1", { expirationTtl: 300 }).catch(() => {});
+  } catch (e) {
+    console.error("brevo credits check", String(e).slice(0, 150));
+  }
+  return true;
+}
+
 export async function sendEmail(env: Env, m: EmailMsg): Promise<boolean> {
   if (!emailEnabled(env)) return false;
   const hasResend = !!env.RESEND_API_KEY?.trim(), hasBrevo = !!env.BREVO_API_KEY?.trim();
   if (!hasBrevo) return (await viaResend(env, m)).ok;
-  if (!hasResend) return (await viaBrevo(env, m)).ok;
+  if (!hasResend) return (await viaBrevo(env, m)).ok; // فقط Brevo: بدون جایگزین، پس بررسی اعتبار لازم نیست
 
   // اول همیشه Brevo؛ اگر خطا داد یا سهمیه‌اش تمام شد همان ایمیل با Resend می‌رود
   const blocked = !!(await env.KV.get(BREVO_BLOCK_KEY).catch(() => null));
-  if (!blocked) {
+  if (!blocked && await brevoHasCredits(env)) {
     const r = await viaBrevo(env, m);
     if (r.ok) return true;
     if (r.quota) await env.KV.put(BREVO_BLOCK_KEY, "1", { expirationTtl: BREVO_BLOCK_TTL }).catch(() => {});
