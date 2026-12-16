@@ -247,9 +247,9 @@ export async function toolsDlLink(env: Env, user: WebUser, body: Record<string, 
     const id = typeof body?.id === "string" ? body.id : "";
     if (!/^[\w-]{1,100}$/.test(id) || !id.startsWith(`${user.id}-tool-`)) return err("فایل پیدا نشد.", 404);
     const key = kind === "audio" ? toolAudioKey(String(user.id), id) : toolFileKey(String(user.id), id);
-    const s = (await env.FILES.get(key, "stream")) as ReadableStream | null;
+    // FILES = BlobStore (نه KV خالص): فقط "text" و "arrayBuffer" را می‌شناسد؛ "stream" رشته برمی‌گرداند و s.cancel خطا می‌داد
+    const s = (await env.FILES.get(key, "arrayBuffer")) as ArrayBuffer | null;
     if (!s) return err("فایل منقضی شد؛ دوباره بساز.", 404);
-    await s.cancel().catch(() => {});
     name = safeDlName(body?.name, kind === "audio" ? "speech.mp3" : "file");
     payload = { u: String(user.id), k: kind, i: id, n: name };
   }
