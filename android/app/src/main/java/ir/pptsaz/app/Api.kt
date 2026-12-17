@@ -467,11 +467,15 @@ object Api {
     fun previewUrl(id: String): String = "$BASE/api/files/" + Uri.encode(id) + "/preview"
 
     /** پیش‌نمایش را سرور به‌صورت صفحه‌ی HTML می‌سازد؛ برای نمایش، نشست اپ را به WebView می‌دهیم. */
-    fun syncCookiesToWebView() {
+    /** false = WebView روی این گوشی در دسترس نیست (نصب‌نبودن/غیرفعال‌بودن/در حال به‌روزرسانی Android System WebView، مثلاً گوشی‌های هواوی بدون سرویس گوگل)؛ هرگز کرش نمی‌کند. */
+    fun syncCookiesToWebView(): Boolean = try {
         val cm = CookieManager.getInstance()
         cm.setAcceptCookie(true)
         jar.loadForRequest(BASE.toHttpUrl()).forEach { cm.setCookie(BASE, it.toString()) }
         cm.flush()
+        true
+    } catch (_: Throwable) {
+        false
     }
 
     /** تصویر پوستر را می‌گیرد (برای نمایش در اپ، با کاهش اندازه‌ی مناسب). */

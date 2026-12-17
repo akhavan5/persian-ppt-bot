@@ -1932,12 +1932,31 @@ fun PosterDialog(id: String, vm: AppViewModel) {
  */
 @Composable
 fun PreviewDialog(id: String, vm: AppViewModel) {
-    val url = remember(id) {
-        Api.syncCookiesToWebView()
-        Api.previewUrl(id)
-    }
+    // اگر WebView روی گوشی نباشد (یا خراب باشد) اپ کرش نمی‌کند و پیام راهنما نشان می‌دهد
+    var webOk by remember(id) { mutableStateOf(Api.syncCookiesToWebView()) }
+    val url = remember(id) { Api.previewUrl(id) }
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    if (!webOk) {
+        Dialog(onDismissRequest = { vm.closeViewer() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            Column(Modifier.fillMaxSize().background(cs.background).systemBarsPadding()) {
+                Row(Modifier.fillMaxWidth().background(cs.surface).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { vm.closeViewer() }) { AppIcon(AppIcons.Close, tint = cs.onSurface, description = "بستن پیش‌نمایش") }
+                    Text("پیش‌نمایش اسلایدها", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                }
+                HorizontalDivider(color = cs.outlineVariant)
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    EmptyState(
+                        AppIcons.Warning, "پیش‌نمایش در این گوشی باز نمی‌شود",
+                        "مؤلفه‌ی «Android System WebView» (یا Chrome) روی گوشی شما نصب یا فعال نیست. آن را نصب/به‌روزرسانی کنید و دوباره تلاش کنید؛ فایل PPTX را هم می‌توانید مستقیم دانلود کنید.",
+                        "تلاش دوباره",
+                        { webOk = Api.syncCookiesToWebView() },
+                    )
+                }
+            }
+        }
+        return
+    }
     var web by remember { mutableStateOf<WebView?>(null) }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
