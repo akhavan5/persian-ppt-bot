@@ -62,8 +62,8 @@ enum DemoData {
         s.images = true
         m.settings = s
         m.plans = [
-            PlanInfo(id: "plus", name: "پلاس", price: 1990, credits: 5, days: 30, maxSlides: 20, maxImages: 4, url: "", oldPrice: 2086, off: 29),
-            PlanInfo(id: "pro", name: "پرو", price: 3740, credits: 11, days: 30, maxSlides: 35, maxImages: 7, url: "", oldPrice: 3836, off: 29)
+            PlanInfo(id: "plus", name: "پلاس", price: 2490, credits: 5, days: 30, maxSlides: 20, maxImages: 4, url: "", oldPrice: 3486, off: 29),
+            PlanInfo(id: "pro", name: "پرو", price: 4740, credits: 11, days: 30, maxSlides: 35, maxImages: 7, url: "", oldPrice: 6636, off: 29)
         ]
         return m
     }
