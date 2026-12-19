@@ -367,6 +367,27 @@ export function classPayRelay(env: Env, url: URL): Response {
   return Response.redirect(`${origin}/pay/back/${order}${url.search}`, 303);
 }
 
+/** رله‌ی create/verify آقای پرداخت برای «سامانه‌ی کلاس» (ورکر آروان): آقای پرداخت هدر Referer را با دامنه‌ی ثبت‌شده‌ی پین می‌خواهد (خطای ۱۶-) و ورکر آروان آن را نمی‌فرستد؛
+ *  پس درخواست سرور به سرور از همین دامنه (pptsaz.ir) با Referer درست ارسال می‌شود. فقط create/verify؛ آدرس callback در create باید همان رله‌ی کلاس همین دامنه باشد
+ *  (برای سوءاستفاده‌ی عمومی بسته)، و پین فقط از بدنه‌ی درخواست می‌آید و ذخیره نمی‌شود.
+ *  POST /api/pay/class-ap/<create|verify>  بدنه‌ی JSON همان بدنه‌ی آقای پرداخت (pin, amount, ...) ← پاسخ JSON خود آقای پرداخت */
+export async function classApRelay(env: Env, req: Request, url: URL, ip: string): Promise<Response> {
+  const J = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  const path = url.pathname.split("/").pop() ?? "";
+  if (req.method !== "POST" || (path !== "create" && path !== "verify")) return J({ status: "error", code: "-17" }, 404);
+  if (await hitLimit(env, `classap:${ip}`, 60, 60)) return J({ status: "error", code: "-12" }, 429);
+  const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!b || typeof b.pin !== "string" || !b.pin) return J({ status: "error", code: "-2" }, 400);
+  if (path === "create" && !(typeof b.callback === "string" && b.callback.startsWith(`${url.origin}/api/pay/callback/class/`))) return J({ status: "error", code: "-15" }, 400);
+  const r = await fetch(`${AQAYE_BASE}/api/v2/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json", referer: `${url.origin}/`, origin: url.origin },
+    body: JSON.stringify(b),
+  }).catch(() => null);
+  if (!r) return J({ status: "error", code: "-12" }, 502);
+  return new Response(await r.text(), { status: r.status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+}
+
 /** نشانه‌ی دائمی «این کاربر خرید داشته» (pbuy:) در همان تراکنشِ ادعای پرداخت؛ فقط اگر همین درخواست «برنده» شده باشد (رکورد claim همان نشانه‌ی by را دارد).
  *  n = ۰ است و noteSale بعداً ۱ اضافه می‌کند. کوئری «buy» در lifecycle.ts به‌جای اسکن pay: فقط همین کلید را نگاه می‌کند، پس نباید به noteSale (بعد از تراکنش) وابسته باشد. */
 const markBuyer = (env: Env, uid: string, claimKey: string, by: string, t: number) =>
