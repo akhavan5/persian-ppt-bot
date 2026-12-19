@@ -34,7 +34,7 @@ let reject400WhenKeyboard = false, failUpload = false, rejectImageKind = false;
   }
   return new Response("", { status: 200 });
 };
-const env: any = { KV, GAP_BOT_TOKEN: "TOK", SITE_URL: "https://pptsaz.ir", PLATFORM: "gap", TELEGRAM_BOT_TOKEN: "TG", TELEGRAM_WEBHOOK_SECRET: "sec", GAP_BOT_USERNAME: "@pptbot" };
+const env: any = { KV, GAP_BOT_TOKEN: "TOK", SITE_URL: "https://pptsaz.ir", PLATFORM: "gap", TELEGRAM_BOT_TOKEN: "TG", TELEGRAM_WEBHOOK_SECRET: "sec" };
 const eq = (a: unknown, b: unknown, msg: string) => {
   if (JSON.stringify(a) !== JSON.stringify(b)) { console.log("FAIL", msg, JSON.stringify(a), "!=", JSON.stringify(b)); process.exitCode = 1; } else console.log("ok  ", msg);
 };
@@ -118,7 +118,7 @@ const last = () => calls[calls.length - 1];
   eq(calls.length, n0, "answerCallbackQuery without text: no request");
   await gapTg(env, "sendChatAction", { chat_id: g, action: "typing" });
   eq([last().method, last().form.type], ["sendAction", "typing"], "sendChatAction -> sendAction");
-  eq([await gapTg(env, "getMe", {}), await gapTg(env, "setMyCommands", { commands: [] }), await gapTg(env, "editMessageReplyMarkup", {})], [{ username: "pptbot" }, true, true], "getMe / no-op methods");
+  eq([await gapTg(env, "getMe", {}), await gapTg(env, "setMyCommands", { commands: [] }), await gapTg(env, "editMessageReplyMarkup", {})], [{ username: "pptsaz_bot" }, true, true], "getMe / no-op methods");
   eq((await gapTg(env, "getFile", { file_id: '{"url":"https://files.gap.im/x"}' })).file_path, "https://files.gap.im/x", "getFile from data.url");
   let ferr = ""; try { await gapTg(env, "getFile", { file_id: '{"id":"1"}' }); } catch (e) { ferr = String(e); }
   eq(/آدرس دانلود/.test(ferr), true, "getFile without url -> clear error");

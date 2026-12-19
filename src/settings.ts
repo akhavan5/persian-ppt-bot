@@ -82,8 +82,8 @@ export const SUPPORT_CONTACT_RUBIKA = "@akhavan7";
 export const SUPPORT_CONTACT_EITAA = "@akhavan5";
 /** پشتیبانی در سروش‌پلاس (کاربران سروش‌پلاس به این حساب وصل می‌شوند؛ نام کاربری را در صورت نیاز عوض کن) */
 export const SUPPORT_CONTACT_SPLUS = "@akhavan2";
-/** پشتیبانی در گپ (نام کاربری حساب پشتیبان در گپ؛ خالی = کاربران گپ به حساب تلگرام وصل می‌شوند تا مقدارش را بگذاری) */
-export const SUPPORT_CONTACT_GAP: string = "";
+/** پشتیبانی در گپ (کاربران گپ به این حساب وصل می‌شوند؛ خالی = حساب تلگرام) */
+export const SUPPORT_CONTACT_GAP: string = "@akhavan1";
 const contactUrl = (userId: Uid, text: string) =>
   isGapId(userId) && SUPPORT_CONTACT_GAP
     ? `https://gap.im/${SUPPORT_CONTACT_GAP.replace(/^@/, "")}`

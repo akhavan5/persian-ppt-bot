@@ -14,6 +14,9 @@ export const GAP_ID_BASE = 500_000_000_000_000; // ۵×۱۰^۱۴
 const GAP_ID_LIMIT = 1_000_000_000_000_000; // ۱۰^۱۵
 const GAP_RAW_MAX = 100_000_000_000_000; // سقف شناسه‌ی خود گپ (شناسه‌های واقعی خیلی کوچک‌ترند)
 export const GAP_API_DEFAULT = "https://api.gap.im";
+/** نام کاربری ربات گپ (بدون @)؛ اگر env.GAP_BOT_USERNAME تنظیم باشد آن اولویت دارد */
+export const GAP_BOT_USERNAME_DEFAULT = "pptsaz_bot";
+export const gapBotUsername = (env: { GAP_BOT_USERNAME?: string }): string => (env.GAP_BOT_USERNAME || GAP_BOT_USERNAME_DEFAULT).replace(/^@/, "").trim();
 
 export const isGapId = (n: unknown): boolean => {
   const v = typeof n === "string" && /^\d+$/.test(n) ? Number(n) : n;

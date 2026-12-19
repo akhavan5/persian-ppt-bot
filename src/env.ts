@@ -126,7 +126,7 @@ export interface Env {
    *  راز آدرس وبهوک (/gap/<secret>) همان TELEGRAM_WEBHOOK_SECRET است؛ آدرس کامل را در فیلد callback ربات در پرتال وارد کن (/gap-setup آن را می‌دهد)
    *  GAP_WEBHOOK_BASE: دامنه‌ای که گپ به آن وبهوک می‌زند (پیش‌فرض SITE_URL)
    *  GAP_API_BASE: آدرس API (پیش‌فرض https://api.gap.im)
-   *  GAP_BOT_USERNAME: نام کاربری ربات (بدون @)؛ گپ getMe ندارد و لینک ربات در پیام‌ها از همین ساخته می‌شود (اختیاری) */
+   *  GAP_BOT_USERNAME: نام کاربری ربات (بدون @)؛ اختیاری، پیش‌فرض در gap-format.ts: pptsaz_bot */
   GAP_BOT_TOKEN?: string;
   GAP_WEBHOOK_BASE?: string;
   GAP_API_BASE?: string;

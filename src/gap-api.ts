@@ -10,7 +10,7 @@
  *  - گپ متد getMe/getFile/ویرایش دکمه‌ها ندارد: getMe از GAP_BOT_USERNAME (env) و getFile از آدرسی که خود گپ در data فایل ورودی می‌فرستد پر می‌شود.
  */
 import type { Env } from "./env";
-import { GAP_API_DEFAULT, gapInlineKeyboard, gapReplyKeyboard, gapText, rawGapChat } from "./gap-format";
+import { GAP_API_DEFAULT, gapBotUsername, gapInlineKeyboard, gapReplyKeyboard, gapText, rawGapChat } from "./gap-format";
 
 export const gapEnabled = (env: Env): boolean => !!env.GAP_BOT_TOKEN;
 const siteOf = (env: Env) => (env.SITE_URL || "https://pptsaz.ir").replace(/\/+$/, "");
@@ -114,9 +114,7 @@ export async function gapTg(env: Env, method: string, body: Record<string, unkno
       return true;
 
     case "getMe": {
-      const u = (env.GAP_BOT_USERNAME || "").replace(/^@/, "").trim();
-      if (!u) throw new Error("Gap: GAP_BOT_USERNAME تنظیم نشده است");
-      return { username: u };
+      return { username: gapBotUsername(env) };
     }
     case "getFile": {
       const url = fileUrlFrom(String(body.file_id ?? ""));
@@ -208,7 +206,7 @@ export function setupGap(env: Env): { ok: boolean; error?: string; webhook?: str
   if (!gapSecret(env)) return { ok: false, error: "TELEGRAM_WEBHOOK_SECRET تنظیم نشده است." };
   return {
     ok: true,
-    bot: env.GAP_BOT_USERNAME ? `@${env.GAP_BOT_USERNAME.replace(/^@/, "")}` : undefined,
+    bot: `@${gapBotUsername(env)}`,
     webhook: gapWebhookUrl(env),
     note: "گپ API ثبت وبهوک ندارد: این آدرس را در پرتال (my.gap.im ← بات پلتفرم ← ربات‌ها) در فیلد callback ربات «تعاملی» وارد کن.",
   };
