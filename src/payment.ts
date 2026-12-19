@@ -367,6 +367,17 @@ export function classPayRelay(env: Env, url: URL): Response {
   return Response.redirect(`${origin}/pay/back/${order}${url.search}`, 303);
 }
 
+/** صفحه‌ی واسط رفتن به درگاه آقای پرداخت برای «سامانه‌ی کلاس»: صفحه‌ی خود درگاه (startpay) Referer مرورگر را می‌خواهد و باید دامنه‌ی ثبت‌شده‌ی پین (همین دامنه) باشد
+ *  (خطای «ارجاع‌دهنده نامعتبر است ۱۶-»)؛ ورکر آروان و برنامک ایتا Referer نمی‌فرستند. پس کاربر از این صفحه (روی این دامنه، با referrer-policy=origin) به درگاه می‌رود.
+ *  GET /api/pay/class-go/<transid>[?s=1] — فقط به خود آقای پرداخت (BASE) هدایت می‌کند؛ s=1 یعنی sandbox. */
+export function classPayGo(url: URL): Response {
+  const transid = decodeURIComponent(url.pathname.split("/").pop() ?? "");
+  const hdr = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "origin" };
+  if (!TRANSID_RE.test(transid)) return new Response("سفارش نامعتبر است", { status: 400, headers: hdr });
+  const to = `${AQAYE_BASE}/startpay/${url.searchParams.get("s") === "1" ? "sandbox/" : ""}${encodeURIComponent(transid)}`;
+  return new Response(`<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="origin"><title>در حال رفتن به درگاه…</title></head><body style="font:16px/2 Tahoma;text-align:center;padding:40px 16px"><p>در حال رفتن به درگاه پرداخت…</p><a href="${to}" referrerpolicy="origin">ادامه</a><script>location.replace(${JSON.stringify(to)})</script></body></html>`, { headers: hdr });
+}
+
 /** رله‌ی create/verify آقای پرداخت برای «سامانه‌ی کلاس» (ورکر آروان): آقای پرداخت هدر Referer را با دامنه‌ی ثبت‌شده‌ی پین می‌خواهد (خطای ۱۶-) و ورکر آروان آن را نمی‌فرستد؛
  *  پس درخواست سرور به سرور از همین دامنه (pptsaz.ir) با Referer درست ارسال می‌شود. فقط create/verify؛ آدرس callback در create باید همان رله‌ی کلاس همین دامنه باشد
  *  (برای سوءاستفاده‌ی عمومی بسته)، و پین فقط از بدنه‌ی درخواست می‌آید و ذخیره نمی‌شود.
