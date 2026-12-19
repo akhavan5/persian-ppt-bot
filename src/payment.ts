@@ -358,7 +358,7 @@ export async function aqayeCallback(env: Env, url: URL): Promise<Response> {
 /** برگشت از آقای پرداخت برای «سامانه‌ی کلاس» (سرویس جدا روی ورکر آروان): این دامنه (pptsaz.ir) نزد آقای پرداخت ثبت است، پس آدرس بازگشتِ آن سامانه اینجاست
  *  و فقط به همان ورکر هدایت می‌شود. تایید پرداخت (verify) و فعال‌سازی اشتراک آنجا و سرور به سرور انجام می‌شود، نه اینجا.
  *  GET /api/pay/callback/class/<سفارش ۱۶ نویسه‌ی A-Z0-9>?transid&status → ۳۰۳ به <CLASS_PAY_ORIGIN>/pay/back/<سفارش>?transid&status */
-const CLASS_PAY_ORIGIN = "https://class.arashemail1-kyyp3.arvanedge.ir";
+const CLASS_PAY_ORIGIN = "https://class.arashakhavan-4xzrd.arvanedge.ir";
 const CLASS_ORDER_RE = /^[A-Z0-9]{16}$/;
 export function classPayRelay(env: Env, url: URL): Response {
   const order = url.pathname.split("/").pop() ?? "";
