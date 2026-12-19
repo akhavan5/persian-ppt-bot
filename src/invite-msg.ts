@@ -10,7 +10,7 @@ import { eitaaLink } from "./eitaa";
 export const INVITE_TOKEN = "{invite}";
 
 /** پلتفرم دعوت‌کننده: پیام‌رسان از روی بازه‌ی شناسه، «web» برای حساب فقط‌وب/اپ (شناسه‌ی w_…) */
-export type InvitePlatform = "tg" | "bale" | "rubika" | "eitaa" | "splus" | "web";
+export type InvitePlatform = "tg" | "bale" | "rubika" | "eitaa" | "splus" | "gap" | "web";
 export const invitePlatform = (id: RefId): InvitePlatform => (typeof id === "string" ? "web" : (botPlatform(id) as InvitePlatform));
 
 /** لینک اختصاصی دعوت (تلگرام) */
@@ -24,11 +24,11 @@ export const eitaaInviteLink = (env: Env, id: RefId) => { const l = eitaaLink(en
 
 // نام کاربری هر ربات (getMe) در حافظه‌ی همین نمونه نگه داشته می‌شود؛ ربات‌ها عوض نمی‌شوند و getMe یک درخواست شبکه است
 const botNames = new Map<string, string>();
-const envOf = (env: Env, plat: "tg" | "bale" | "rubika" | "splus"): Env =>
+const envOf = (env: Env, plat: "tg" | "bale" | "rubika" | "splus" | "gap"): Env =>
   plat === "tg" ? (env.PLATFORM ? { ...env, PLATFORM: undefined } : env) : env.PLATFORM === plat ? env : { ...env, PLATFORM: plat };
 /** نام کاربری ربات پلتفرم (بدون @)؛ ناموفق = "".
  *  اصلاح کندی /api/me: قبلاً getMe تا ۳۰ ثانیه منتظر می‌ماند و خطا کش نمی‌شد؛ الان سقف ۳ ثانیه و نتیجه (موفق ۷ روز، ناموفق ۱۰ دقیقه) در KV کش می‌شود. */
-export async function botUsername(env: Env, plat: "tg" | "bale" | "rubika" | "splus"): Promise<string> {
+export async function botUsername(env: Env, plat: "tg" | "bale" | "rubika" | "splus" | "gap"): Promise<string> {
   const hit = botNames.get(plat);
   if (hit) return hit;
   const key = `botname:${plat}`;
@@ -52,11 +52,11 @@ export async function botUsername(env: Env, plat: "tg" | "bale" | "rubika" | "sp
 }
 
 /** لینک صفحه‌ی ربات/برنامک هر پیام‌رسان (بدون پارامتر دعوت) برای بخش «اتصال پلتفرم‌ها»؛ "" = ساخته نشد */
-export async function channelOpenLink(env: Env, ch: "tg" | "bale" | "eitaa" | "rubika" | "splus"): Promise<string> {
+export async function channelOpenLink(env: Env, ch: "tg" | "bale" | "eitaa" | "rubika" | "splus" | "gap"): Promise<string> {
   if (ch === "eitaa") return eitaaLink(env);
   const name = await botUsername(env, ch).catch(() => "");
   if (!name) return "";
-  return ch === "splus" ? `https://splus.ir/${name}` : ch === "rubika" ? `https://rubika.ir/${name}` : ch === "bale" ? `https://ble.ir/${name}` : `https://t.me/${name}`;
+  return ch === "gap" ? `https://gap.im/${name}` : ch === "splus" ? `https://splus.ir/${name}` : ch === "rubika" ? `https://rubika.ir/${name}` : ch === "bale" ? `https://ble.ir/${name}` : `https://t.me/${name}`;
 }
 
 /** لینک دعوت اختصاصی همین حساب در پلتفرم خودش؛ "" = ساخته نشد (ربات/برنامک تنظیم نیست یا getMe خطا داد).
@@ -65,6 +65,7 @@ export async function inviteLinkFor(env: Env, id: RefId, botName?: string): Prom
   const plat = invitePlatform(id);
   if (plat === "web") return webInviteLink(env, id);
   if (plat === "eitaa") return eitaaInviteLink(env, id);
+  if (plat === "gap") return webInviteLink(env, id); // لینک ربات گپ پارامتر start (ref_) مستند ندارد؛ لینک دعوت سایت همان ?ref= را ثبت می‌کند
   const name = botName || (await botUsername(env, plat));
   if (!name) return "";
   return plat === "splus" ? `https://splus.ir/${name}?start=ref_${id}` : plat === "rubika" ? `https://rubika.ir/${name}?start=ref_${id}` : plat === "bale" ? `https://ble.ir/${name}?start=ref_${id}` : telegramInviteLink(name, Number(id));

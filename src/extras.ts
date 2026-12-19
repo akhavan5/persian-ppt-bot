@@ -23,6 +23,7 @@ import { isBaleId } from "./bale-format";
 import { isRubikaId } from "./rubika-format";
 import { isEitaaId } from "./eitaa-format";
 import { isSplusId } from "./splus-format";
+import { isGapId } from "./gap-format";
 
 export type BaseExtraKind = "poster" | "handout" | "review" | "theory" | "audio" | "podcast";
 /** همراه‌های ارائه: چهار همراه‌ی همه‌ی کاربران + خروجی‌های Gamma (فقط مدیر در تلگرام) */
@@ -34,7 +35,7 @@ export const ALL_EXTRA_KINDS: ExtraKind[] = [...EXTRA_KINDS, ...GAMMA_KINDS];
 export { isGammaKind };
 /** خروجی‌های Gamma فعلاً فقط برای مدیرِ تلگرام‌اند (نه بله/روبیکا/ایتا/سروش‌پلاس، نه وب) */
 export const isGammaAdmin = (env: Env, tgId: unknown): boolean =>
-  tgId !== undefined && tgId !== null && isAdmin(env, tgId as number) && !isBaleId(tgId) && !isRubikaId(tgId) && !isEitaaId(tgId) && !isSplusId(tgId);
+  tgId !== undefined && tgId !== null && isAdmin(env, tgId as number) && !isBaleId(tgId) && !isRubikaId(tgId) && !isEitaaId(tgId) && !isSplusId(tgId) && !isGapId(tgId);
 /** نوع فایل صوتی از روی شناسه: اسلاید صوتی (…-audio و …-audio-sN) یا پادکست (…-podcast) */
 export const audioKind = (id: string): "slides" | "podcast" | undefined => (/-audio(-s\d+)?$/.test(id) ? "slides" : /-podcast(-\d+)?$/.test(id) ? "podcast" : undefined);
 /** فقط «ارائه‌ی اصلی» (نه پوستر/جزوه/اسلاید صوتی/پادکست): دکمه‌ی PDF و دکمه‌های ساخت همراه فقط برای این است */

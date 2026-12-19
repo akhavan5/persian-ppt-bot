@@ -121,6 +121,16 @@ export interface Env {
   SPLUS_BOT_TOKEN?: string;
   SPLUS_WEBHOOK_BASE?: string;
   SPLUS_API_BASE?: string;
+  /** ربات گپ (اختیاری): بدون GAP_BOT_TOKEN خاموش است و رفتار بقیه‌ی پلتفرم‌ها تغییری نمی‌کند.
+   *  GAP_BOT_TOKEN: توکن ربات از پرتال my.gap.im ← بات پلتفرم (secret؛ ربات باید «تعاملی» باشد)
+   *  راز آدرس وبهوک (/gap/<secret>) همان TELEGRAM_WEBHOOK_SECRET است؛ آدرس کامل را در فیلد callback ربات در پرتال وارد کن (/gap-setup آن را می‌دهد)
+   *  GAP_WEBHOOK_BASE: دامنه‌ای که گپ به آن وبهوک می‌زند (پیش‌فرض SITE_URL)
+   *  GAP_API_BASE: آدرس API (پیش‌فرض https://api.gap.im)
+   *  GAP_BOT_USERNAME: نام کاربری ربات (بدون @)؛ گپ getMe ندارد و لینک ربات در پیام‌ها از همین ساخته می‌شود (اختیاری) */
+  GAP_BOT_TOKEN?: string;
+  GAP_WEBHOOK_BASE?: string;
+  GAP_API_BASE?: string;
+  GAP_BOT_USERNAME?: string;
   /** ربات روبیکا (اختیاری): بدون RUBIKA_BOT_TOKEN ربات روبیکا خاموش است و رفتار تلگرام و بله هیچ تغییری نمی‌کند.
    *  RUBIKA_BOT_TOKEN: توکن بازو از @BotFather در روبیکا (secret)
    *  راز آدرس وبهوک (/rubika/<secret>) همان TELEGRAM_WEBHOOK_SECRET است (روبیکا هدر محرمانه نمی‌فرستد)
@@ -135,9 +145,11 @@ export interface Env {
   EITAA_APP_TOKEN?: string;
   EITAA_MINIAPP_LINK?: string;
   /** پرچم داخلی (در wrangler تعریف نمی‌شود): env ساخته‌شده برای پردازش آپدیت بله؛ متدهای بدون chat_id مثل answerCallbackQuery و getFile با آن به بله می‌روند */
-  PLATFORM?: "bale" | "rubika" | "splus";
+  PLATFORM?: "bale" | "rubika" | "splus" | "gap";
   /** پرچم داخلی: شناسه‌ی چتِ callback در حال پردازش (بله)؛ برای کلاینت‌های قدیمی که answerCallbackQuery ندارند، متن به‌صورت پیام در همین چت فرستاده می‌شود */
   BALE_CQ_CHAT?: number;
+  /** پرچم داخلی: شناسه‌ی چتِ callback در حال پردازش (گپ)؛ answerCallback گپ chat_id می‌خواهد ولی answerCallbackQuery تلگرامی ندارد */
+  GAP_CQ_CHAT?: number;
 
   /** فقط برای تست محلی با سرور شبیه‌ساز تلگرام؛ در تولید تنظیم نکنید */
   TELEGRAM_API_BASE?: string;

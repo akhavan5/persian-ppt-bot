@@ -15,6 +15,7 @@ import { siteLoginUrl } from "./deck-service";
 import { channelOpenLink } from "./invite-msg";
 import { isBaleId } from "./bale-format";
 import { isSplusId } from "./splus-format";
+import { isGapId } from "./gap-format";
 import { isRubikaId } from "./rubika-format";
 import { sendWelcomeOnce } from "./safir";
 
@@ -54,8 +55,8 @@ export async function showProfile(env: Env, chatId: number, userId: number, uid:
 
 // ---------- اتصال پلتفرم‌ها (چند پیام‌رسان همزمان؛ link.ts) ----------
 /** ترتیب نمایش پلتفرم‌ها دقیقاً مثل سایت (PL_ORDER در app.html): سایت، اندروید، بله، ایتا، سروش‌پلاس، تلگرام */
-const PL_ORDER: Chan[] = ["bale", "eitaa", "splus", "tg"];
-const PL_ICON: Record<Chan, string> = { tg: "✈️", bale: "💬", eitaa: "🟠", rubika: "🟣", splus: "🔵" };
+const PL_ORDER: Chan[] = ["bale", "eitaa", "splus", "gap", "tg"];
+const PL_ICON: Record<Chan, string> = { tg: "✈️", bale: "💬", eitaa: "🟠", rubika: "🟣", splus: "🔵", gap: "🟡" };
 const PL_ANDROID: [string, string][] = [["کافه‌بازار", "https://cafebazaar.ir/app/ir.pptsaz.app"], ["مایکت", "https://myket.ir/app/ir.pptsaz.app"]];
 const PL_IOS: [string, string][] = [["سیبچه", "https://sibche.com/applications/paorpoyntsaz"], ["سیب ایرانی", "https://sibirani.com/apps/pptsaz-ir/"], ["سیب‌اپ", "https://sibapp.com/applications/pptsaz"], ["اناردونی", "https://anardoni.com/ios/app/irpptsazapp"], ["آی‌اپس", "https://iapps.ir/app/paorpoynt-saz-hosh-msnoaay/714593784191"], ["اپ‌استار", "https://app-star.store/app.php?id=pptsaz"], ["سیبجو", "https://sibjo.ir/app/pptsaz"]];
 const storeLinks = (l: [string, string][]) => l.map(([n, u]) => `<a href="${u}">${n}</a>`).join(" · ");
@@ -158,7 +159,7 @@ export async function handleProfileCallback(env: Env, cq: any, userId: number, c
   if (user[kind]) return void (await sendMessage(env, chatId, "این مورد قبلاً برای حسابت ثبت شده است. /profile"));
   await env.KV.delete(`fb:${userId}`).catch(() => {}); // حالت «ارسال نظر» با این ورودی قاطی نشود
   await env.KV.put(stKey(userId), JSON.stringify({ s: kind } satisfies State), { expirationTtl: ST_TTL });
-  if (kind === "mobile" && (isSplusId(chatId) || isRubikaId(chatId))) { // سروش‌پلاس و روبیکا: شماره خودکار با دکمه‌ی اشتراک‌گذاری؛ تایپ دستی + کد پیامکی هم همچنان کار می‌کند
+  if (kind === "mobile" && (isSplusId(chatId) || isRubikaId(chatId) || isGapId(chatId))) { // سروش‌پلاس و روبیکا: شماره خودکار با دکمه‌ی اشتراک‌گذاری؛ تایپ دستی + کد پیامکی هم همچنان کار می‌کند
     await sendMessage(env, chatId, "📱 دکمه‌ی زیر را بزن تا شماره‌ات خودکار و بدون کد ثبت شود.\nیا شماره را تایپ کن (مثل <code>09123456789</code>) تا کد ۶ رقمی پیامک شود.",
       { reply_markup: { keyboard: [[{ text: "📱 اشتراک‌گذاری شماره‌ام", request_contact: true }], [{ text: SKIP_CONTACT_TEXT }]], resize_keyboard: true, one_time_keyboard: true } });
     return;
@@ -221,7 +222,7 @@ export async function handleProfileInput(env: Env, userId: number, chatId: numbe
 // و handleSharedContact بدون OTP ثبتش می‌کند (فقط اگر contact.user_id == from.id).
 export const SKIP_CONTACT_TEXT = "⏭ فعلاً نه";
 const REMOVE_KB = { reply_markup: { remove_keyboard: true } };
-const isTgOrBale = (env: Env, chatId: number): boolean => isBaleId(chatId) || isSplusId(chatId) || isRubikaId(chatId) || (env.PLATFORM !== "bale" && env.PLATFORM !== "rubika" && env.PLATFORM !== "splus" && chatId > 0 && chatId < 100_000_000_000_000); // روبیکا: دکمه‌ی AskMyPhoneNumber (rubika-format.ts) // سروش‌پلاس هم دکمه‌ی request_contact و contact.user_id دارد (مستند Bot API)
+const isTgOrBale = (env: Env, chatId: number): boolean => isBaleId(chatId) || isSplusId(chatId) || isRubikaId(chatId) || isGapId(chatId) || (env.PLATFORM !== "bale" && env.PLATFORM !== "rubika" && env.PLATFORM !== "splus" && env.PLATFORM !== "gap" && chatId > 0 && chatId < 100_000_000_000_000); // روبیکا: دکمه‌ی AskMyPhoneNumber (rubika-format.ts) // سروش‌پلاس هم دکمه‌ی request_contact و contact.user_id دارد (مستند Bot API)
 
 export async function askShareContact(env: Env, chatId: number, uid: string | number): Promise<void> {
   try {

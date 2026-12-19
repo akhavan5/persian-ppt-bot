@@ -2,6 +2,7 @@ import { BALE_ID_BASE, isBaleId } from "./bale-format";
 import { RUBIKA_ID_BASE, isRubikaId } from "./rubika-format";
 import { EITAA_ID_BASE, isEitaaId } from "./eitaa-format";
 import { SPLUS_ID_BASE, isSplusId } from "./splus-format";
+import { GAP_ID_BASE, isGapId } from "./gap-format";
 import type { Env } from "./env";
 import { editMessage, esc, sendAudio, sendDocument, sendMessage, tg } from "./telegram";
 import { audioSeconds, isAudioName } from "./wav";
@@ -47,6 +48,7 @@ const fa = (n: number | string) => toFa(String(n));
 /** لینک پروفایل: با نام کاربری → t.me/نام_کاربری، وگرنه لینک tg://user (برای کاربرانی که با ربات گفتگو داشته‌اند کار می‌کند) */
 const userLink = (id: Uid, name?: string | null, username?: string | null) => {
   if (typeof id === "string") return `<b>${esc(name || id)}</b> 🌐`; // کاربر وب: پروفایل تلگرام ندارد
+  if (isGapId(id)) return `<b>${esc(name || (username ? "@" + username : String(id)))}</b> (گپ)`; // لینک t.me / tg:// ندارد
   if (isSplusId(id)) return `<b>${esc(name || (username ? "@" + username : String(id)))}</b> (سروش‌پلاس)`; // لینک t.me / tg:// ندارد
   if (isEitaaId(id)) return `<b>${esc(name || (username ? "@" + username : String(id)))}</b> (ایتا)`;
   if (isRubikaId(id)) return `<b>${esc(name || (username ? "@" + username : String(id)))}</b> (روبیکا)`; // کاربر روبیکا: لینک t.me / tg:// ندارد
@@ -110,7 +112,8 @@ const SEEN_TG = `CAST(substr(k,6) AS INTEGER) < ${BALE_ID_BASE}`;
 const SEEN_BALE = `CAST(substr(k,6) AS INTEGER) >= ${BALE_ID_BASE} AND CAST(substr(k,6) AS INTEGER) < ${RUBIKA_ID_BASE}`;
 const SEEN_RUBIKA = `CAST(substr(k,6) AS INTEGER) >= ${RUBIKA_ID_BASE} AND CAST(substr(k,6) AS INTEGER) < ${EITAA_ID_BASE}`;
 const SEEN_EITAA = `CAST(substr(k,6) AS INTEGER) >= ${EITAA_ID_BASE} AND CAST(substr(k,6) AS INTEGER) < ${SPLUS_ID_BASE}`;
-const SEEN_SPLUS = `CAST(substr(k,6) AS INTEGER) >= ${SPLUS_ID_BASE}`;
+const SEEN_SPLUS = `CAST(substr(k,6) AS INTEGER) >= ${SPLUS_ID_BASE} AND CAST(substr(k,6) AS INTEGER) < ${GAP_ID_BASE}`;
+const SEEN_GAP = `CAST(substr(k,6) AS INTEGER) >= ${GAP_ID_BASE}`;
 const likeArg = (s: string) => "%" + s.replace(/[\\%_]/g, "\\$&") + "%";
 
 // ---------- گزارش اقدامات مدیر ----------
@@ -146,7 +149,7 @@ const cb = (text: string, data: string): Btn => ({ text, callback_data: data });
 
 // ---------- آمار به تفکیک پلتفرم (تلگرام / بله / وب / اپ اندروید) ----------
 // شمارنده‌ها را bumpStat (settings.ts) در pst:<پلتفرم>:<نام>:<روز> می‌نویسد؛ جمع کل همچنان در stat:<نام>:<روز> است.
-const PLAT_LABEL: Record<Platform, string> = { tg: "✈️ تلگرام", bale: "🟢 بله", rubika: "🟣 روبیکا", eitaa: "🟠 ایتا", splus: "🔵 سروش‌پلاس", web: "🌐 وب", bazaar: "📱 اپ بازار", myket: "📱 اپ مایکت", app: "📱 اپ قدیمی (فروشگاه نامشخص)",
+const PLAT_LABEL: Record<Platform, string> = { tg: "✈️ تلگرام", bale: "🟢 بله", rubika: "🟣 روبیکا", eitaa: "🟠 ایتا", splus: "🔵 سروش‌پلاس", gap: "🟡 گپ", web: "🌐 وب", bazaar: "📱 اپ بازار", myket: "📱 اپ مایکت", app: "📱 اپ قدیمی (فروشگاه نامشخص)",
   ios: "🍎 اپ iOS", pwa_ios: "🍏 وب‌اپ نصب‌شده (PWA) آیفون/آیپد", pwa: "📲 وب‌اپ نصب‌شده (PWA) بقیه" } as Record<Platform, string>;
 type PlatCounts = Record<string, number>;
 /** هفته‌ی ایرانی از شنبه تا جمعه: چند روز از شنبه‌ی همین هفته گذشته (شنبه = ۱، جمعه = ۷؛ روز هفته به وقت ایران) */
@@ -219,7 +222,7 @@ async function profileCompletion(env: Env): Promise<{ accounts: number; mobile: 
 /** کل کاربران هر پلتفرم: ۱۳ شمارش با json_extract روی همه‌ی ردیف‌های seen:/wu: (هر بار ~۲٫۵ هزار ردیف × ۱۳)؛ سنگین‌ترین بخش صفحه‌ی اصلی بود
  *  و به صفحه‌ی جدا (دکمه‌ی «👥 آمار کل کاربران») رفت تا فقط وقتی لازم است خوانده شود. */
 async function totalsScreen(env: Env): Promise<Screen> {
-  const [tgUsers, baleUsers, webUsers, appUsers, rubikaUsers, eitaaUsers, bazaarUsers, myketUsers, chatUsers, iosUsers, pwaIosUsers, pwaOtherUsers, splusUsers] = await Promise.all([
+  const [tgUsers, baleUsers, webUsers, appUsers, rubikaUsers, eitaaUsers, bazaarUsers, myketUsers, chatUsers, iosUsers, pwaIosUsers, pwaOtherUsers, splusUsers, gapUsers] = await Promise.all([
     count(env, `SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND ${SEEN_TG}`, "seen:", "seen:" + MAXC),
     count(env, `SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND ${SEEN_BALE}`, "seen:", "seen:" + MAXC),
     count(env, `SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND ${WEB_ONLY} AND ${WEB_NOT_APP}`, "wu:", "wu:" + MAXC),
@@ -233,6 +236,7 @@ async function totalsScreen(env: Env): Promise<Screen> {
     count(env, `SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND ${PWA_IOS}`, "wu:", "wu:" + MAXC),
     count(env, `SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND ${PWA_OTHER}`, "wu:", "wu:" + MAXC),
     count(env, `SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND ${SEEN_SPLUS}`, "seen:", "seen:" + MAXC),
+    count(env, `SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND ${SEEN_GAP}`, "seen:", "seen:" + MAXC),
   ]);
   const pc = await profileCompletion(env).catch(() => null);
   const wk = await platStats(env, daysIntoWeek() - 1, 0); // کاربران جدید از شنبه تا امروز
@@ -240,11 +244,11 @@ async function totalsScreen(env: Env): Promise<Screen> {
   return {
     text:
       "👥 <b>آمار کاربران</b>\n\n" +
-      `🆕 <b>کاربران جدید این هفته:</b> ✈️ <b>${fa(nu.tg ?? 0)}</b> · 🟢 <b>${fa(nu.bale ?? 0)}</b> · 🟣 <b>${fa(nu.rubika ?? 0)}</b> · 🟠 <b>${fa(nu.eitaa ?? 0)}</b> · 🔵 <b>${fa(nu.splus ?? 0)}</b> · 🌐 <b>${fa(nu.web ?? 0)}</b> · 📱 بازار <b>${fa(nu.bazaar ?? 0)}</b> · 📱 مایکت <b>${fa(nu.myket ?? 0)}</b> <i>(تلگرام · بله · روبیکا · ایتا · سروش‌پلاس · وب · اپ بازار · اپ مایکت)</i>\n` +
+      `🆕 <b>کاربران جدید این هفته:</b> ✈️ <b>${fa(nu.tg ?? 0)}</b> · 🟢 <b>${fa(nu.bale ?? 0)}</b> · 🟣 <b>${fa(nu.rubika ?? 0)}</b> · 🟠 <b>${fa(nu.eitaa ?? 0)}</b> · 🔵 <b>${fa(nu.splus ?? 0)}</b> · 🟡 <b>${fa(nu.gap ?? 0)}</b> · 🌐 <b>${fa(nu.web ?? 0)}</b> · 📱 بازار <b>${fa(nu.bazaar ?? 0)}</b> · 📱 مایکت <b>${fa(nu.myket ?? 0)}</b> <i>(تلگرام · بله · روبیکا · ایتا · سروش‌پلاس · گپ · وب · اپ بازار · اپ مایکت)</i>\n` +
       `🍎 <b>جدید این هفته (iOS و PWA):</b> اپ iOS <b>${fa(nu.ios ?? 0)}</b> · 🍏 PWA آیفون/آیپد <b>${fa(nu.pwa_ios ?? 0)}</b> · 📲 PWA بقیه <b>${fa(nu.pwa ?? 0)}</b>\n` +
       (pc ? `🎁 <b>تکمیل پروفایل</b> (بعداً موبایل/ایمیل افزوده‌اند): <b>${fa(pc.accounts)}</b> حساب · 📱 موبایل ${fa(pc.mobile)} · ✉️ ایمیل ${fa(pc.email)} · هر دو ${fa(pc.both)}\n` : "") +
       "\n" +
-      `✈️ تلگرام ${fa(tgUsers)} · 🟢 بله ${fa(baleUsers)} · 🟣 روبیکا ${fa(rubikaUsers)} · 🟠 ایتا ${fa(eitaaUsers)} · 🔵 سروش‌پلاس ${fa(splusUsers)} · 🌐 وب ${fa(webUsers)}\n` +
+      `✈️ تلگرام ${fa(tgUsers)} · 🟢 بله ${fa(baleUsers)} · 🟣 روبیکا ${fa(rubikaUsers)} · 🟠 ایتا ${fa(eitaaUsers)} · 🔵 سروش‌پلاس ${fa(splusUsers)} · 🟡 گپ ${fa(gapUsers)} · 🌐 وب ${fa(webUsers)}\n` +
       `📱 اندروید ${fa(appUsers)} (بازار ${fa(bazaarUsers)} · مایکت ${fa(myketUsers)})\n` +
       `🍎 اپ iOS ${fa(iosUsers)} · 🍏 PWA آیفون/آیپد ${fa(pwaIosUsers)} · 📲 PWA بقیه ${fa(pwaOtherUsers)}\n` +
       `💬 کاربرانِ دارای گفتگو: <b>${fa(chatUsers)}</b>`,
@@ -342,7 +346,7 @@ async function statsByDay(env: Env): Promise<Record<string, Record<string, numbe
 }
 
 async function statsScreen(env: Env, days: number): Promise<Screen> {
-  const [st, tgUsers, baleUsers, webUsers, subs, bonusSum, bonusUsers, appUsers, rubikaUsers, eitaaUsers, iosUsers, pwaUsers, splusUsers] = await Promise.all([
+  const [st, tgUsers, baleUsers, webUsers, subs, bonusSum, bonusUsers, appUsers, rubikaUsers, eitaaUsers, iosUsers, pwaUsers, splusUsers, gapUsers] = await Promise.all([
     statsByDay(env),
     count(env, `SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND ${SEEN_TG}`, "seen:", "seen:" + MAXC),
     count(env, `SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND ${SEEN_BALE}`, "seen:", "seen:" + MAXC),
@@ -356,6 +360,7 @@ async function statsScreen(env: Env, days: number): Promise<Screen> {
     count(env, `SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND ${APP_IOS}`, "wu:", "wu:" + MAXC),
     count(env, `SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND ${PWA_USER}`, "wu:", "wu:" + MAXC),
     count(env, `SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND ${SEEN_SPLUS}`, "seen:", "seen:" + MAXC),
+    count(env, `SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND ${SEEN_GAP}`, "seen:", "seen:" + MAXC),
   ]);
   const dates = Array.from({ length: days }, (_, i) => dayStr(i));
   const sum = (n: string) => dates.reduce((a, d) => a + (st[d]?.[n] ?? 0), 0);
@@ -381,7 +386,7 @@ async function statsScreen(env: Env, days: number): Promise<Screen> {
       (rate === null ? "" : `\n📈 نرخ موفقیت: ${fa(rate)}٪`) +
       `\n\n<b>به تفکیک پلتفرم — ${label}</b>\n${byPlat}` +
       "\n\n<b>کل</b>\n" +
-      `👥 کاربران: ✈️ تلگرام ${fa(tgUsers)} · 🟢 بله ${fa(baleUsers)} · 🟣 روبیکا ${fa(rubikaUsers)} · 🟠 ایتا ${fa(eitaaUsers)} · 🔵 سروش‌پلاس ${fa(splusUsers)} · 🌐 وب ${fa(webUsers)} · 📱 اندروید ${fa(appUsers)} · 🍎 iOS ${fa(iosUsers)} · 📲 PWA ${fa(pwaUsers)}\n` +
+      `👥 کاربران: ✈️ تلگرام ${fa(tgUsers)} · 🟢 بله ${fa(baleUsers)} · 🟣 روبیکا ${fa(rubikaUsers)} · 🟠 ایتا ${fa(eitaaUsers)} · 🔵 سروش‌پلاس ${fa(splusUsers)} · 🟡 گپ ${fa(gapUsers)} · 🌐 وب ${fa(webUsers)} · 📱 اندروید ${fa(appUsers)} · 🍎 iOS ${fa(iosUsers)} · 📲 PWA ${fa(pwaUsers)}\n` +
       `👑 پلن‌های فعال: ${fa(subs)}\n` +
       `🎁 اعتبار هدیه/شارژِ مصرف‌نشده: ${fa(bonusSum)} (نزد ${fa(bonusUsers)} کاربر)\n\n` +
       "<b>ریز ۷ روز اخیر</b>\n" + daily.join("\n") +
@@ -401,15 +406,15 @@ const pager = (base: string, page: number, more: boolean): Btn[] => {
   return r;
 };
 
-type UsersKind = "t" | "b" | "r" | "e" | "s" | "w" | "a" | "i" | "p";
+type UsersKind = "t" | "b" | "r" | "e" | "s" | "g" | "w" | "a" | "i" | "p";
 async function usersScreen(env: Env, kind: UsersKind, page: number): Promise<Screen> {
   // دو ردیف سه‌تایی: شش دکمه در یک ردیف روی گوشی‌های باریک (به‌خصوص اندروید/iOS) بریده می‌شود
-  const tabBtns: Btn[] = ([["t", "✈️ تلگرام"], ["b", "🟢 بله"], ["r", "🟣 روبیکا"], ["e", "🟠 ایتا"], ["s", "🔵 سروش‌پلاس"], ["w", "🌐 وب"], ["a", "📱 اندروید"], ["i", "🍎 iOS"], ["p", "📲 PWA"]] as const).map(([k, l]) => cb(kind === k ? `• ${l}` : l, `ad:us:${k}:0`));
-  const tabs: Btn[][] = [tabBtns.slice(0, 3), tabBtns.slice(3, 6), tabBtns.slice(6, 9)];
+  const tabBtns: Btn[] = ([["t", "✈️ تلگرام"], ["b", "🟢 بله"], ["r", "🟣 روبیکا"], ["e", "🟠 ایتا"], ["s", "🔵 سروش‌پلاس"], ["g", "🟡 گپ"], ["w", "🌐 وب"], ["a", "📱 اندروید"], ["i", "🍎 iOS"], ["p", "📲 PWA"]] as const).map(([k, l]) => cb(kind === k ? `• ${l}` : l, `ad:us:${k}:0`));
+  const tabs: Btn[][] = [tabBtns.slice(0, 3), tabBtns.slice(3, 6), tabBtns.slice(6, 9), tabBtns.slice(9)];
   const items: { id: Uid; label: string; line: string }[] = [];
   let total = 0;
-  if (kind === "t" || kind === "b" || kind === "r" || kind === "e" || kind === "s") {
-    const only = kind === "t" ? SEEN_TG : kind === "r" ? SEEN_RUBIKA : kind === "e" ? SEEN_EITAA : kind === "s" ? SEEN_SPLUS : SEEN_BALE; // شناسه‌های بله از شناسه‌های تلگرام جدا هستند
+  if (kind === "t" || kind === "b" || kind === "r" || kind === "e" || kind === "s" || kind === "g") {
+    const only = kind === "t" ? SEEN_TG : kind === "r" ? SEEN_RUBIKA : kind === "e" ? SEEN_EITAA : kind === "s" ? SEEN_SPLUS : kind === "g" ? SEEN_GAP : SEEN_BALE; // شناسه‌های بله از شناسه‌های تلگرام جدا هستند
     total = await count(env, `SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND ${only}`, "seen:", "seen:" + MAXC);
     const rs = await rows(env, `SELECT k, v FROM kv WHERE k >= ?1 AND k < ?2 AND ${only} ORDER BY json_extract(v,'$.t') DESC LIMIT ?3 OFFSET ?4`, "seen:", "seen:" + MAXC, PAGE, page * PAGE);
     for (const r of rs) {
@@ -438,6 +443,7 @@ async function usersScreen(env: Env, kind: UsersKind, page: number): Promise<Scr
     : kind === "r" ? "🟣 <b>کاربران روبیکا</b> (جدیدترین اول، به وقت ایران)"
     : kind === "e" ? "🟠 <b>کاربران ایتا</b> (جدیدترین اول، به وقت ایران)"
     : kind === "s" ? "🔵 <b>کاربران سروش‌پلاس</b> (جدیدترین اول، به وقت ایران)"
+    : kind === "g" ? "🟡 <b>کاربران گپ</b> (جدیدترین اول، به وقت ایران)"
     : kind === "a" ? "📱 <b>کاربران اپ اندروید</b> (🔗 = تلگرام هم وصل کرده)"
     : kind === "i" ? "🍎 <b>کاربران اپ iOS</b> (نسخه‌ی اپ و iOS زیر هر نفر؛ 🔗 = تلگرام هم وصل کرده)"
     : kind === "p" ? "📲 <b>کاربران وب‌اپ نصب‌شده (PWA)</b> — Add to Home Screen؛ کسی که اپ بومی هم دارد در تب اپ می‌آید"
@@ -480,7 +486,7 @@ async function userCard(env: Env, id: Uid): Promise<Screen> {
 
   const lines = [
     `👤 <b>${tgId ? userLink(tgId, name || "باز کردن پروفایل", seen?.u) : esc(name || "—")}</b>${admin ? " 👮 مدیر" : ""}`,
-    tgId ? `🆔 ${isSplusId(tgId) ? "سروش‌پلاس" : isEitaaId(tgId) ? "ایتا" : isRubikaId(tgId) ? "روبیکا" : isBaleId(tgId) ? "بله" : "تلگرام"}: <code>${tgId}</code>${seen?.u ? ` · @${esc(seen.u)}` : ""}` : "🆔 تلگرام: وصل نشده",
+    tgId ? `🆔 ${isGapId(tgId) ? "گپ" : isSplusId(tgId) ? "سروش‌پلاس" : isEitaaId(tgId) ? "ایتا" : isRubikaId(tgId) ? "روبیکا" : isBaleId(tgId) ? "بله" : "تلگرام"}: <code>${tgId}</code>${seen?.u ? ` · @${esc(seen.u)}` : ""}` : "🆔 تلگرام: وصل نشده",
     webId ? `🌐 پروفایل وب: <code>${webId}</code>` : "",
     web?.email ? `✉️ ایمیل: ${esc(web.email)}` : "",
     web?.mobile ? `📞 موبایل: ${esc(web.mobile)}` : "",
@@ -924,7 +930,7 @@ async function decksScreen(env: Env): Promise<Screen> {
   // نوع کاربر از روی خودِ حساب تشخیص داده می‌شود (نه از ثبت منبع هر ارائه):
   // وبی = از سایت ثبت‌نام کرده (ایمیل/موبایل/گوگل دارد)؛ تلگرامی = شناسه‌ی عددی یا پروفایل خودکار ربات. 🔗 = وبی که تلگرام هم وصل کرده
   const kindOf = async (uid: Uid): Promise<string> => {
-    if (typeof uid === "number") return isSplusId(uid) ? "🔵 سروش‌پلاسی" : isEitaaId(uid) ? "🟠 ایتایی" : isRubikaId(uid) ? "🟣 روبیکایی" : isBaleId(uid) ? "🟢 بله‌ای" : "✈️ تلگرامی";
+    if (typeof uid === "number") return isGapId(uid) ? "🟡 گپی" : isSplusId(uid) ? "🔵 سروش‌پلاسی" : isEitaaId(uid) ? "🟠 ایتایی" : isRubikaId(uid) ? "🟣 روبیکایی" : isBaleId(uid) ? "🟢 بله‌ای" : "✈️ تلگرامی";
     const w = await getUserById(env, uid).catch(() => null);
     if (!w || !(w.email || w.mobile || w.google)) return "✈️ تلگرامی";
     const linked = Number(await env.KV.get(`w2tg:${uid}`).catch(() => null)) > 0;
@@ -1197,7 +1203,7 @@ const sendScreen = (env: Env, chatId: number, s0: Screen) => { const s = forChat
 
 // ---------- دستورهای متنی ----------
 export async function handleAdmin(env: Env, chatId: number, cmd: string, _args: string[], _raw = "", adminId = chatId) {
-  if (isRubikaId(adminId) || isEitaaId(adminId) || isSplusId(adminId)) return; // پنل مدیریت فقط در تلگرام و بله است
+  if (isRubikaId(adminId) || isEitaaId(adminId) || isSplusId(adminId) || isGapId(adminId)) return; // پنل مدیریت فقط در تلگرام و بله است
   await clearInput(env, adminId).catch(() => {});
   if (cmd === "/cancel") return sendMessage(env, chatId, "✅ لغو شد.");
   if (cmd === "/samples") return sendSamples(env, chatId);
@@ -1207,7 +1213,7 @@ export async function handleAdmin(env: Env, chatId: number, cmd: string, _args: 
 // ---------- ورودی متنی منتظر ----------
 /** اگر مدیر قبلاً از پنل چیزی خواسته (جستجو، مقدار، متن)، این پیامش همان ورودی است. true = مصرف شد */
 export async function handleAdminInput(env: Env, chatId: number, adminId: number, text: string): Promise<boolean> {
-  if (isRubikaId(adminId) || isEitaaId(adminId) || isSplusId(adminId)) return false; // پنل مدیریت فقط در تلگرام و بله است
+  if (isRubikaId(adminId) || isEitaaId(adminId) || isSplusId(adminId) || isGapId(adminId)) return false; // پنل مدیریت فقط در تلگرام و بله است
   const p = json<Pending>(await env.KV.get(inKey(adminId)));
   if (!p) return false;
   await clearInput(env, adminId);
@@ -1342,7 +1348,7 @@ export async function handlePanelCallback(env: Env, cq: any) {
   const chatId: number = cq.message.chat.id, mid: number = cq.message.message_id, adminId: number = cq.from.id;
   const answer = (text?: string, alert = false) =>
     tg(env, "answerCallbackQuery", { callback_query_id: cq.id, ...(text ? { text: text.slice(0, 200), show_alert: alert } : {}) }).catch(() => {});
-  if (!isAdmin(env, adminId) || isRubikaId(adminId) || isEitaaId(adminId) || isSplusId(adminId)) return await answer(); // پنل مدیریت فقط در تلگرام و بله است
+  if (!isAdmin(env, adminId) || isRubikaId(adminId) || isEitaaId(adminId) || isSplusId(adminId) || isGapId(adminId)) return await answer(); // پنل مدیریت فقط در تلگرام و بله است
 
   const [, a, b, c] = String(cq.data ?? "").split(":");
   const show = async (s0: Screen) => { const s = forChat(chatId, s0); await answer(); await editMessage(env, chatId, mid, fit(s.text), toMarkup(s)); };
@@ -1376,7 +1382,7 @@ export async function handlePanelCallback(env: Env, cq: any) {
       }
       case "tt": return await show(await totalsScreen(env));
       case "st": return await show(await statsScreen(env, [1, 7, 30].includes(Number(b)) ? Number(b) : 7));
-      case "us": return await show(await usersScreen(env, b === "w" || b === "b" || b === "r" || b === "e" || b === "s" || b === "a" || b === "i" || b === "p" ? b : "t", Math.max(0, Math.min(2000, Number(c) || 0))));
+      case "us": return await show(await usersScreen(env, b === "w" || b === "b" || b === "r" || b === "e" || b === "s" || b === "g" || b === "a" || b === "i" || b === "p" ? b : "t", Math.max(0, Math.min(2000, Number(c) || 0))));
       case "sc": return await show(await supportScreen(env, b === "n" ? "n" : "r", Math.max(0, Math.min(2000, Number(c) || 0))));
       case "sb": return await show(await subsScreen(env, Math.max(0, Math.min(2000, Number(b) || 0))));
       case "bn": return await show(await bannedScreen(env));
@@ -1701,7 +1707,7 @@ async function exportBuyers(env: Env, chatId: number) {
 /** خروجی پلن‌داران فعال (پلنی که نه منقضی شده و نه اعتبارش تمام شده): فایل Excel (.xlsx) راست‌به‌چپ با مشخصات کامل هر کاربر.
  *  ستون‌ها: شناسه، نام، ایمیل، موبایل، پلتفرم، نام‌کاربری تلگرام، شناسه‌ی پیام‌رسانِ وصل‌شده، پلن، مبلغ خرید (تومان؛ مبلغ واقعیِ آخرین خرید)، اعتبار پلن، اعتبار هدیه، مجموع،
  *  تاریخ انقضا، روزهای باقی‌مانده، اولین خرید، تاریخ ثبت‌نام، وضعیت (مسدود یا نه). */
-const PLAT_PLAIN: Record<string, string> = { tg: "تلگرام", bale: "بله", rubika: "روبیکا", eitaa: "ایتا", splus: "سروش‌پلاس" };
+const PLAT_PLAIN: Record<string, string> = { tg: "تلگرام", bale: "بله", rubika: "روبیکا", eitaa: "ایتا", splus: "سروش‌پلاس", gap: "گپ" };
 /** تاریخ شمسی با رقم لاتین (۱۴۰۵/۰۸/۰۲)؛ t = میلی‌ثانیه */
 const jalaliDay = (t: number): string => {
   try {

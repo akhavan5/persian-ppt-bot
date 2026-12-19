@@ -21,6 +21,7 @@ import { WP_PREFIX, parseDevices, webPushEnabled } from "./webpush";
 import { fromBaleId } from "./bale-format";
 import { fromEitaaId } from "./eitaa-format";
 import { fromSplusId } from "./splus-format";
+import { fromGapId } from "./gap-format";
 
 const LOGIN_TTL = 3600; // ثانیه؛ لینک ورود از دکمه‌های ربات (یک‌بارمصرف)
 const WEB_ID = /^w_[0-9a-f]{16}$/;
@@ -139,20 +140,20 @@ export async function linkBotToAccount(env: Env, uid: string, botId: number): Pr
 // =====================================================================================================================
 // چند پیام‌رسان همزمان
 // =====================================================================================================================
-export type Chan = "tg" | "bale" | "eitaa" | "rubika" | "splus";
-export const CHANS: Chan[] = ["tg", "bale", "eitaa", "rubika", "splus"];
-export const CHAN_LABEL: Record<Chan, string> = { tg: "تلگرام", bale: "بله", eitaa: "ایتا", rubika: "روبیکا", splus: "سروش‌پلاس" };
+export type Chan = "tg" | "bale" | "eitaa" | "rubika" | "splus" | "gap";
+export const CHANS: Chan[] = ["tg", "bale", "eitaa", "rubika", "splus", "gap"];
+export const CHAN_LABEL: Record<Chan, string> = { tg: "تلگرام", bale: "بله", eitaa: "ایتا", rubika: "روبیکا", splus: "سروش‌پلاس", gap: "گپ" };
 export const isChan = (x: unknown): x is Chan => CHANS.includes(x as Chan);
 /** پیام‌رسانِ یک شناسه‌ی داخلی (بازه‌ی شناسه‌ها در settings.ts ← botPlatform) */
 export const chanOf = (id: unknown): Chan => botPlatform(id) as Chan;
 /** آیا ربات/برنامک این پیام‌رسان روی سرور تنظیم شده است؟ (مثل botReady در lifecycle.ts) */
 export function chanReady(env: Env, ch: Chan): boolean {
-  return ch === "tg" ? !!env.TELEGRAM_BOT_TOKEN : ch === "bale" ? !!env.BALE_BOT_TOKEN : ch === "rubika" ? !!env.RUBIKA_BOT_TOKEN : ch === "eitaa" ? !!env.EITAA_APP_TOKEN : !!env.SPLUS_BOT_TOKEN;
+  return ch === "tg" ? !!env.TELEGRAM_BOT_TOKEN : ch === "bale" ? !!env.BALE_BOT_TOKEN : ch === "rubika" ? !!env.RUBIKA_BOT_TOKEN : ch === "eitaa" ? !!env.EITAA_APP_TOKEN : ch === "gap" ? !!env.GAP_BOT_TOKEN : !!env.SPLUS_BOT_TOKEN;
 }
 /** شناسه‌ی واقعیِ خود پیام‌رسان برای نمایش (روبیکا: شناسه‌اش هش است ⇒ null) */
 export function shownId(id: number): number | null {
   const ch = chanOf(id);
-  return ch === "splus" ? fromSplusId(id) : ch === "eitaa" ? fromEitaaId(id) : ch === "rubika" ? null : ch === "bale" ? fromBaleId(id) : id;
+  return ch === "gap" ? fromGapId(id) : ch === "splus" ? fromSplusId(id) : ch === "eitaa" ? fromEitaaId(id) : ch === "rubika" ? null : ch === "bale" ? fromBaleId(id) : id;
 }
 const parseIds = (raw: string | null | undefined): number[] => {
   try {

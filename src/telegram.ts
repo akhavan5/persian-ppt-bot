@@ -6,6 +6,8 @@ import { isEitaaId } from "./eitaa-format";
 import { id3Site, tagMp3 } from "./id3";
 import { eitaaTg } from "./eitaa";
 import { SPLUS_API_DEFAULT, fromSplusId, isSplusId, splusMarkup, splusText } from "./splus-format";
+import { isGapId } from "./gap-format";
+import { gapSendFile, gapTg } from "./gap-api";
 
 const apiBase = (env: Env) => env.TELEGRAM_API_BASE || "https://api.telegram.org";
 
@@ -14,22 +16,25 @@ export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 // ---------- تلگرام یا بله؟ ----------
 // شناسه‌ی گیرنده‌ی بله با BALE_ID_BASE جمع شده (bale-format.ts)، پس هر ارسال فقط از روی chat_id مسیر خودش را پیدا می‌کند.
 // متدهای بدون chat_id (answerCallbackQuery، getFile، getMe) فقط داخل پردازش آپدیت بله صدا زده می‌شوند و از پرچم env.PLATFORM می‌فهمند.
-interface Route { bale: boolean; rubika: boolean; splus: boolean; base: string; token: string }
+interface Route { bale: boolean; rubika: boolean; splus: boolean; gap: boolean; base: string; token: string }
 function route(env: Env, chatId?: unknown): Route {
   const known = chatId !== undefined && chatId !== null && chatId !== "";
   // روبیکا: آدرس و توکن را rubika-api.ts خودش از env می‌خواند (متدها و قالب پاسخ با تلگرام فرق دارد)
-  if (known ? isRubikaId(chatId) : env.PLATFORM === "rubika") return { bale: false, rubika: true, splus: false, base: "", token: "" };
+  if (known ? isRubikaId(chatId) : env.PLATFORM === "rubika") return { bale: false, rubika: true, splus: false, gap: false, base: "", token: "" };
+  // گپ: آدرس و توکن را gap-api.ts خودش از env می‌خواند (متدها و قالب پارامترها با تلگرام فرق دارد)
+  if (known ? isGapId(chatId) : env.PLATFORM === "gap") return { bale: false, rubika: false, splus: false, gap: true, base: "", token: "" };
   // سروش‌پلاس: API هم‌شکل تلگرام با HTML؛ آدرس و توکن از env
-  if (known ? isSplusId(chatId) : env.PLATFORM === "splus") return { bale: false, rubika: false, splus: true, base: (env.SPLUS_API_BASE || SPLUS_API_DEFAULT).replace(/\/+$/, ""), token: env.SPLUS_BOT_TOKEN ?? "" };
+  if (known ? isSplusId(chatId) : env.PLATFORM === "splus") return { bale: false, rubika: false, splus: true, gap: false, base: (env.SPLUS_API_BASE || SPLUS_API_DEFAULT).replace(/\/+$/, ""), token: env.SPLUS_BOT_TOKEN ?? "" };
   const bale = known ? isBaleId(chatId) : env.PLATFORM === "bale";
   return bale
-    ? { bale, rubika: false, splus: false, base: (env.BALE_API_BASE || BALE_API_DEFAULT).replace(/\/+$/, ""), token: env.BALE_BOT_TOKEN ?? "" }
-    : { bale, rubika: false, splus: false, base: apiBase(env), token: env.TELEGRAM_BOT_TOKEN };
+    ? { bale, rubika: false, splus: false, gap: false, base: (env.BALE_API_BASE || BALE_API_DEFAULT).replace(/\/+$/, ""), token: env.BALE_BOT_TOKEN ?? "" }
+    : { bale, rubika: false, splus: false, gap: false, base: apiBase(env), token: env.TELEGRAM_BOT_TOKEN };
 }
 /** نسخه‌ی env برای پردازش چیزی که از بله آمده (مثلاً خواندن فایل در Workflow)؛ برای گیرنده‌ی تلگرام همان env برمی‌گردد */
 export const envFor = (env: Env, chatId: unknown): Env =>
   isRubikaId(chatId) ? (env.PLATFORM !== "rubika" ? { ...env, PLATFORM: "rubika" } : env)
   : isSplusId(chatId) ? (env.PLATFORM !== "splus" ? { ...env, PLATFORM: "splus" } : env)
+  : isGapId(chatId) ? (env.PLATFORM !== "gap" ? { ...env, PLATFORM: "gap" } : env)
   : isBaleId(chatId) && env.PLATFORM !== "bale" ? { ...env, PLATFORM: "bale" } : env;
 /** آدرس دانلود فایل (بعد از getFile)؛ پلتفرم از پرچم env.PLATFORM می‌آید (getFile شناسه‌ی چت ندارد) */
 export const fileUrl = (env: Env, filePath: string): string => {
@@ -79,6 +84,7 @@ export async function tg<T = any>(env: Env, method: string, body: Record<string,
   if (isEitaaId(body.chat_id ?? body.user_id)) return (await eitaaTg(env, method, body)) as T; // ایتا: فقط متن (eitaa.ts)
   const r = route(env, body.chat_id ?? body.user_id);
   if (r.rubika) return (await rubikaTg(env, method, body)) as T;
+  if (r.gap) return (await gapTg(env, method, body)) as T; // گپ: API و قالب پارامترها متفاوت است (gap-api.ts)
   if ((r.bale || r.splus) && BALE_UNSUPPORTED.has(method)) return true as T; // دکمه‌ی منوی بازو در بله و سروش‌پلاس از BotFather تنظیم می‌شود
   // کلاینت‌های قدیمی بله از answerCallbackQuery پشتیبانی نمی‌کنند (شناسه‌ی callback با «1» شروع می‌شود)؛ متن را به‌صورت پیام عادی می‌فرستیم
   if (r.bale && method === "answerCallbackQuery" && String(body.callback_query_id ?? "").startsWith("1")) {
@@ -144,6 +150,7 @@ export async function sendDocument(env: Env, chatId: number, data: Uint8Array, f
   if (isEitaaId(chatId)) throw new Error("Eitaa: ارسال فایل به چت پشتیبانی نمی‌شود");
   const rt = route(env, chatId);
   if (rt.rubika) { await rubikaSendFile(env, chatId, data, filename, caption, "File", extra.reply_markup); return; }
+  if (rt.gap) { await gapSendFile(env, chatId, data, filename, caption, "file", extra.reply_markup); return; }
   const form = mediaForm(env, rt, chatId, caption);
   if (extra.reply_markup) form.append("reply_markup", JSON.stringify(rt.bale ? baleMarkup(extra.reply_markup, siteOf(env)) : rt.splus ? splusMarkup(extra.reply_markup, siteOf(env)) : extra.reply_markup));
   form.append("document", new Blob([data], { type: extra.mime ?? PPTX_MIME }), filename);
@@ -164,6 +171,10 @@ export async function sendAudio(env: Env, chatId: number, data: Uint8Array, file
   if (/\.mp3$/i.test(filename)) data = tagMp3(env, data, extra.title || filename.replace(/\.mp3$/i, ""), extra.performer === id3Site(env).host ? undefined : extra.performer);
   if (rt.rubika) { // روبیکا: «Music» فقط mp3 می‌پذیرد؛ بقیه (مثل WAV) به‌صورت فایل می‌روند
     await rubikaSendFile(env, chatId, data, filename, caption, /\.mp3$/i.test(filename) ? "Music" : "File");
+    return;
+  }
+  if (rt.gap) { // گپ: «audio» فقط mp3 می‌پذیرد؛ بقیه (مثل WAV) به‌صورت فایل می‌روند
+    await gapSendFile(env, chatId, data, filename, caption, /\.mp3$/i.test(filename) ? "audio" : "file", extra.reply_markup);
     return;
   }
   const form = mediaForm(env, rt, chatId, caption);
@@ -188,6 +199,10 @@ export async function sendPhoto(env: Env, chatId: number, data: Uint8Array, file
   const rt = route(env, chatId);
   if (rt.rubika) { // روبیکا: «Image» فقط jpg/png/gif/webp تا ۱۰ مگابایت؛ غیر از آن به‌صورت فایل
     await rubikaSendFile(env, chatId, data, filename, caption, /\.(png|jpe?g|gif|webp)$/i.test(filename) && data.length <= 10 * 1024 * 1024 ? "Image" : "File");
+    return;
+  }
+  if (rt.gap) { // گپ: «image» با فرمت jpg/png/jpeg؛ غیر از آن به‌صورت فایل
+    await gapSendFile(env, chatId, data, filename, caption, /\.(png|jpe?g)$/i.test(filename) && data.length <= 10 * 1024 * 1024 ? "image" : "file");
     return;
   }
   const form = mediaForm(env, rt, chatId, caption);

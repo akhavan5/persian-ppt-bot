@@ -2,6 +2,7 @@ import type { Env } from "./env";
 import { handleUpdate } from "./bot";
 import { baleEnabled, baleSecret, handleBaleUpdate, setupBale } from "./bale";
 import { splusEnabled, splusSecret, handleSplusUpdate, setupSplus } from "./splus";
+import { gapEnabled, gapSecret, handleGapUpdate, readGapBody, setupGap } from "./gap";
 import { handleRubikaUpdate, rubikaEnabled, rubikaSecret, setupRubika } from "./rubika";
 import { ADMIN_COMMANDS, BOT_COMMANDS, tg } from "./telegram";
 import { isBaleId } from "./bale-format";
@@ -276,6 +277,26 @@ export default {
         return noindex(new Response("forbidden", { status: 403 }));
       }
       return noindex(Response.json(await setupSplus(env)));
+    }
+
+    // وبهوک گپ: راز بخشی از آدرس است (/gap/<TELEGRAM_WEBHOOK_SECRET>)؛ بدون GAP_BOT_TOKEN همه‌چیز 403 است و بقیه‌ی پلتفرم‌ها بی‌تأثیر می‌مانند
+    const gapHook = url.pathname.match(/^\/gap\/([A-Za-z0-9_-]{1,128})$/);
+    if (gapHook) {
+      if (req.method !== "POST") return noindex(new Response("method not allowed", { status: 405, headers: { allow: "POST" } }));
+      const secret = gapSecret(env);
+      if (!gapEnabled(env) || !secret || !safeEqual(gapHook[1], secret)) return noindex(new Response("forbidden", { status: 403 }));
+      const update = await readGapBody(req);
+      if (update) ctx.waitUntil(handleGapUpdate(env, update)); // فوراً 200؛ کار اصلی بعد از پاسخ انجام می‌شود
+      return noindex(new Response("ok"));
+    }
+
+    // راهنمای ثبت وبهوک گپ (گپ API ثبت وبهوک ندارد): یک بار در مرورگر باز کن → /gap-setup?secret=<TELEGRAM_WEBHOOK_SECRET> و آدرس برگشتی را در پرتال گپ بگذار
+    if (url.pathname === "/gap-setup") {
+      const secret = url.searchParams.get("secret") ?? "";
+      if (!env.TELEGRAM_WEBHOOK_SECRET || !safeEqual(secret, env.TELEGRAM_WEBHOOK_SECRET)) {
+        return noindex(new Response("forbidden", { status: 403 }));
+      }
+      return noindex(Response.json(setupGap(env)));
     }
 
     // وبهوک روبیکا: راز بخشی از آدرس است (/rubika/<TELEGRAM_WEBHOOK_SECRET>)؛ بدون RUBIKA_BOT_TOKEN همه‌چیز 403 است و تلگرام و بله بی‌تأثیر می‌مانند

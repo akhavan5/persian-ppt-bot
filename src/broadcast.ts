@@ -15,10 +15,10 @@ import { DAILY_FREE_CREDITS, DAILY_FREE_MSG, adminIds, botPlatform, claimDailyFr
 export type Audience = "all" | "plan" | "free" | "nocredit" | "tgrs" | "bale" | "eitaa";
 export const AUDIENCES: Record<Audience, string> = {
   all: "همه", plan: "👑 دارندگان پلن", free: "بدون پلن", nocredit: "بدون اعتبار",
-  tgrs: "تلگرام + روبیکا + سروش", bale: "بله", eitaa: "ایتا",
+  tgrs: "تلگرام + روبیکا + سروش + گپ", bale: "بله", eitaa: "ایتا",
 };
 /** پلتفرم‌های هر گروه پیام‌رسان */
-export const PLATFORM_AUDIENCES: Partial<Record<Audience, Platform[]>> = { tgrs: ["tg", "rubika", "splus"], bale: ["bale"], eitaa: ["eitaa"] };
+export const PLATFORM_AUDIENCES: Partial<Record<Audience, Platform[]>> = { tgrs: ["tg", "rubika", "splus", "gap"], bale: ["bale"], eitaa: ["eitaa"] };
 export const isAudience = (x: unknown): x is Audience => typeof x === "string" && x in AUDIENCES;
 
 /** daily: اعتبار رایگان روزانه (از cron) — به هر کاربر تلگرامِ بدون اعتبار ۱ اعتبار اضافه می‌کند و فقط به همان‌ها DAILY_FREE_MSG می‌فرستد؛ text/adminChatId نادیده گرفته می‌شود */

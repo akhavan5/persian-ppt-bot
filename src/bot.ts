@@ -22,6 +22,7 @@ import { audioSeconds, isAudioName } from "./wav";
 import { siteHost, siteMarkup, siteOnChat, siteRow, slidesOnChat, slidesRow } from "./deck-service";
 import { isBaleId } from "./bale-format";
 import { isSplusId } from "./splus-format";
+import { isGapId } from "./gap-format";
 import { isRubikaId } from "./rubika-format";
 import { toEn, toFa } from "./util";
 import { modelList } from "./llm";
@@ -605,11 +606,11 @@ async function handleFeedback(env: Env, msg: any, userId: number, uid: Uid, chat
   await env.KV.delete(fbKey(userId)).catch(() => {});
   const rewarded = canReward && (await claimFeedbackReward(env, uid).catch((e) => { console.error("feedbackReward", e); return false; }));
   const from = msg.from;
-  const who = isBaleId(userId) || isRubikaId(userId) || isSplusId(userId)
-    ? `${esc(displayName(from) || String(userId))} <i>(${isSplusId(userId) ? "سروش‌پلاس" : isRubikaId(userId) ? "روبیکا" : "بله"})</i>${from.username ? ` (@${esc(from.username)})` : ""}` // لینک tg://user برای کاربر بله کار نمی‌کند
+  const who = isBaleId(userId) || isRubikaId(userId) || isSplusId(userId) || isGapId(userId)
+    ? `${esc(displayName(from) || String(userId))} <i>(${isGapId(userId) ? "گپ" : isSplusId(userId) ? "سروش‌پلاس" : isRubikaId(userId) ? "روبیکا" : "بله"})</i>${from.username ? ` (@${esc(from.username)})` : ""}` // لینک tg://user برای کاربر بله کار نمی‌کند
     : `<a href="tg://user?id=${userId}">${esc(displayName(from) || String(userId))}</a>${from.username ? ` (@${esc(from.username)})` : ""}`;
   const out = `💬 <b>نظر کاربر</b>\n👤 ${who}\n🆔 <code>${userId}</code>\n📄 ارائه: ${esc(title)}${rewarded ? `\n🎁 ${toFa(String(FEEDBACK_CREDITS))} اعتبار هدیه داده شد` : ""}\n\n${esc(text.slice(0, 2000))}`;
-  const SRC: Record<string, string> = { tg: "ربات تلگرام", bale: "ربات بله", rubika: "ربات روبیکا", eitaa: "ایتا", splus: "سروش‌پلاس" };
+  const SRC: Record<string, string> = { tg: "ربات تلگرام", bale: "ربات بله", rubika: "ربات روبیکا", eitaa: "ایتا", splus: "سروش‌پلاس", gap: "ربات گپ" };
   const rid = await savePendingReview(env, { name: displayName(from), text, src: SRC[botPlatform(userId)] ?? "ربات" }).catch((e) => { console.error("savePendingReview", e); return null; }); // برای تایید مدیر؛ فقط نام کوچک و متن
   const adminKb = kb([[{ text: "👤 کارت کاربر", callback_data: `ad:nu:${userId}` }, { text: "🗂 فایل‌ها", callback_data: `ad:nd:${userId}` }], ...(rid ? [[{ text: "✅ نمایش در سایت", callback_data: `ad:fa:${rid}` }, { text: "🚫 رد", callback_data: `ad:fr:${rid}` }]] : [])]);
   for (const id of adminIds(env)) await sendMessage(env, Number(id), out, adminKb).catch(() => {});
