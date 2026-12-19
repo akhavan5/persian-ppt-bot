@@ -17,7 +17,7 @@ import { PUBLIC_STATS_TTL, getPublicStats } from "./public-stats";
 import { publicReviewsJson } from "./reviews";
 import { startSupport, supportCallback, supportWall } from "./support";
 import { snapppayAdmin } from "./snapppay-admin";
-import { PLANS, bazaarEnabled, bazaarVerify, myketEnabled, myketVerify, sibappEnabled, sibappStart, sibappVerify, payEnabled, payGateways, payReport, aqayeCallback, paymentCallback, paymentGo, snapppayCallback, snapppayEligible, startPayment } from "./payment";
+import { PLANS, bazaarEnabled, bazaarVerify, myketEnabled, myketVerify, sibappEnabled, sibappStart, sibappVerify, payEnabled, payGateways, payReport, aqayeCallback, classPayRelay, paymentCallback, paymentGo, snapppayCallback, snapppayEligible, startPayment } from "./payment";
 import { listFiles, loadFileDirect, loadPreview, loadPreviewImage } from "./files";
 import { tagMp3 } from "./id3";
 import { listSamples, sampleLabel } from "./samples";
@@ -96,6 +96,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === "/api/pay/go" && method === "GET") return paymentGo(env, url);
   if (path === "/api/pay/callback") return paymentCallback(env, req, url);
   if (path.startsWith("/api/pay/callback/aqaye/") && method === "GET") return aqayeCallback(env, url);
+  if (path.startsWith("/api/pay/callback/class/") && method === "GET") return classPayRelay(env, url); // رله‌ی برگشت پرداخت «سامانه‌ی کلاس» به ورکر خودش
   // اسنپ‌پی: کاربر با POST فرم (transactionId, state, amount) از مرورگرش برمی‌گردد؛ بدون بررسی origin. کنار آن، استعلام eligible (طبق مستند، با هر مبلغ/پلن از سمت سرور)
   if (path.startsWith("/api/pay/callback/snapppay/") && (method === "POST" || method === "GET")) return snapppayCallback(env, req, url);
   if (path === "/api/pay/snapppay/eligible" && method === "GET") return snapppayEligible(env, url, clientIp(req));

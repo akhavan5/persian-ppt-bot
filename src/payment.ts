@@ -355,6 +355,18 @@ export async function aqayeCallback(env: Env, url: URL): Promise<Response> {
   return go(okQ);
 }
 
+/** برگشت از آقای پرداخت برای «سامانه‌ی کلاس» (سرویس جدا روی ورکر آروان): این دامنه (pptsaz.ir) نزد آقای پرداخت ثبت است، پس آدرس بازگشتِ آن سامانه اینجاست
+ *  و فقط به همان ورکر هدایت می‌شود. تایید پرداخت (verify) و فعال‌سازی اشتراک آنجا و سرور به سرور انجام می‌شود، نه اینجا.
+ *  GET /api/pay/callback/class/<سفارش ۱۶ نویسه‌ی A-Z0-9>?transid&status → ۳۰۳ به <CLASS_PAY_ORIGIN>/pay/back/<سفارش>?transid&status */
+const CLASS_PAY_ORIGIN = "https://class.arashemail1-kyyp3.arvanedge.ir";
+const CLASS_ORDER_RE = /^[A-Z0-9]{16}$/;
+export function classPayRelay(env: Env, url: URL): Response {
+  const order = url.pathname.split("/").pop() ?? "";
+  if (!CLASS_ORDER_RE.test(order)) return Response.redirect(`${url.origin}/?pay=fail`, 303);
+  const origin = (env.CLASS_PAY_ORIGIN || CLASS_PAY_ORIGIN).replace(/\/+$/, "");
+  return Response.redirect(`${origin}/pay/back/${order}${url.search}`, 303);
+}
+
 /** نشانه‌ی دائمی «این کاربر خرید داشته» (pbuy:) در همان تراکنشِ ادعای پرداخت؛ فقط اگر همین درخواست «برنده» شده باشد (رکورد claim همان نشانه‌ی by را دارد).
  *  n = ۰ است و noteSale بعداً ۱ اضافه می‌کند. کوئری «buy» در lifecycle.ts به‌جای اسکن pay: فقط همین کلید را نگاه می‌کند، پس نباید به noteSale (بعد از تراکنش) وابسته باشد. */
 const markBuyer = (env: Env, uid: string, claimKey: string, by: string, t: number) =>

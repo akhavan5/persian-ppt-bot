@@ -170,6 +170,8 @@ export interface Env {
   DIGIPAY_PASSWORD?: string;
   /** درگاه اسنپ‌پی (خرید اقساطی، فقط نسخه‌ی وب، درگاه سوم): از داشبورد کلودفلر تنظیم شود (Secret)؛ بدون هر پنج مقدار، اسنپ‌پی در لیست درگاه‌ها نمی‌آید.
    *  SNAPPPAY_BASE_URL استیجینگ: https://api.snapppay.dev. IP خروجی باید نزد اسنپ‌پی whitelist باشد؛ کلودفلر IP ثابت ندارد ⇒ از رله‌ی ایران (snapppay-relay.nginx.conf) رد کن */
+  /** آدرس ورکر «سامانه‌ی کلاس» (سرویس جدا) که برگشت پرداختش از همین دامنه رله می‌شود؛ پیش‌فرض در src/payment.ts */
+  CLASS_PAY_ORIGIN?: string;
   SNAPPPAY_BASE_URL?: string;
   SNAPPPAY_CLIENT_ID?: string;
   SNAPPPAY_CLIENT_SECRET?: string;
