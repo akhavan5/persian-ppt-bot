@@ -141,6 +141,7 @@ private object ToolsModel {
     // ---- چت با PDF (سرویس PDF): PDF یک‌بار آپلود می‌شود و ۱ ساعت برای پرسش‌های بعدی روی سرویس می‌ماند
     var pdfBytes by mutableStateOf<ByteArray?>(null)
     var pdfName by mutableStateOf("")
+    var pdfUrl by mutableStateOf("")
     var pdfQ by mutableStateOf("")
     var pdfBusy by mutableStateOf(false)
     val pdfTurns = mutableStateListOf<Api.PdfResult>()
@@ -149,13 +150,14 @@ private object ToolsModel {
 
     fun runPdf(vm: AppViewModel, follow: Boolean) {
         if (pdfBusy) return
-        val b = if (follow) null else (pdfBytes ?: return)
+        val link = pdfUrl.trim().takeIf { !follow && pdfBytes == null && Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(it) }
+        val b = if (follow) null else (pdfBytes ?: if (link != null) null else return)
         pdfBusy = true; pdfErr = null; pdfNoCredit = false
         val q = pdfQ
         scope.launch {
             try {
-                val r = Api.pdfRun(b, q)
-                if (!follow) pdfTurns.clear()
+                val r = Api.pdfRun(b, q, link)
+                if (!follow) { pdfTurns.clear(); if (link != null) pdfName = runCatching { java.net.URI(link).host }.getOrNull() ?: "PDF" }
                 pdfTurns.add(r); pdfQ = ""
             } catch (e: ApiException) {
                 pdfErr = e.message; pdfNoCredit = e.noCredit
@@ -170,7 +172,7 @@ private object ToolsModel {
     }
 
     fun endPdf() {
-        pdfTurns.clear(); pdfQ = ""; pdfBytes = null; pdfName = ""; pdfErr = null
+        pdfTurns.clear(); pdfQ = ""; pdfBytes = null; pdfUrl = ""; pdfName = ""; pdfErr = null
         scope.launch { try { Api.pdfEnd() } catch (_: Exception) {} }
     }
 
@@ -716,8 +718,13 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
                     if (!live) {
                         OutlinedButton(onClick = { pdfPicker.launch(arrayOf("application/pdf")) }, enabled = !m.pdfBusy) { Text("📄 انتخاب PDF") }
                         Text(
-                            m.pdfBytes?.let { "${m.pdfName} · ${"%.1f".format(it.size / 1048576.0)} مگابایت" } ?: "PDF با لایه‌ی متن، تا ${(maxBytes / 1048576).toInt().fa()} مگابایت (PDF اسکن را اول با OCR به متن تبدیل کن)",
+                            m.pdfBytes?.let { "${m.pdfName} · ${"%.1f".format(it.size / 1048576.0)} مگابایت" } ?: "PDF با لایه‌ی متن، تا ${(maxBytes / 1048576).toInt().fa()} مگابایت و ${info.pdfMaxPages.fa()} صفحه (PDF اسکن را اول با OCR به متن تبدیل کن)",
                             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                        )
+                        OutlinedTextField(
+                            value = m.pdfUrl, onValueChange = { m.pdfUrl = it.trim() }, enabled = !m.pdfBusy, singleLine = true,
+                            label = { Text("یا لینک مستقیم PDF") }, placeholder = { Text("https://example.com/file.pdf") },
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
                         Text("📄 ${m.pdfName.ifBlank { "PDF" }} — روی سرویس آماده است؛ تا یک ساعت هر چند پرسش که خواستی بپرس (بدون آپلود دوباره).", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
@@ -731,6 +738,18 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
                             }
                         }
                     }
+                    if (info.pdfPresets.isNotEmpty()) {
+                        Text(if (live) "یک لمس، یک پرسش" else "پرسش آماده", style = MaterialTheme.typography.labelLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            info.pdfPresets.forEach { (title, prompt) ->
+                                OutlinedButton(onClick = { m.pdfQ = prompt.take(info.pdfMax); if (live) m.runPdf(vm, true) }, enabled = !m.pdfBusy) { Text(title) }
+                            }
+                        }
+                    }
+                    if (live && m.pdfTurns.size > 1) OutlinedButton(onClick = {
+                        val all = (if (m.pdfName.isNotBlank()) "PDF: ${m.pdfName}\n\n" else "") + m.pdfTurns.mapIndexed { i, r -> "${i + 1}) پرسش: ${r.question}\n\n${r.answer}" + (if (r.pages.isNotEmpty()) "\n\nصفحه‌های مرتبط: " + r.pages.joinToString("، ") { it.fa() } else "") }.joinToString("\n\n----------------------------------------\n\n")
+                        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, all) }, null))
+                    }) { Text("⬇️ ذخیره / اشتراک کل گفتگو") }
                     OutlinedTextField(
                         value = m.pdfQ, onValueChange = { m.pdfQ = it.take(info.pdfMax) }, enabled = !m.pdfBusy,
                         label = { Text(if (live) "پرسش بعدی" else "پرسش") },
@@ -740,7 +759,7 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
                     Text("${m.pdfQ.length.fa()} / ${info.pdfMax.fa()} · هر پرسش یک پردازش است؛ PDF یک ساعت روی سرویس می‌ماند و بعد خودکار پاک می‌شود.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     GradientButton(
                         "بپرس — ۱/۲ اعتبار", { m.runPdf(vm, live) }, Modifier.fillMaxWidth(),
-                        enabled = (if (live) m.pdfQ.trim().length >= 2 else m.pdfBytes != null) && !m.pdfBusy, loading = m.pdfBusy,
+                        enabled = (if (live) m.pdfQ.trim().length >= 2 else (m.pdfBytes != null || Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(m.pdfUrl))) && !m.pdfBusy, loading = m.pdfBusy,
                     )
                     if (live) OutlinedButton(onClick = { m.endPdf() }, enabled = !m.pdfBusy) { Text("🗑 پایان و پاک‌کردن PDF") }
                     if (m.pdfBusy) Text(if (live) "در حال پاسخ به پرسش…" else "در حال خواندن PDF… PDFهای بزرگ چند دقیقه طول می‌کشند؛ می‌توانی به تب دیگری بروی.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)

@@ -283,6 +283,8 @@ final class Api {
         var posters: [Poster] = []
         var pdfEnabled = false
         var pdfMax = 500
+        var pdfMaxPages = 400
+        var pdfPresets: [(title: String, prompt: String)] = []
     }
     struct PosterField { var key: String; var label: String; var def: String }
     struct Poster { var id: String; var title: String; var w: Int; var h: Int; var fields: [PosterField] }
@@ -327,6 +329,8 @@ final class Api {
         let pdf = tools.first(where: { $0["id"].str == "pdf" })
         i.pdfEnabled = pdf?["enabled"].bool ?? false
         if let m = pdf?["maxChars"].int, m > 0 { i.pdfMax = m }
+        if let m = pdf?["maxPages"].int, m > 0 { i.pdfMaxPages = m }
+        i.pdfPresets = (pdf?["presets"].arr ?? []).map { (title: $0["title"].str, prompt: $0["prompt"].str) }.filter { !$0.title.isEmpty && !$0.prompt.isEmpty }
         i.perCredit = max(1, j["perCredit"].int)
         i.runsLeft = j["runsLeft"].int
         i.credits = j["credits"].int
@@ -395,12 +399,13 @@ final class Api {
 
     /// چت با PDF. data != nil: PDF تازه (آپلود + پرسش اول)؛ data == nil: پرسش بعدی همان PDFِ نشست (بدون آپلود؛ اگر نشست منقضی شده باشد status = 409).
     /// سرور در پس‌زمینه کار می‌کند؛ اینجا پیگیری می‌شود.
-    func pdfRun(_ data: Data?, question: String) async throws -> PdfResult {
+    func pdfRun(_ data: Data?, question: String, url: String? = nil) async throws -> PdfResult {
         // .urlPathAllowed بدلیل & و + و = برای query امن نیست؛ فقط نویسه‌های بدون‌ابهام نمی‌شوند
         let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
         let q = String(question.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500)).addingPercentEncoding(withAllowedCharacters: safe) ?? ""
         let j: J
         if let data { j = try await send("POST", "/api/tools/pdf?q=\(q)", body: data, contentType: "application/pdf") }
+        else if let url, let u = url.addingPercentEncoding(withAllowedCharacters: safe) { j = try await send("POST", "/api/tools/pdf?url=\(u)&q=\(q)", body: Data(), contentType: "text/plain") }
         else { j = try await send("POST", "/api/tools/pdf?follow=1&q=\(q)", body: Data(), contentType: "text/plain") }
         let id = j["jobId"].str
         if id.isEmpty { throw ApiError(message: "چت با PDF انجام نشد.") }

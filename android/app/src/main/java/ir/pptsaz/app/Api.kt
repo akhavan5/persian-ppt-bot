@@ -244,7 +244,7 @@ object Api {
     class Poster(val id: String, val title: String, val w: Int, val h: Int, val fields: List<PosterField>)
     class ToolsInfo(val enabled: Boolean, val perCredit: Int, val runsLeft: Int, val credits: Int, val unlimited: Boolean, val maxBytes: Long, val ttsEnabled: Boolean = false, val ttsMax: Int = 3000, val ocrEnabled: Boolean = false, val imgEnabled: Boolean = false, val imgMax: Int = 600,
         val imgEdit: Boolean = false, val imgPoster: Boolean = false, val posterTextMax: Int = 60, val editPresets: List<Pair<String, String>> = emptyList(), val posters: List<Poster> = emptyList(),
-        val pdfEnabled: Boolean = false, val pdfMax: Int = 500)
+        val pdfEnabled: Boolean = false, val pdfMax: Int = 500, val pdfMaxPages: Int = 400, val pdfPresets: List<Pair<String, String>> = emptyList())
     /** گزینه‌های کاربر: زمان‌بندی، تفکیک گوینده، خلاصه‌ی هوشمند، واژگان تخصصی (با کاما جدا) */
     class SttOpts(val timestamps: Boolean, val speakers: Boolean, val summary: Boolean, val terms: String)
     /** بند زمان‌بندی‌شده (ثانیه) برای ساخت زیرنویس SRT */
@@ -270,7 +270,9 @@ object Api {
             tool("img")?.optJSONArray("posters")?.let { ar -> (0 until ar.length()).mapNotNull { ar.optJSONObject(it) }.map { p ->
                 Poster(p.optString("id"), p.optString("title"), p.optInt("w"), p.optInt("h"), p.optJSONArray("fields")?.let { fa -> (0 until fa.length()).mapNotNull { fa.optJSONObject(it) }.map { f -> PosterField(f.optString("key"), f.optString("label"), f.optString("def")) } } ?: emptyList())
             } } ?: emptyList(),
-            pdfEnabled = tool("pdf")?.optBoolean("enabled", false) ?: false, pdfMax = tool("pdf")?.optInt("maxChars", 500) ?: 500)
+            pdfEnabled = tool("pdf")?.optBoolean("enabled", false) ?: false, pdfMax = tool("pdf")?.optInt("maxChars", 500) ?: 500,
+            pdfMaxPages = tool("pdf")?.optInt("maxPages", 400) ?: 400,
+            pdfPresets = tool("pdf")?.optJSONArray("presets")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("title") to it.optString("prompt") } } ?: emptyList())
     }
 
     /** صدا ← متن. kind: "stt" (ویس/فایل) یا "meeting" (پیاده‌سازی جلسه)؛ lang: fa | en | auto. سرور کار را در پس‌زمینه انجام می‌دهد و اینجا پیگیری می‌شود. */
@@ -371,9 +373,10 @@ object Api {
     class PdfResult(val question: String, val answer: String, val pages: List<Int>, val turn: Int, val note: String)
 
     /** چت با PDF. bytes != null: PDF تازه (آپلود + پرسش اول)؛ bytes == null: پرسش بعدی همان PDFِ نشست (بدون آپلود؛ اگر نشست منقضی شده باشد status = 409). سرور در پس‌زمینه کار می‌کند؛ اینجا پیگیری می‌شود. */
-    suspend fun pdfRun(bytes: ByteArray?, question: String): PdfResult {
+    suspend fun pdfRun(bytes: ByteArray?, question: String, url: String? = null): PdfResult {
         val q = Uri.encode(question.trim().take(500))
         val j = if (bytes != null) send("POST", "/api/tools/pdf?q=$q", bytes.toRequestBody("application/pdf".toMediaType()))
+                else if (url != null) send("POST", "/api/tools/pdf?url=${Uri.encode(url)}&q=$q", ByteArray(0).toRequestBody(null))
                 else send("POST", "/api/tools/pdf?follow=1&q=$q", ByteArray(0).toRequestBody(null))
         val id = j.optString("jobId")
         if (id.isEmpty()) throw ApiException("چت با PDF انجام نشد.")

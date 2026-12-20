@@ -103,7 +103,7 @@ async function callChat(key: string, sourceId: string, messages: PdfChatMsg[]): 
  * در هر شکستی PDF همان‌جا پاک می‌شود و کلید بعدی کل چرخه را از اول انجام می‌دهد.
  * خطای شبکه/زمان‌بر شدن بالا نمی‌رود؛ TimeoutError حلقه را می‌شکند (کلید بعدی هم همان‌قدر طول می‌کشد).
  */
-export async function pdfchatStart(env: Env, bytes: ArrayBuffer, question: string): Promise<PdfChatResult> {
+export async function pdfchatStart(env: Env, src: ArrayBuffer | { url: string }, question: string): Promise<PdfChatResult> {
   const keys = pdfchatKeys(env);
   if (!keys.length) return { ok: false, error: "این ابزار فعلاً فعال نیست.", fatal: true };
   const prints = await Promise.all(keys.map(fingerprint));
@@ -124,12 +124,17 @@ export async function pdfchatStart(env: Env, bytes: ArrayBuffer, question: strin
       if (FAILOVER.has(status)) await env.KV.put(CD_PREFIX + prints[i], String(status), { expirationTtl: cooldownFor(status) }).catch(() => {});
     };
     try {
-      const fd = new FormData();
-      fd.append("file", new Blob([bytes], { type: "application/pdf" }), "document.pdf");
-      const up = await fetch(`${API}/sources/add-file`, { method: "POST", headers: { "x-api-key": key }, body: fd, signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS) });
+      let up: Response;
+      if (src instanceof ArrayBuffer) {
+        const fd = new FormData();
+        fd.append("file", new Blob([src], { type: "application/pdf" }), "document.pdf");
+        up = await fetch(`${API}/sources/add-file`, { method: "POST", headers: { "x-api-key": key }, body: fd, signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS) });
+      } else { // لینک مستقیم PDF: خود سرویس فایل را از آدرس می‌گیرد
+        up = await fetch(`${API}/sources/add-url`, { method: "POST", headers: { "x-api-key": key, "content-type": "application/json" }, body: JSON.stringify({ url: src.url }), signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS) });
+      }
       if (!up.ok) {
         last = `upload HTTP ${up.status} ${await short(up)}`;
-        if (up.status === 400 || up.status === 413 || up.status === 422) return { ok: false, fatal: true, error: "این PDF قابل‌خواندن نبود (شاید رمز دارد، خراب است یا بیش از ۲۰۰۰ صفحه است)؛ فایل دیگری را امتحان کن." };
+        if (up.status === 400 || up.status === 413 || up.status === 422) return { ok: false, fatal: true, error: src instanceof ArrayBuffer ? "این PDF قابل‌خواندن نبود (شاید رمز دارد، خراب است یا بیش از ۲۰۰۰ صفحه است)؛ فایل دیگری را امتحان کن." : "PDF از این لینک دریافت نشد؛ لینک باید مستقیم و عمومی باشد (بدون ورود یا رمز) و به یک فایل PDF برسد." };
         await fail(up.status);
         continue;
       }

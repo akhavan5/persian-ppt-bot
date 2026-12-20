@@ -53,6 +53,7 @@ final class ToolsModel: ObservableObject {
     // MARK: چت با PDF (سرویس PDF): PDF یک‌بار آپلود می‌شود و ۱ ساعت برای پرسش‌های بعدی روی سرویس می‌ماند
     @Published var pdfData: Data?
     @Published var pdfName = ""
+    @Published var pdfUrl = ""
     @Published var pdfQ = ""
     @Published var pdfBusy = false
     @Published var pdfTurns: [Api.PdfResult] = []
@@ -72,14 +73,16 @@ final class ToolsModel: ObservableObject {
 
     func runPdf(follow: Bool, refresh: @escaping () async -> Void) {
         guard !pdfBusy else { return }
+        let link = pdfUrl.trimmingCharacters(in: .whitespaces)
+        let useUrl = !follow && pdfData == nil && link.range(of: "^https?://\\S+$", options: [.regularExpression, .caseInsensitive]) != nil
         let d: Data? = follow ? nil : pdfData
-        if !follow && d == nil { return }
+        if !follow && d == nil && !useUrl { return }
         pdfBusy = true; pdfError = nil; pdfNoCredit = false
         let q = pdfQ
         Task {
             do {
-                let r = try await Notify.shared.trackTool("pdf") { try await Api.shared.pdfRun(d, question: q) }
-                if !follow { pdfTurns = [] }
+                let r = try await Notify.shared.trackTool("pdf") { try await Api.shared.pdfRun(d, question: q, url: useUrl ? link : nil) }
+                if !follow { pdfTurns = []; if useUrl { pdfName = URL(string: link)?.host ?? "PDF" } }
                 pdfTurns.append(r); pdfQ = ""
                 Haptic.success()
             } catch let e as ApiError {
@@ -95,7 +98,7 @@ final class ToolsModel: ObservableObject {
     }
 
     func endPdf() {
-        pdfTurns = []; pdfQ = ""; pdfData = nil; pdfName = ""; pdfError = nil
+        pdfTurns = []; pdfQ = ""; pdfData = nil; pdfUrl = ""; pdfName = ""; pdfError = nil
         Task { try? await Api.shared.pdfEnd() }
     }
 
@@ -750,8 +753,10 @@ HStack(spacing: 10) {
             if t.open.contains("pdf") {
             if !live {
                 Button { pdfImporting = true } label: { Label("انتخاب PDF", systemImage: "doc") }.buttonStyle(SoftButtonStyle()).disabled(t.pdfBusy)
-                Text(t.pdfData.map { "\(t.pdfName) · \(Fa.digits(String(format: "%.1f", Double($0.count) / 1_048_576))) مگابایت" } ?? "PDF با لایه‌ی متن، تا \(Fa.digits(String(t.maxBytes / 1_048_576))) مگابایت (PDF اسکن را اول با OCR به متن تبدیل کن)")
+                Text(t.pdfData.map { "\(t.pdfName) · \(Fa.digits(String(format: "%.1f", Double($0.count) / 1_048_576))) مگابایت" } ?? "PDF با لایه‌ی متن، تا \(Fa.digits(String(t.maxBytes / 1_048_576))) مگابایت و \(Fa.digits(String(t.info?.pdfMaxPages ?? 400))) صفحه (PDF اسکن را اول با OCR به متن تبدیل کن)")
                     .font(.caption).foregroundColor(.secondary)
+                TextField("یا لینک مستقیم PDF (https://…)", text: Binding(get: { t.pdfUrl }, set: { t.pdfUrl = $0.trimmingCharacters(in: .whitespaces) }))
+                    .textFieldStyle(.roundedBorder).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(t.pdfBusy)
             } else {
                 Text("📄 \(t.pdfName.isEmpty ? "PDF" : t.pdfName) — روی سرویس آماده است؛ تا یک ساعت هر چند پرسش که خواستی بپرس (بدون آپلود دوباره).").font(.caption).foregroundColor(.secondary)
                 ForEach(t.pdfTurns) { r in
@@ -766,6 +771,24 @@ HStack(spacing: 10) {
                     }
                 }
             }
+            if let presets = t.info?.pdfPresets, !presets.isEmpty {
+                Text(live ? "یک لمس، یک پرسش" : "پرسش آماده").font(.subheadline.weight(.semibold))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(presets.indices, id: \.self) { i in
+                            Button(presets[i].title) {
+                                t.pdfQ = String(presets[i].prompt.prefix(max))
+                                if live { t.runPdf(follow: true) { await m.refreshMe() } }
+                            }.buttonStyle(SoftButtonStyle()).disabled(t.pdfBusy)
+                        }
+                    }
+                }
+            }
+            if live && t.pdfTurns.count > 1 {
+                ShareLink(item: (t.pdfName.isEmpty ? "" : "PDF: \(t.pdfName)\n\n") + t.pdfTurns.enumerated().map { "\($0.offset + 1)) پرسش: \($0.element.question)\n\n\($0.element.answer)" + ($0.element.pages.isEmpty ? "" : "\n\nصفحه‌های مرتبط: " + $0.element.pages.map { Fa.digits(String($0)) }.joined(separator: "، ")) }.joined(separator: "\n\n----------------------------------------\n\n")) {
+                    Label("ذخیره / اشتراک کل گفتگو", systemImage: "square.and.arrow.up")
+                }.buttonStyle(SoftButtonStyle())
+            }
             TextField(live ? "پرسش بعدی درباره‌ی همین PDF…" : "پرسش (خالی = خلاصه و نکات کلیدی سند)", text: Binding(get: { t.pdfQ }, set: { t.pdfQ = String($0.prefix(max)) }), axis: .vertical)
                 .lineLimit(2...6).textFieldStyle(.roundedBorder).disabled(t.pdfBusy)
             Text("\(Fa.digits(String(t.pdfQ.count))) / \(Fa.digits(String(max))) · هر پرسش یک پردازش است؛ PDF یک ساعت روی سرویس می‌ماند و بعد خودکار پاک می‌شود.").font(.caption).foregroundColor(.secondary)
@@ -775,7 +798,7 @@ HStack(spacing: 10) {
                 if t.pdfBusy { ProgressView().tint(.white) } else { Text("بپرس — ۱/۲ اعتبار") }
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled((live ? t.pdfQ.trimmingCharacters(in: .whitespacesAndNewlines).count < 2 : t.pdfData == nil) || t.pdfBusy)
+            .disabled((live ? t.pdfQ.trimmingCharacters(in: .whitespacesAndNewlines).count < 2 : (t.pdfData == nil && t.pdfUrl.range(of: "^https?://\\S+$", options: [.regularExpression, .caseInsensitive]) == nil)) || t.pdfBusy)
             if live { Button { t.endPdf() } label: { Label("پایان و پاک‌کردن PDF", systemImage: "trash") }.buttonStyle(SoftButtonStyle()).disabled(t.pdfBusy) }
             if t.pdfBusy { Text(live ? "در حال پاسخ به پرسش…" : "در حال خواندن PDF… PDFهای بزرگ چند دقیقه طول می‌کشند؛ می‌توانی به تب دیگری بروی.").font(.caption).foregroundColor(.secondary) }
             if let e = t.pdfError {

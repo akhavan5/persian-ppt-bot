@@ -47,7 +47,7 @@
       i: { mode: "gen", prompt: "", style: "auto", aspect: "1:1", enhance: true, busy: false, result: null, resultMode: "gen", err: null, url: "", file: null, thumb: "", preset: "bg_studio", editPrompt: "", tpl: "", values: {}, extra: "" },
       o: { mode: "text", digits: "keep", reflow: false, numbers: true, blob: null, name: "", thumb: "", busy: false, result: null, err: null },
       t: { text: "", voice: "Kore", style: "natural", pace: "normal", lang: "fa", busy: false, result: null, err: null, url: "" },
-      p: { blob: null, name: "", q: "", busy: false, turns: [], note: "", err: null } };
+      p: { blob: null, name: "", url: "", q: "", busy: false, turns: [], note: "", err: null } };
     try { var sv = JSON.parse(localStorage.getItem("pt_opts") || "{}"); if (sv.lang) S.lang = sv.lang; S.spk = !!sv.spk; S.sum = !!sv.sum; S.terms = String(sv.terms || "").slice(0, 600); if (typeof sv.ts === "boolean") S.ts = sv.ts; } catch (e) {}
     try { var sv2 = JSON.parse(localStorage.getItem("pt_tts") || "{}"); ["voice", "style", "pace", "lang"].forEach(function (k) { if (sv2[k]) S.t[k] = sv2[k]; }); } catch (e) {}
     try { var sv3 = JSON.parse(localStorage.getItem("pt_ocr") || "{}"); if (sv3.mode) S.o.mode = sv3.mode; if (sv3.digits) S.o.digits = sv3.digits; S.o.reflow = !!sv3.reflow; if (typeof sv3.numbers === "boolean") S.o.numbers = sv3.numbers; } catch (e) {}
@@ -596,7 +596,12 @@
         var fb = el("button", "btn ghost sm", "📄 انتخاب PDF"); fb.onclick = function () { if (!P.busy) fil.click(); };
         pr.appendChild(fb); drop.appendChild(fil);
         var info = el("div", "muted"); info.style.marginTop = "8px"; drop.appendChild(info);
-        info.textContent = P.blob ? P.name + " · " + mb(P.blob.size) + " مگابایت" : "PDF تا " + mb(t.maxBytes) + " مگابایت (جزوه، مقاله، کتاب، قرارداد …)";
+        info.textContent = P.blob ? P.name + " · " + mb(P.blob.size) + " مگابایت" : "PDF تا " + mb(t.maxBytes) + " مگابایت و حداکثر " + fa(t.maxPages || 400) + " صفحه (جزوه، مقاله، کتاب، قرارداد …)";
+        body.appendChild(el("div", "lbl", "یا لینک مستقیم PDF"));
+        var ui = document.createElement("input"); ui.type = "url"; ui.dir = "ltr"; ui.value = P.url; ui.disabled = P.busy;
+        ui.placeholder = "https://example.com/file.pdf";
+        ui.oninput = function () { P.url = ui.value.trim(); go.disabled = P.busy || !(P.blob || /^https?:\/\/\S+$/i.test(P.url)); };
+        body.appendChild(ui);
       } else {
         body.appendChild(el("div", "muted", "📄 " + (P.name || "PDF") + " — روی سرویس آماده است؛ هر چند پرسش که خواستی بپرس (بدون آپلود دوباره)."));
       }
@@ -617,6 +622,24 @@
         body.appendChild(c);
       });
 
+      if (t.presets && t.presets.length) {
+        body.appendChild(el("div", "lbl", live ? "یک لمس، یک پرسش" : "پرسش آماده"));
+        var chips = el("div", "row"); chips.style.flexWrap = "wrap"; chips.style.gap = "6px";
+        t.presets.forEach(function (pr) {
+          var cb = el("button", "btn ghost sm", pr.title); cb.disabled = P.busy;
+          cb.onclick = function () { P.q = pr.prompt.slice(0, t.maxChars); if (live) startPdf(true); else draw(); };
+          chips.appendChild(cb);
+        });
+        body.appendChild(chips);
+      }
+      if (live && P.turns.length > 1) {
+        var ex = el("button", "btn ghost sm", dlLabel("⬇️ دانلود کل گفتگو")); ex.style.marginTop = "10px";
+        ex.onclick = function () {
+          var all = (P.name ? "PDF: " + P.name + "\n\n" : "") + P.turns.map(function (r, i) { return (i + 1) + ") پرسش: " + r.question + "\n\n" + r.answer + (r.pages && r.pages.length ? "\n\nصفحه‌های مرتبط: " + r.pages.map(fa).join("، ") : ""); }).join("\n\n----------------------------------------\n\n");
+          saveFile({ kind: "text", name: "pdf-chat.txt", text: all }, function () { anchorSave(URL.createObjectURL(new Blob(["\ufeff" + all], { type: "text/plain;charset=utf-8" })), "pdf-chat.txt", true); });
+        };
+        body.appendChild(ex);
+      }
       body.appendChild(el("div", "lbl", live ? "پرسش بعدی" : "پرسش"));
       var ta = el("textarea"); ta.value = P.q; ta.maxLength = t.maxChars; ta.dir = "auto"; ta.disabled = P.busy; ta.rows = 3;
       ta.placeholder = live ? "پرسش تازه‌ای درباره‌ی همین PDF بنویس…" : "درباره‌ی این PDF چه می‌خواهی بدانی؟ (خالی = خلاصه و نکات کلیدی سند)";
@@ -626,11 +649,11 @@
       body.appendChild(el("div", "muted", "هر پرسش یک پردازش است. PDF یک ساعت روی سرویس می‌ماند و بعد خودکار پاک می‌شود؛ هر وقت خواستی خودت هم پاکش کن."));
 
       var go = el("button", "btn", (live ? "بپرس" : "بپرس") + " — ۱/۲ اعتبار"); go.style.marginTop = "14px";
-      go.disabled = P.busy || (live ? P.q.trim().length < 2 : !P.blob); go.onclick = function () { startPdf(live); };
+      go.disabled = P.busy || (live ? P.q.trim().length < 2 : !(P.blob || /^https?:\/\/\S+$/i.test(P.url))); go.onclick = function () { startPdf(live); };
       var gr = el("div", "row"); gr.appendChild(go);
       if (live) {
         var en = el("button", "btn ghost sm", "🗑 پایان و پاک‌کردن PDF"); en.disabled = P.busy; en.style.marginTop = "14px";
-        en.onclick = async function () { try { await req("/api/tools/pdf-end", { method: "POST" }); } catch (e) {} P.turns = []; P.q = ""; P.blob = null; P.name = ""; P.err = null; draw(); };
+        en.onclick = async function () { try { await req("/api/tools/pdf-end", { method: "POST" }); } catch (e) {} P.turns = []; P.q = ""; P.blob = null; P.url = ""; P.name = ""; P.err = null; draw(); };
         gr.appendChild(en);
       }
       body.appendChild(gr);
@@ -648,13 +671,15 @@
     }
 
     async function startPdf(follow) { if (guestGate()) return;
-      var P = S.p; if (P.busy || (!follow && !P.blob)) return;
+      var P = S.p; var useUrl = !follow && !P.blob && /^https?:\/\/\S+$/i.test(P.url); if (P.busy || (!follow && !P.blob && !useUrl)) return;
       var question = P.q.trim();
       P.busy = true; P.err = null; draw();
       try {
         var r = follow
           ? await req("/api/tools/pdf?follow=1&q=" + encodeURIComponent(question), { method: "POST" })
-          : await req("/api/tools/pdf?q=" + encodeURIComponent(question), { method: "POST", headers: { "content-type": "application/pdf" }, body: P.blob });
+          : useUrl
+            ? await req("/api/tools/pdf?url=" + encodeURIComponent(P.url) + "&q=" + encodeURIComponent(question), { method: "POST" })
+            : await req("/api/tools/pdf?q=" + encodeURIComponent(question), { method: "POST", headers: { "content-type": "application/pdf" }, body: P.blob });
         var d = await r.json().catch(function () { return {}; });
         if (!r.ok) {
           P.err = { m: d.error || "خطایی رخ داد؛ دوباره امتحان کن.", noCredit: !!d.noCredit };
@@ -666,7 +691,7 @@
             var jr = await req("/api/tools/job/" + encodeURIComponent(d.jobId), { headers: { accept: "application/json" } });
             var j = await jr.json().catch(function () { return {}; });
             if (!jr.ok) { P.err = { m: j.error || "پیگیری کار ناموفق بود." }; break; }
-            if (j.state === "done") { P.err = null; if (!follow) P.turns = []; P.turns.push(j); P.note = j.note || ""; P.q = ""; break; }
+            if (j.state === "done") { P.err = null; if (!follow) { P.turns = []; if (useUrl) { try { P.name = new URL(P.url).hostname; } catch (e) { P.name = "PDF"; } } } P.turns.push(j); P.note = j.note || ""; P.q = ""; break; }
             if (j.state === "error") { P.err = { m: j.message }; break; }
           }
         }

@@ -14,7 +14,7 @@ import { editMessage, esc, sendMessage, tg } from "./telegram";
 import { ttsEnabled } from "./gemini-tts";
 import { POSTERS, isPosterTpl, posterCatalog } from "./poster";
 import { TG_MAX_FILE, type TgFileRef } from "./tg-file";
-import { PDF_DEFAULT_Q, PDF_MAX_BYTES, PDF_Q_MAX, normPdfQuestion, pdfEnabled, pdfEndSession, pdfHasSession, STT_LANGS, TOOL_PRICE_NOTE, audioExtOf, chargeToolRun, isSttKind, normSttLang, normTerms, refundToolRun, toolStateKey, toolStatus, TTS_MAX_CHARS, TTS_PACES, TTS_STYLES, TTS_VOICES, normTtsOpts, EDIT_PRESETS, IMG_ASPECTS, IMG_PROMPT_MAX, IMG_STYLES, imgEditEnabled, imgEnabled, imgPosterEnabled, isEditPreset, normImgOpts, type ImgOpts, OCR_MODES, OCR_IMAGE_MAX, ocrEnabled, isOcrMode, normOcrOpts, type OcrMode, type OcrOpts, type SttKind, type ToolOpts, type TtsOpts } from "./tools";
+import { PDF_DEFAULT_Q, PDF_MAX_BYTES, PDF_Q_MAX, normPdfQuestion, normPdfUrl, PDF_PRESETS, pdfEnabled, pdfEndSession, pdfHasSession, STT_LANGS, TOOL_PRICE_NOTE, audioExtOf, chargeToolRun, isSttKind, normSttLang, normTerms, refundToolRun, toolStateKey, toolStatus, TTS_MAX_CHARS, TTS_PACES, TTS_STYLES, TTS_VOICES, normTtsOpts, EDIT_PRESETS, IMG_ASPECTS, IMG_PROMPT_MAX, IMG_STYLES, imgEditEnabled, imgEnabled, imgPosterEnabled, isEditPreset, normImgOpts, type ImgOpts, OCR_MODES, OCR_IMAGE_MAX, ocrEnabled, isOcrMode, normOcrOpts, type OcrMode, type OcrOpts, type SttKind, type ToolOpts, type TtsOpts } from "./tools";
 import { toFa } from "./util";
 import type { Uid } from "./settings";
 
@@ -238,6 +238,13 @@ export async function handleToolsCallback(env: Env, cq: any, uid: Uid, userId: n
     await ack();
     return await sendMessage(env, chatId, pdfText(), kb([[{ text: "⏹ خروج از ابزار", callback_data: "tl:off" }]]));
   }
+  if (a === "pq") { // دکمه‌ی آماده‌ی پرسش (خلاصه، نکات کلیدی، آزمون …) روی PDFِ نشست
+    const preset = PDF_PRESETS.find((x) => x.id === b);
+    if (!preset) { await ack(); return; }
+    if (!(await pdfHasSession(env, uid))) { await ack("اول PDF را بفرست"); return await sendMessage(env, chatId, "⚠️ نشست PDF منقضی شده؛ PDF (یا لینک آن) را دوباره بفرست."); }
+    await ack();
+    return await startPdfFollowFromBot(env, chatId, uid, userId, preset.prompt);
+  }
   if (a === "pdfend") { // پایان نشست: PDF از سرویس پاک می‌شود
     await pdfEndSession(env, uid).catch((e) => console.error("pdf end", e));
     await env.KV.delete(pdfQKey(userId)).catch(() => {});
@@ -370,17 +377,43 @@ const pdfText = () =>
   "📄 <b>چت با PDF</b>\n" +
   "فایل <b>PDF</b> را بفرست و درباره‌اش بپرس؛ پاسخ را با شماره‌ی صفحه‌های مرتبط می‌گیری.\n\n" +
   "✍️ پرسش را می‌توانی <b>در کپشن</b> همان PDF بنویسی، یا اول پرسش را به‌صورت پیام متنی بفرستی و بعد PDF را. اگر پرسشی ننویسی، خلاصه‌ی سند را می‌دهم.\n" +
+  "🔗 به‌جای فایل می‌توانی <b>لینک مستقیم PDF</b> را هم بفرستی (پرسش را بعد از لینک بنویس).\n" +
   "💬 بعد از اولین پاسخ، هر پیام متنی‌ای که بفرستی یک پرسش تازه درباره‌ی <b>همان PDF</b> است (بدون آپلود دوباره؛ تا ۱ ساعت). برای PDF دیگر، فایل جدید را بفرست.\n" +
   `📎 حداکثر ۲۰ مگابایت در ربات (تا ۲۴ مگابایت در اپ و سایت)؛ پرسش حداکثر ${PDF_Q_MAX.toLocaleString("fa-IR")} نویسه.\n` +
   `💡 ${TOOL_PRICE_NOTE}؛ هر پرسش یک پردازش است و پردازش ناموفق حساب نمی‌شود. PDF بعد از پاسخ از سرویس پاک می‌شود.`;
 
 /** حالت «چت با PDF» فعال است و کاربر متن فرستاد: اگر نشست زنده دارد، پرسش بعدی همان PDF است؛ وگرنه پرسش ذخیره می‌شود تا PDF بعدی با آن پرسیده شود */
 export async function savePdfQuestion(env: Env, chatId: number, uid: Uid, userId: number, text: string) {
+  const link = normPdfUrl(text.trim().split(/\s+/)[0]);
+  if (link) return await startPdfUrlFromBot(env, chatId, uid, userId, link, text.trim().slice(link.length).trim()); // لینک PDF (با پرسش اختیاری بعد از آن)
   if (await pdfHasSession(env, uid)) return await startPdfFollowFromBot(env, chatId, uid, userId, text);
   const q = normPdfQuestion(text);
   await env.KV.put(pdfQKey(userId), q, { expirationTtl: STATE_TTL });
   await env.KV.put(toolStateKey(userId), "pdf", { expirationTtl: STATE_TTL }).catch(() => {}); // حالت ابزار تمدید می‌شود
   return await sendMessage(env, chatId, `✅ پرسش ثبت شد:\n<i>${esc(q)}</i>\n\nحالا <b>PDF</b> را بفرست.`, kb([[{ text: "⏹ خروج از ابزار", callback_data: "tl:off" }]]));
+}
+
+/** لینک مستقیم PDF ← پاسخ: PDF را خود سرویس از آدرس می‌گیرد (آپلود/دانلود لازم نیست)؛ ۱ پردازش کسر می‌شود */
+async function startPdfUrlFromBot(env: Env, chatId: number, uid: Uid, userId: number, url: string, caption: string) {
+  if (!env.TOOLS_WORKFLOW || !pdfEnabled(env)) return await sendMessage(env, chatId, "⚠️ این ابزار فعلاً فعال نیست.");
+  const pending = await env.KV.get(pdfQKey(userId));
+  const q = normPdfQuestion(caption || pending || PDF_DEFAULT_Q);
+  const c = await chargeToolRun(env, uid, "pdf");
+  if (!c.ok) {
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    return await sendMessage(env, chatId, `⚠️ ${c.error}`);
+  }
+  await env.KV.delete(pdfQKey(userId)).catch(() => {});
+  await env.KV.put(toolStateKey(userId), "pdf", { expirationTtl: STATE_TTL }).catch(() => {});
+  const wait = await sendMessage(env, chatId, "⏳ در حال دریافت PDF از لینک و پاسخ به پرسش… (PDFهای بزرگ تا چند دقیقه طول می‌کشند)");
+  const jobId = `tool-${chatId}-${Date.now()}`;
+  try {
+    await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "pdf", src: "bot", uid, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, chatId, waitId: wait.message_id, pdf: { q, url } } });
+  } catch (e) {
+    console.error("tools pdf url workflow create (bot)", e instanceof Error ? e.message : e);
+    await refundToolRun(env, uid, c).catch((er) => console.error("refund tool", er));
+    await editMessage(env, chatId, wait.message_id, "⚠️ شروع پردازش ناموفق بود؛ چند لحظه بعد دوباره امتحان کن. پردازشی از اعتبارت کم نشد.").catch(() => {});
+  }
 }
 
 /** پرسش بعدی روی PDFِ نشست: بدون آپلود دوباره (فقط یک پیام از سهمیه‌ی سرویس)؛ هنوز ۱ پردازش کسر می‌شود */

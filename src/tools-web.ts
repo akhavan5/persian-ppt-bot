@@ -18,7 +18,7 @@ import {
   TOOL_MAX_BYTES, TOOL_PRICE_NOTE, TOOL_RUNS_PER_CREDIT, STT_LANGS, TTS_MAX_CHARS, TTS_PACES, TTS_STYLES, TTS_VOICES, audioExtOf, chargeToolRun, isSttKind,
   normTtsOpts, runTts, toolAudioKey,
   OCR_IMAGE_MAX, OCR_MIMES, OCR_MODES, XLSX_MIME, isOcrMode, ocrEnabled, parseOcrOpts, runOcr, toolFileKey,
-  PDF_DEFAULT_Q, PDF_MAX_BYTES, PDF_Q_MAX, normPdfQuestion, pdfEnabled, pdfEndSession, pdfHasSession,
+  PDF_DEFAULT_Q, PDF_MAX_BYTES, PDF_MAX_PAGES, PDF_PRESETS, PDF_Q_MAX, normPdfQuestion, normPdfUrl, pdfEnabled, pdfEndSession, pdfHasSession,
   EDIT_PRESETS, IMG_ASPECTS, IMG_PROMPT_MAX, IMG_STYLES, imgEditEnabled, imgEnabled, imgPosterEnabled, isEditPreset, normImgOpts, runImg,
   normSttLang, parseToolOpts, refundToolRun, runStt, runsNote, toolBlobKey, toolStatus,
 } from "./tools";
@@ -82,6 +82,8 @@ export async function toolsInfo(env: Env, user: WebUser | null): Promise<Respons
         maxBytes: PDF_MAX_BYTES,
         maxChars: PDF_Q_MAX,
         defaultQuestion: PDF_DEFAULT_Q,
+        maxPages: PDF_MAX_PAGES,
+        presets: PDF_PRESETS,
       },
       {
         id: "img",
@@ -395,11 +397,13 @@ export async function toolsPdfStart(req: Request, env: Env, user: WebUser, url: 
   if (await isBanned(env, user.id)) return err("دسترسی شما مسدود شده است.", 403);
   if (!pdfEnabled(env)) return err("این ابزار فعلاً فعال نیست.", 404);
   const follow = url.searchParams.get("follow") === "1";
+  const link = follow ? null : normPdfUrl(url.searchParams.get("url") ?? "");
+  if (!follow && url.searchParams.get("url") && !link) return err("لینک PDF معتبر نیست؛ آدرس مستقیم و عمومی (http یا https) یک فایل PDF را بفرست.", 400);
   const q = normPdfQuestion((url.searchParams.get("q") ?? "").slice(0, 1500));
   let bytes: ArrayBuffer | null = null;
   if (follow) {
     if (!(await pdfHasSession(env, user.id))) return err("نشست PDF منقضی شد؛ PDF را دوباره بفرست.", 409, { sessionGone: true });
-  } else {
+  } else if (!link) {
     const mime = (req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
     if (mime !== "application/pdf") return err("فقط فایل PDF پشتیبانی می‌شود.", 415);
     if (Number(req.headers.get("content-length") ?? 0) > PDF_MAX_BYTES) return err("حجم PDF حداکثر ۲۴ مگابایت می‌تواند باشد.", 413);
@@ -415,7 +419,7 @@ export async function toolsPdfStart(req: Request, env: Env, user: WebUser, url: 
   if (env.TOOLS_WORKFLOW) {
     try {
       if (bytes) await env.FILES.put(toolBlobKey(String(user.id), jobId), bytes, { expirationTtl: 3600 });
-      await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "pdf", src: "web", ...(plat ? { plat } : {}), uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, pdf: { q, ...(follow ? { follow: true } : {}) } } });
+      await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "pdf", src: "web", ...(plat ? { plat } : {}), uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, pdf: { q, ...(follow ? { follow: true } : {}), ...(link ? { url: link } : {}) } } });
       return json({ jobId, runsLeft: c.runsLeft, creditSpent: c.creditSpent });
     } catch (e) {
       console.error("tools pdf workflow create", e instanceof Error ? e.message : e);

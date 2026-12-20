@@ -633,6 +633,39 @@ export const PDF_DAILY_MAX = 15;
 /** پرسش پیش‌فرض وقتی کاربر چیزی ننوشته */
 export const PDF_DEFAULT_Q = "این سند درباره‌ی چیست؟ خلاصه‌ی کوتاه و نکات کلیدی آن را فهرست کن.";
 export const PDF_MAX_BYTES = TOOL_MAX_BYTES;
+/** سقف تعداد صفحه (تخمین از ساختار فایل)؛ هر آپلود از سهمیه‌ی ماهانه‌ی صفحه‌ی کلیدها مصرف می‌کند */
+export const PDF_MAX_PAGES = 400;
+export const PDF_URL_MAX = 2000;
+
+/** دکمه‌های آماده‌ی پرسش (برای همه‌ی پلتفرم‌ها از کاتالوگ /api/tools می‌آید): با یک لمس پرسیده می‌شود؛ پاسخ‌ها فارسی‌اند */
+export const PDF_PRESETS: { id: string; title: string; prompt: string }[] = [
+  { id: "summary", title: "📝 خلاصه", prompt: "این سند را در یک خلاصه‌ی منسجم فارسی (حدود ۱۵۰ تا ۲۵۰ کلمه) بنویس و در پایان موضوع اصلی را در یک جمله بگو." },
+  { id: "points", title: "🔑 نکات کلیدی", prompt: "مهم‌ترین نکات این سند را در قالب فهرست شماره‌دار فارسی بنویس و کنار هر نکته شماره‌ی صفحه را بیاور." },
+  { id: "outline", title: "🗂 ساختار سند", prompt: "ساختار این سند را به‌صورت فهرست سرفصل‌ها و زیرفصل‌ها با شماره‌ی صفحه و یک جمله توضیح برای هر بخش بنویس." },
+  { id: "quiz", title: "❓ آزمون", prompt: "از روی این سند یک آزمون ۵ سؤالی چهارگزینه‌ای فارسی بساز؛ بعد از سؤال‌ها پاسخ صحیح و توضیح کوتاه هر کدام را بنویس." },
+  { id: "cards", title: "🃏 فلش‌کارت", prompt: "از مهم‌ترین مفهوم‌ها و اصطلاح‌های این سند ۸ فلش‌کارت فارسی بساز؛ هر کارت با «پرسش» و «پاسخ» کوتاه." },
+  { id: "ask", title: "💡 سؤال‌های پیشنهادی", prompt: "۷ سؤال مفید و جالب که می‌شود از این سند پرسید را فارسی پیشنهاد کن." },
+  { id: "simple", title: "🧒 ساده‌سازی", prompt: "محتوای اصلی این سند را با زبان بسیار ساده و مثال‌های روزمره‌ی فارسی توضیح بده، طوری که یک دانش‌آموز بفهمد." },
+  { id: "numbers", title: "🔢 عدد و تاریخ", prompt: "همه‌ی عددها، آمارها، تاریخ‌ها و مبلغ‌های مهم این سند را در یک فهرست فارسی با شماره‌ی صفحه بنویس." },
+  { id: "translate", title: "🌐 ترجمه‌ی خلاصه", prompt: "خلاصه‌ی این سند را به فارسی روان ترجمه و بازنویسی کن، با حفظ اصطلاحات تخصصی (معادل انگلیسی داخل پرانتز)." },
+];
+
+/** آدرس PDF ← آدرس تمیز (فقط http/https، بدون اطلاعات ورود، بدون IP/localhost)؛ نامعتبر = null */
+export function normPdfUrl(raw: unknown): string | null {
+  const t = String(raw ?? "").trim().slice(0, PDF_URL_MAX);
+  if (!/^https?:\/\//i.test(t)) return null;
+  let u: URL;
+  try { u = new URL(t); } catch { return null; }
+  const h = u.hostname.toLowerCase();
+  if (u.username || u.password || !h.includes(".") || h === "localhost" || /^[\d.]+$/.test(h) || h.startsWith("[") || h.endsWith(".local") || h.endsWith(".internal")) return null;
+  return u.toString();
+}
+
+/** تخمین تعداد صفحه از ساختار فایل (شمارش /Type /Page)؛ PDFهایی که شیءهایشان فشرده است ۰ برمی‌گردانند و رد نمی‌شوند */
+export function estimatePdfPages(bytes: ArrayBuffer): number {
+  const txt = new TextDecoder("latin1").decode(bytes);
+  return (txt.match(/\/Type\s*\/Page(?![A-Za-z])/g) ?? []).length;
+}
 
 /** پرسش کاربر ← پرسش نرمال‌شده (فاصله‌ها یکی، حداکثر PDF_Q_MAX)؛ خالی = پرسش پیش‌فرض */
 export const normPdfQuestion = (raw: unknown): string => {
@@ -661,19 +694,23 @@ export async function pdfEndSession(env: Env, uid: Uid): Promise<void> {
 const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n) : t);
 
 /** PDF + پرسش ← پاسخ (بدون هیچ کسر اعتباری؛ کسر/برگشت با فراخواننده است). bytes=null ⇒ پرسش بعدیِ نشست (بدون آپلود).
- *  هر خطا پیام فارسی آماده برای کاربر است. */
-export async function runPdfChat(env: Env, uid: Uid, bytes: ArrayBuffer | null, question: unknown): Promise<PdfOut> {
+ *  url: PDF از لینک مستقیم (به‌جای بایت‌ها). هر خطا پیام فارسی آماده برای کاربر است. */
+export async function runPdfChat(env: Env, uid: Uid, bytes: ArrayBuffer | null, question: unknown, url?: string): Promise<PdfOut> {
   if (!pdfEnabled(env)) return { ok: false, error: "این ابزار فعلاً فعال نیست." };
   const q = normPdfQuestion(question);
   let sess: PdfSession | null = null;
   let r;
-  if (bytes) {
-    if (bytes.byteLength > PDF_MAX_BYTES) return { ok: false, error: "حجم PDF حداکثر ۲۴ مگابایت می‌تواند باشد." };
-    if (bytes.byteLength < 200) return { ok: false, error: "فایل PDF معتبر نیست؛ فایل دیگری را امتحان کن." };
-    const head = new Uint8Array(bytes, 0, Math.min(1024, bytes.byteLength)); // امضای %PDF- (طبق استاندارد تا ۱۰۲۴ بایت اول)
-    if (!new TextDecoder("latin1").decode(head).includes("%PDF-")) return { ok: false, error: "این فایل PDF نیست؛ یک PDF بفرست." };
+  if (bytes || url) {
+    if (bytes && bytes.byteLength > PDF_MAX_BYTES) return { ok: false, error: "حجم PDF حداکثر ۲۴ مگابایت می‌تواند باشد." };
+    if (bytes) {
+      if (bytes.byteLength < 200) return { ok: false, error: "فایل PDF معتبر نیست؛ فایل دیگری را امتحان کن." };
+      const head = new Uint8Array(bytes, 0, Math.min(1024, bytes.byteLength)); // امضای %PDF- (طبق استاندارد تا ۱۰۲۴ بایت اول)
+      if (!new TextDecoder("latin1").decode(head).includes("%PDF-")) return { ok: false, error: "این فایل PDF نیست؛ یک PDF بفرست." };
+      const pages = estimatePdfPages(bytes);
+      if (pages > PDF_MAX_PAGES) return { ok: false, error: `این PDF حدود ${pages.toLocaleString("fa-IR")} صفحه دارد؛ سقف ${PDF_MAX_PAGES.toLocaleString("fa-IR")} صفحه است. بخش موردنظر را جدا کن (ابزار «تقسیم PDF» رایگان است) و دوباره بفرست.` };
+    } else if (!normPdfUrl(url)) return { ok: false, error: "لینک PDF معتبر نیست؛ آدرس مستقیم و عمومی (http یا https) یک فایل PDF را بفرست." };
     await pdfEndSession(env, uid); // PDF جدید جای قبلی را می‌گیرد
-    r = await pdfchatStart(env, bytes, q);
+    r = await pdfchatStart(env, bytes ?? { url: normPdfUrl(url) as string }, q);
   } else {
     sess = await getPdfSess(env, uid);
     if (!sess) { await pdfEndSession(env, uid); return { ok: false, error: "نشست PDF منقضی شد؛ PDF را دوباره بفرست." }; }
