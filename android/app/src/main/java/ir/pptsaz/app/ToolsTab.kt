@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,7 +71,7 @@ private object ToolsModel {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     var info by mutableStateOf<Api.ToolsInfo?>(null)
     var loadErr by mutableStateOf<String?>(null)
-    /** کارت‌های بازِ تب ابزارها (stt | tts | ocr | img)؛ مثل برنامک‌ها همه در ابتدا بسته‌اند و هر کارت مستقل با لمس عنوانش باز/بسته می‌شود */
+    /** کارت‌های بازِ تب ابزارها (stt | tts | ocr | img | pdf)؛ مثل برنامک‌ها همه در ابتدا بسته‌اند و هر کارت مستقل با لمس عنوانش باز/بسته می‌شود */
     val open = mutableStateMapOf<String, Boolean>()
     var kind by mutableStateOf("stt")
     var lang by mutableStateOf("fa")
@@ -135,6 +136,42 @@ private object ToolsModel {
             loadInfo()
             vm.refresh()
         }
+    }
+
+    // ---- چت با PDF (سرویس PDF): PDF یک‌بار آپلود می‌شود و ۱ ساعت برای پرسش‌های بعدی روی سرویس می‌ماند
+    var pdfBytes by mutableStateOf<ByteArray?>(null)
+    var pdfName by mutableStateOf("")
+    var pdfQ by mutableStateOf("")
+    var pdfBusy by mutableStateOf(false)
+    val pdfTurns = mutableStateListOf<Api.PdfResult>()
+    var pdfErr by mutableStateOf<String?>(null)
+    var pdfNoCredit by mutableStateOf(false)
+
+    fun runPdf(vm: AppViewModel, follow: Boolean) {
+        if (pdfBusy) return
+        val b = if (follow) null else (pdfBytes ?: return)
+        pdfBusy = true; pdfErr = null; pdfNoCredit = false
+        val q = pdfQ
+        scope.launch {
+            try {
+                val r = Api.pdfRun(b, q)
+                if (!follow) pdfTurns.clear()
+                pdfTurns.add(r); pdfQ = ""
+            } catch (e: ApiException) {
+                pdfErr = e.message; pdfNoCredit = e.noCredit
+                if (e.status == 409) pdfTurns.clear() // نشست منقضی شد؛ فایل هنوز در گوشی هست و با «بپرس» دوباره آپلود می‌شود
+            } catch (e: Exception) {
+                pdfErr = "خطای ناشناخته؛ دوباره امتحان کن."
+            }
+            pdfBusy = false
+            loadInfo()
+            vm.refresh()
+        }
+    }
+
+    fun endPdf() {
+        pdfTurns.clear(); pdfQ = ""; pdfBytes = null; pdfName = ""; pdfErr = null
+        scope.launch { try { Api.pdfEnd() } catch (_: Exception) {} }
     }
 
     // ---- OCR (عکس/جزوه/دست‌نوشته/PDF اسکن ← متن؛ عکس جدول ← اکسل)
@@ -398,6 +435,19 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
     }
     val editPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> if (uri != null) loadEdit(uri) }
     val ocrPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> if (uri != null) loadOcr(uri) }
+    // ---- چت با PDF: فقط PDF؛ همان‌طور که هست آپلود می‌شود
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                val name = withContext(Dispatchers.IO) { ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } } ?: "PDF"
+                val raw = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } } ?: run { vm.toast("فایل خوانده نشد."); return@launch }
+                if (raw.size > maxBytes) { vm.toast("حجم PDF حداکثر ${(maxBytes / 1048576).toInt().fa()} مگابایت می‌تواند باشد."); return@launch }
+                if (raw.size < 200 || String(raw, 0, minOf(raw.size, 1024), Charsets.ISO_8859_1).indexOf("%PDF-") < 0) { vm.toast("این فایل PDF نیست."); return@launch }
+                m.pdfBytes = raw; m.pdfName = name; m.pdfErr = null; m.pdfNoCredit = false
+            } catch (e: Exception) { vm.toast("خواندن PDF ممکن نشد.") }
+        }
+    }
     var camUri by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Uri?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val u = camUri; camUri = null
@@ -647,6 +697,56 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
                             }
                         }
                         if (r.note.isNotBlank()) Text(r.note, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    }
+                    }
+                }
+            }
+            if (info?.pdfEnabled == true) SurfaceCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth().clickable { m.open["pdf"] = m.open["pdf"] != true }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        IconTile(AppIcons.Doc, LocalExtra.current.brand, 36.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text("چت با PDF", style = MaterialTheme.typography.titleMedium)
+                            Text("PDF را بفرست و از آن بپرس؛ پاسخ با شماره‌ی صفحه‌های مرتبط می‌آید.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        }
+                        AppIcon(AppIcons.ChevronDown, modifier = Modifier.rotate(if (m.open["pdf"] == true) 180f else 0f), tint = cs.onSurfaceVariant, size = 24.dp)
+                    }
+                    if (m.open["pdf"] == true) {
+                    val live = m.pdfTurns.isNotEmpty()
+                    if (!live) {
+                        OutlinedButton(onClick = { pdfPicker.launch(arrayOf("application/pdf")) }, enabled = !m.pdfBusy) { Text("📄 انتخاب PDF") }
+                        Text(
+                            m.pdfBytes?.let { "${m.pdfName} · ${"%.1f".format(it.size / 1048576.0)} مگابایت" } ?: "PDF با لایه‌ی متن، تا ${(maxBytes / 1048576).toInt().fa()} مگابایت (PDF اسکن را اول با OCR به متن تبدیل کن)",
+                            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                        )
+                    } else {
+                        Text("📄 ${m.pdfName.ifBlank { "PDF" }} — روی سرویس آماده است؛ تا یک ساعت هر چند پرسش که خواستی بپرس (بدون آپلود دوباره).", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        m.pdfTurns.forEach { r ->
+                            Text("❓ ${r.question}", style = MaterialTheme.typography.labelLarge)
+                            SelectionContainer { Text(r.answer, style = MaterialTheme.typography.bodyLarge) }
+                            if (r.pages.isNotEmpty()) Text("📑 صفحه‌های مرتبط: " + r.pages.take(12).joinToString("، ") { it.fa() }, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { clip.setText(AnnotatedString(r.answer)); vm.toast("کپی شد") }) { Text("📋 کپی") }
+                                OutlinedButton(onClick = { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "پرسش: ${r.question}\n\n${r.answer}") }, null)) }) { Text("اشتراک‌گذاری") }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = m.pdfQ, onValueChange = { m.pdfQ = it.take(info.pdfMax) }, enabled = !m.pdfBusy,
+                        label = { Text(if (live) "پرسش بعدی" else "پرسش") },
+                        placeholder = { Text(if (live) "پرسش تازه‌ای درباره‌ی همین PDF…" else "خالی = خلاصه و نکات کلیدی سند") },
+                        modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 6,
+                    )
+                    Text("${m.pdfQ.length.fa()} / ${info.pdfMax.fa()} · هر پرسش یک پردازش است؛ PDF یک ساعت روی سرویس می‌ماند و بعد خودکار پاک می‌شود.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    GradientButton(
+                        "بپرس — ۱/۲ اعتبار", { m.runPdf(vm, live) }, Modifier.fillMaxWidth(),
+                        enabled = (if (live) m.pdfQ.trim().length >= 2 else m.pdfBytes != null) && !m.pdfBusy, loading = m.pdfBusy,
+                    )
+                    if (live) OutlinedButton(onClick = { m.endPdf() }, enabled = !m.pdfBusy) { Text("🗑 پایان و پاک‌کردن PDF") }
+                    if (m.pdfBusy) Text(if (live) "در حال پاسخ به پرسش…" else "در حال خواندن PDF… PDFهای بزرگ چند دقیقه طول می‌کشند؛ می‌توانی به تب دیگری بروی.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    m.pdfErr?.let { e ->
+                        Text(e, color = cs.error, style = MaterialTheme.typography.bodyMedium)
+                        if (m.pdfNoCredit) OutlinedButton(onClick = { vm.setTab(3) }) { Text("رفتن به حساب برای افزایش اعتبار") }
                     }
                     }
                 }

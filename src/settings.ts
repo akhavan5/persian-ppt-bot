@@ -478,10 +478,10 @@ export async function bumpStat(env: Env, name: StatName, plat?: Platform) {
   ).bind(k, exp)));
 }
 
-/** شمارنده‌ی روزانه‌ی ابزارهای پولی (tts / stt / ocr / img) برای گزارش هفتگی پنل مدیر: tst:<ابزار>:<started|fail>:<روز>.
+/** شمارنده‌ی روزانه‌ی ابزارهای پولی (tts / stt / ocr / img / pdf) برای گزارش هفتگی پنل مدیر: tst:<ابزار>:<started|fail>:<روز>.
  *  «موفق» جدا ثبت نمی‌شود و در گزارش = شروع‌شده − ناموفق است (هر شکست یک‌بار refund می‌شود). */
-export type ToolStatTool = "stt" | "tts" | "ocr" | "img";
-export const TOOL_STAT_TOOLS: ToolStatTool[] = ["tts", "stt", "ocr", "img"];
+export type ToolStatTool = "stt" | "tts" | "ocr" | "img" | "pdf";
+export const TOOL_STAT_TOOLS: ToolStatTool[] = ["tts", "stt", "ocr", "img", "pdf"];
 export async function bumpToolStat(env: Env, tool: ToolStatTool, name: "started" | "fail") {
   const db = await rawDb(env);
   await db.prepare(

@@ -257,6 +257,9 @@ export interface Env {
   /** اختیاری: اگر فایروال Exa درخواست مستقیم Worker را بلاک کرد (۴۰۳ «Attention Required | Cloudflare»)، آدرس یک رله‌ی ساده (مثلاً Deno Deploy) که به api.exa.ai می‌فرستد؛ پیش‌فرض https://api.exa.ai. EXA_RELAY_TOKEN: رمز مشترک با رله (هدر x-relay-token) */
   EXA_BASE_URL?: string;
   EXA_RELAY_TOKEN?: string;
+  /** ابزار پولی «چت با PDF» (pdfchat.ts): کلید API سرویس PDF (sec_…)؛ فقط به‌صورت Secret. چند کلید هم مجاز است (هر خط یا «;» یا «,»؛ خط‌های # نادیده گرفته می‌شوند):
+   *  هر کلید ماهانه ۵۰۰۰ صفحه و ۵۰۰ پیام دارد؛ با پر شدن سهمیه، نامعتبر بودن یا محدودیت نرخ یک کلید، کل چرخه با کلید بعدی تکرار می‌شود. بدون آن ابزار خاموش است. */
+  CHATPDF_API_KEY?: string;
   /** ساخت ارائه از روی لینک (Tavily Extract): با داشتن TAVILY_API_KEY فعال است؛ LINK_SOURCE=off خاموش می‌کند.
    *  LINK_DAILY_LIMIT: سقف لینک در روز برای هر کاربر (پیش‌فرض ۱۰)؛ LINK_GLOBAL_DAILY: سقف کل سایت در روز (اختیاری، خالی = بدون سقف) */
   LINK_SOURCE?: string;

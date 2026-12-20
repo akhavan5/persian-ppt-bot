@@ -50,6 +50,55 @@ final class ToolsModel: ObservableObject {
     @Published var ocrError: String?
     @Published var ocrNoCredit = false
 
+    // MARK: چت با PDF (سرویس PDF): PDF یک‌بار آپلود می‌شود و ۱ ساعت برای پرسش‌های بعدی روی سرویس می‌ماند
+    @Published var pdfData: Data?
+    @Published var pdfName = ""
+    @Published var pdfQ = ""
+    @Published var pdfBusy = false
+    @Published var pdfTurns: [Api.PdfResult] = []
+    @Published var pdfError: String?
+    @Published var pdfNoCredit = false
+
+    func loadPdf(url: URL) -> String? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let d = try? Data(contentsOf: url) else { return "فایل خوانده نشد." }
+        if d.count > maxBytes { return "حجم PDF حداکثر \(Fa.digits(String(maxBytes / 1_048_576))) مگابایت می‌تواند باشد." }
+        let head = String(decoding: d.prefix(1024), as: UTF8.self)
+        if d.count < 200 || !head.contains("%PDF-") { return "این فایل PDF نیست." }
+        pdfData = d; pdfName = url.lastPathComponent; pdfError = nil; pdfNoCredit = false
+        return nil
+    }
+
+    func runPdf(follow: Bool, refresh: @escaping () async -> Void) {
+        guard !pdfBusy else { return }
+        let d: Data? = follow ? nil : pdfData
+        if !follow && d == nil { return }
+        pdfBusy = true; pdfError = nil; pdfNoCredit = false
+        let q = pdfQ
+        Task {
+            do {
+                let r = try await Notify.shared.trackTool("pdf") { try await Api.shared.pdfRun(d, question: q) }
+                if !follow { pdfTurns = [] }
+                pdfTurns.append(r); pdfQ = ""
+                Haptic.success()
+            } catch let e as ApiError {
+                pdfError = e.message; pdfNoCredit = e.noCredit
+                if e.status == 409 { pdfTurns = [] } // نشست منقضی شد؛ فایل هنوز در گوشی هست و با «بپرس» دوباره آپلود می‌شود
+            } catch {
+                pdfError = Api.noNet
+            }
+            pdfBusy = false
+            await loadInfo()
+            await refresh()
+        }
+    }
+
+    func endPdf() {
+        pdfTurns = []; pdfQ = ""; pdfData = nil; pdfName = ""; pdfError = nil
+        Task { try? await Api.shared.pdfEnd() }
+    }
+
     func setOcr(_ d: Data, name: String, mime: String) {
         ocrData = d; ocrName = name; ocrMime = mime; ocrResult = nil; ocrError = nil; ocrNoCredit = false
     }
@@ -281,6 +330,7 @@ struct ToolsView: View {
     @State private var editPhoto: PhotosPickerItem?
     @State private var editScanning = false
     @State private var ocrImporting = false
+    @State private var pdfImporting = false
     @State private var ocrScanning = false
     /// فایلی که برای «ذخیره در Files» به DocumentExporter داده می‌شود
     @State private var exportItem: ToolsExportItem?
@@ -306,6 +356,7 @@ struct ToolsView: View {
                     if t.open.contains("stt"), let r = t.result { resultCard(r) }
                     if t.info?.ttsEnabled == true { ttsCard }
                     if t.info?.ocrEnabled == true { ocrCard }
+                    if t.info?.pdfEnabled == true { pdfCard }
                     if t.info?.imgEnabled == true { imgCard }
                 }
                 .padding(16)
@@ -322,6 +373,10 @@ struct ToolsView: View {
         .fileImporter(isPresented: $ocrImporting, allowedContentTypes: [.pdf, .image]) { res in
             guard case .success(let url) = res else { return }
             if let e = t.loadOcr(url: url) { m.toast(e) }
+        }
+        .fileImporter(isPresented: $pdfImporting, allowedContentTypes: [.pdf]) { res in
+            guard case .success(let url) = res else { return }
+            if let e = t.loadPdf(url: url) { m.toast(e) }
         }
         .onChange(of: editPhoto) { item in
             guard let item else { return }
@@ -671,6 +726,61 @@ HStack(spacing: 10) {
                     }
                 }
                 if !r.note.isEmpty { Text(r.note).font(.caption).foregroundColor(.secondary) }
+            }
+            }
+        }
+        .card()
+    }
+
+    private var pdfCard: some View {
+        let max = t.info?.pdfMax ?? 500
+        let live = !t.pdfTurns.isEmpty
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: "doc.text.magnifyingglass").font(.title3).foregroundColor(Theme.brand)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("چت با PDF").font(.headline)
+                    Text("PDF را بفرست و از آن بپرس؛ پاسخ با شماره‌ی صفحه‌های مرتبط می‌آید.").font(.caption).foregroundColor(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundColor(.secondary).rotationEffect(.degrees(t.open.contains("pdf") ? 180 : 0))
+            }
+            .contentShape(Rectangle()).onTapGesture { withAnimation(.easeInOut(duration: 0.2)) { if t.open.contains("pdf") { t.open.remove("pdf") } else { t.open.insert("pdf") } } }
+            .accessibilityAddTraits(.isButton)
+            if t.open.contains("pdf") {
+            if !live {
+                Button { pdfImporting = true } label: { Label("انتخاب PDF", systemImage: "doc") }.buttonStyle(SoftButtonStyle()).disabled(t.pdfBusy)
+                Text(t.pdfData.map { "\(t.pdfName) · \(Fa.digits(String(format: "%.1f", Double($0.count) / 1_048_576))) مگابایت" } ?? "PDF با لایه‌ی متن، تا \(Fa.digits(String(t.maxBytes / 1_048_576))) مگابایت (PDF اسکن را اول با OCR به متن تبدیل کن)")
+                    .font(.caption).foregroundColor(.secondary)
+            } else {
+                Text("📄 \(t.pdfName.isEmpty ? "PDF" : t.pdfName) — روی سرویس آماده است؛ تا یک ساعت هر چند پرسش که خواستی بپرس (بدون آپلود دوباره).").font(.caption).foregroundColor(.secondary)
+                ForEach(t.pdfTurns) { r in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("❓ \(r.question)").font(.subheadline.weight(.semibold))
+                        Text(r.answer).textSelection(.enabled).font(.body)
+                        if !r.pages.isEmpty { Text("📑 صفحه‌های مرتبط: " + r.pages.prefix(12).map { Fa.digits(String($0)) }.joined(separator: "، ")).font(.caption).foregroundColor(.secondary) }
+                        HStack(spacing: 10) {
+                            Button { UIPasteboard.general.string = r.answer; m.toast("کپی شد") } label: { Label("کپی", systemImage: "doc.on.doc") }.buttonStyle(SoftButtonStyle())
+                            ShareLink(item: "پرسش: \(r.question)\n\n\(r.answer)") { Label("اشتراک‌گذاری", systemImage: "square.and.arrow.up") }.buttonStyle(SoftButtonStyle())
+                        }
+                    }
+                }
+            }
+            TextField(live ? "پرسش بعدی درباره‌ی همین PDF…" : "پرسش (خالی = خلاصه و نکات کلیدی سند)", text: Binding(get: { t.pdfQ }, set: { t.pdfQ = String($0.prefix(max)) }), axis: .vertical)
+                .lineLimit(2...6).textFieldStyle(.roundedBorder).disabled(t.pdfBusy)
+            Text("\(Fa.digits(String(t.pdfQ.count))) / \(Fa.digits(String(max))) · هر پرسش یک پردازش است؛ PDF یک ساعت روی سرویس می‌ماند و بعد خودکار پاک می‌شود.").font(.caption).foregroundColor(.secondary)
+            Button {
+                t.runPdf(follow: live) { await m.refreshMe() }
+            } label: {
+                if t.pdfBusy { ProgressView().tint(.white) } else { Text("بپرس — ۱/۲ اعتبار") }
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled((live ? t.pdfQ.trimmingCharacters(in: .whitespacesAndNewlines).count < 2 : t.pdfData == nil) || t.pdfBusy)
+            if live { Button { t.endPdf() } label: { Label("پایان و پاک‌کردن PDF", systemImage: "trash") }.buttonStyle(SoftButtonStyle()).disabled(t.pdfBusy) }
+            if t.pdfBusy { Text(live ? "در حال پاسخ به پرسش…" : "در حال خواندن PDF… PDFهای بزرگ چند دقیقه طول می‌کشند؛ می‌توانی به تب دیگری بروی.").font(.caption).foregroundColor(.secondary) }
+            if let e = t.pdfError {
+                Text(e).font(.subheadline).foregroundColor(.red)
+                if t.pdfNoCredit { Button("رفتن به حساب برای افزایش اعتبار") { m.selectedTab = 3 }.buttonStyle(SoftButtonStyle()) }
             }
             }
         }

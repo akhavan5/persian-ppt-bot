@@ -18,6 +18,7 @@ import {
   TOOL_MAX_BYTES, TOOL_PRICE_NOTE, TOOL_RUNS_PER_CREDIT, STT_LANGS, TTS_MAX_CHARS, TTS_PACES, TTS_STYLES, TTS_VOICES, audioExtOf, chargeToolRun, isSttKind,
   normTtsOpts, runTts, toolAudioKey,
   OCR_IMAGE_MAX, OCR_MIMES, OCR_MODES, XLSX_MIME, isOcrMode, ocrEnabled, parseOcrOpts, runOcr, toolFileKey,
+  PDF_DEFAULT_Q, PDF_MAX_BYTES, PDF_Q_MAX, normPdfQuestion, pdfEnabled, pdfEndSession, pdfHasSession,
   EDIT_PRESETS, IMG_ASPECTS, IMG_PROMPT_MAX, IMG_STYLES, imgEditEnabled, imgEnabled, imgPosterEnabled, isEditPreset, normImgOpts, runImg,
   normSttLang, parseToolOpts, refundToolRun, runStt, runsNote, toolBlobKey, toolStatus,
 } from "./tools";
@@ -72,6 +73,15 @@ export async function toolsInfo(env: Env, user: WebUser | null): Promise<Respons
         maxBytes: TOOL_MAX_BYTES,
         modes: Object.entries(OCR_MODES).map(([id, title]) => ({ id, title })),
         options: ["digits", "reflow", "numbers"],
+      },
+      {
+        id: "pdf",
+        title: "چت با PDF",
+        desc: "یک PDF (جزوه، مقاله، کتاب، قرارداد) را بفرست و درباره‌اش بپرس؛ پاسخ با ارجاع به شماره‌ی صفحه‌ها برمی‌گردد.",
+        enabled: pdfEnabled(env),
+        maxBytes: PDF_MAX_BYTES,
+        maxChars: PDF_Q_MAX,
+        defaultQuestion: PDF_DEFAULT_Q,
       },
       {
         id: "img",
@@ -148,6 +158,11 @@ export async function toolsJob(env: Env, user: WebUser, id: string): Promise<Res
       const cur = await toolStatus(env, user.id);
       const f = (o as { file?: { name: string; mime: string; bytes: number }; prompt?: string }).file;
       return json({ state: "done", tool: "img", prompt: (o as { prompt?: string }).prompt ?? "", fileUrl: `/api/tools/file/${id}`, name: f?.name ?? "image.png", mime: f?.mime ?? "image/png", bytes: f?.bytes ?? 0, runsLeft: cur.runsLeft, unlimited: cur.unlimited, note: runsNote(cur) });
+    }
+    if (o?.ok && o.tool === "pdf") {
+      const cur = await toolStatus(env, user.id);
+      const x = o as { question?: string; answer?: string; pages?: number[]; turn?: number };
+      return json({ state: "done", tool: "pdf", question: x.question ?? "", answer: x.answer ?? "", pages: x.pages ?? [], turn: x.turn ?? 1, runsLeft: cur.runsLeft, unlimited: cur.unlimited, note: runsNote(cur) });
     }
     if (o?.ok && o.tool === "ocr") {
       const cur = await toolStatus(env, user.id);
@@ -370,6 +385,53 @@ export async function toolsOcrStart(req: Request, env: Env, user: WebUser, url: 
   if (!env.TOOLS_WORKFLOW) await alertToolError(env, "ocr", { user: user.id, detail: mode, reason: "TOOLS_WORKFLOW binding missing" });
   await refundToolRun(env, user.id, c).catch((e) => console.error("refund tool", e)); // بدون Workflow، کار طولانی OCR در همین درخواست انجام نمی‌شود
   return err("این ابزار فعلاً در دسترس نیست؛ چند لحظه بعد دوباره امتحان کن. پردازشی از اعتبارت کم نشد.", 503);
+}
+
+// ---------- چت با PDF (سرویس PDF) ----------
+/** POST /api/tools/pdf?q=<پرسش، URL-encoded؛ خالی = خلاصه‌ی سند>  بدنه = بایت‌های خام PDF (Content-Type: application/pdf) ← { jobId }
+ *  POST /api/tools/pdf?q=…&follow=1  (بدون بدنه) = پرسش بعدی روی PDFِ نشست؛ PDF دوباره آپلود نمی‌شود و فقط یک پیام از سهمیه‌ی سرویس می‌گیرد */
+export async function toolsPdfStart(req: Request, env: Env, user: WebUser, url: URL, plat?: Platform): Promise<Response> {
+  if (!isAllowed(env, user.id)) return err("این سرویس خصوصی است و دسترسی نداری.", 403);
+  if (await isBanned(env, user.id)) return err("دسترسی شما مسدود شده است.", 403);
+  if (!pdfEnabled(env)) return err("این ابزار فعلاً فعال نیست.", 404);
+  const follow = url.searchParams.get("follow") === "1";
+  const q = normPdfQuestion((url.searchParams.get("q") ?? "").slice(0, 1500));
+  let bytes: ArrayBuffer | null = null;
+  if (follow) {
+    if (!(await pdfHasSession(env, user.id))) return err("نشست PDF منقضی شد؛ PDF را دوباره بفرست.", 409, { sessionGone: true });
+  } else {
+    const mime = (req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    if (mime !== "application/pdf") return err("فقط فایل PDF پشتیبانی می‌شود.", 415);
+    if (Number(req.headers.get("content-length") ?? 0) > PDF_MAX_BYTES) return err("حجم PDF حداکثر ۲۴ مگابایت می‌تواند باشد.", 413);
+    bytes = await req.arrayBuffer();
+    if (bytes.byteLength > PDF_MAX_BYTES) return err("حجم PDF حداکثر ۲۴ مگابایت می‌تواند باشد.", 413);
+    if (bytes.byteLength < 200) return err("فایل PDF معتبر نیست؛ فایل دیگری را امتحان کن.", 415);
+  }
+
+  const c = await chargeToolRun(env, user.id, "pdf");
+  if (!c.ok) return err(c.error, c.status, c.noCredit ? { noCredit: true } : {});
+
+  const jobId = `${user.id}-tool-${randomToken(8).replace(/[^A-Za-z0-9]/g, "x")}`;
+  if (env.TOOLS_WORKFLOW) {
+    try {
+      if (bytes) await env.FILES.put(toolBlobKey(String(user.id), jobId), bytes, { expirationTtl: 3600 });
+      await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "pdf", src: "web", ...(plat ? { plat } : {}), uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, pdf: { q, ...(follow ? { follow: true } : {}) } } });
+      return json({ jobId, runsLeft: c.runsLeft, creditSpent: c.creditSpent });
+    } catch (e) {
+      console.error("tools pdf workflow create", e instanceof Error ? e.message : e);
+      await alertToolError(env, "pdf", { user: user.id, detail: "workflow create", reason: e });
+      if (bytes) await env.FILES.delete(toolBlobKey(String(user.id), jobId)).catch(() => {});
+    }
+  }
+  if (!env.TOOLS_WORKFLOW) await alertToolError(env, "pdf", { user: user.id, detail: "pdf", reason: "TOOLS_WORKFLOW binding missing" });
+  await refundToolRun(env, user.id, c).catch((e) => console.error("refund tool", e)); // بدون Workflow، کار طولانی سرویس PDF در همین درخواست انجام نمی‌شود
+  return err("این ابزار فعلاً در دسترس نیست؛ چند لحظه بعد دوباره امتحان کن. پردازشی از اعتبارت کم نشد.", 503);
+}
+
+/** POST /api/tools/pdf-end — پایان نشست: PDF از سرویس پاک می‌شود (رایگان) */
+export async function toolsPdfEnd(env: Env, user: WebUser): Promise<Response> {
+  await pdfEndSession(env, user.id);
+  return json({ ok: true });
 }
 
 /** GET /api/tools/file/<jobId>[?dl=1]  فایل اکسل جدول (فقط صاحب کار؛ ۱ ساعت می‌ماند) */

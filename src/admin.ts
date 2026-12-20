@@ -34,6 +34,7 @@ import { STORE_LABEL, osTag } from "./app-ua";
 import { APPVER_HELP, STORES, STORE_NAMES, appVerText, applyAppVer, getAppVersions, isStoreId, type StoreId } from "./app-version";
 import { tavilyKeys } from "./tavily";
 import { exaKeys } from "./exa";
+import { pdfchatKeys } from "./pdfchat";
 import { openalexEnabled } from "./openalex";
 
 /** دستورهای متنی مدیر: ورود به پنل و لغو ورودی در انتظار؛ بقیه‌ی کارها (از جمله نسخه‌ی اپ و اعلان به اپ) با دکمه‌های پنل انجام می‌شود.
@@ -192,11 +193,11 @@ async function platformReport(env: Env, days: number, st: Record<string, Record<
   return lines.join("\n") + (rest > 0 ? "\n<i>ℹ️ بخشی از این بازه مربوط به پیش از ثبت پلتفرم است و فقط در جمع کل می‌آید.</i>" : "");
 }
 
-/** یک خط گزارش هفتگی برای ۴ ابزار پولی (tts / stt / ocr / img) در بازه‌ی days روز اخیر؛ شمارنده‌ها را bumpToolStat (settings.ts) در tst:<ابزار>:<نام>:<روز> می‌نویسد.
+/** یک خط گزارش هفتگی برای ۵ ابزار پولی (tts / stt / ocr / img / pdf) در بازه‌ی days روز اخیر؛ شمارنده‌ها را bumpToolStat (settings.ts) در tst:<ابزار>:<نام>:<روز> می‌نویسد.
  *  موفق = شروع‌شده − ناموفق (هر شکستِ ثبت‌شده یک refund دارد). */
-const TOOL_LABEL: Record<ToolStatTool, string> = { tts: "🔊 TTS", stt: "🎙 STT", ocr: "📝 OCR", img: "🖼 IMG" };
+const TOOL_LABEL: Record<ToolStatTool, string> = { tts: "🔊 TTS", stt: "🎙 STT", ocr: "📝 OCR", img: "🖼 IMG", pdf: "📄 PDF" };
 async function toolsReport(env: Env, days: number): Promise<string> {
-  const c: Record<ToolStatTool, { started: number; fail: number }> = { tts: { started: 0, fail: 0 }, stt: { started: 0, fail: 0 }, ocr: { started: 0, fail: 0 }, img: { started: 0, fail: 0 } };
+  const c: Record<ToolStatTool, { started: number; fail: number }> = { tts: { started: 0, fail: 0 }, stt: { started: 0, fail: 0 }, ocr: { started: 0, fail: 0 }, img: { started: 0, fail: 0 }, pdf: { started: 0, fail: 0 } };
   for (const r of await rows(env,
     "SELECT k, v FROM kv WHERE k >= ?1 AND k < ?2 AND substr(k, -10) >= ?3 AND substr(k, -10) <= ?4 AND (exp IS NULL OR exp > ?5)",
     "tst:", "tst:" + MAXC, dayStr(days - 1), dayStr(0), nowSec())) {
@@ -1105,6 +1106,7 @@ async function systemScreen(env: Env): Promise<Screen> {
       `${ok(hasKey(env))} کلید مدل زبانی · ${ok(env.EXTRA_LLM_API_KEY && env.EXTRA_LLM_BASE_URL)} ارائه‌دهنده‌ی دوم · ${ok(customN)} CUSTOM_LLM_MODELS (${fa(customN)} مدل${env.CUSTOM_LLM_MODELS && !customN ? "؛ ⚠️ JSON/مدل نامعتبر، لاگ را ببین" : ""})\n` +
       `${ok(env.AI)} تولید تصویر (Workers AI) · ${ok(env.PEXELS_API_KEY)} Pexels\n` +
       `${ok((env.WEB_SEARCH ?? "").toLowerCase() !== "off")} جستجوی وب · ${ok(tavilyKeys(env).length)} Tavily${tavilyKeys(env).length > 1 ? ` (${fa(tavilyKeys(env).length)} کلید)` : ""} · ${ok(exaKeys(env).length)} Exa${exaKeys(env).length > 1 ? ` (${fa(exaKeys(env).length)} کلید)` : ""} · ${ok(openalexEnabled(env))} OpenAlex\n` +
+      `${ok(pdfchatKeys(env).length)} سرویس PDF${pdfchatKeys(env).length > 1 ? ` (${fa(pdfchatKeys(env).length)} کلید)` : ""}\n` +
       `${ok(env.OCR_SPACE_API_KEY)} OCR.space · ${ok(env.OCR_WORKFLOW)} OCR تلگرام · ${ok(env.WEB_OCR_WORKFLOW)} OCR وب\n` +
       `${ok(hasBrowser(env))} ساخت PDF · ${ok(payEnabled(env))} درگاه پرداخت · ${ok(otpEnabled(env))} پیامک · ${ok(googleEnabled(env))} ورود گوگل\n\n` +
       `👮 مدیرها: ${fa(admins)} · 🔒 فهرست مجاز: ${restricted ? fa(restricted) + " نفر" : "همه آزادند"}\n` +

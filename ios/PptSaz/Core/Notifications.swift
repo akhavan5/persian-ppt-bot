@@ -147,6 +147,7 @@ final class Notify: NSObject, UNUserNotificationCenterDelegate {
         case "img": return "عکس"
         case "edit": return "ویرایش عکس"
         case "poster": return "پوستر"
+        case "pdf": return "پاسخ PDF"
         default: return "متن صدا"
         }
     }

@@ -243,7 +243,8 @@ object Api {
     class PosterField(val key: String, val label: String, val def: String)
     class Poster(val id: String, val title: String, val w: Int, val h: Int, val fields: List<PosterField>)
     class ToolsInfo(val enabled: Boolean, val perCredit: Int, val runsLeft: Int, val credits: Int, val unlimited: Boolean, val maxBytes: Long, val ttsEnabled: Boolean = false, val ttsMax: Int = 3000, val ocrEnabled: Boolean = false, val imgEnabled: Boolean = false, val imgMax: Int = 600,
-        val imgEdit: Boolean = false, val imgPoster: Boolean = false, val posterTextMax: Int = 60, val editPresets: List<Pair<String, String>> = emptyList(), val posters: List<Poster> = emptyList())
+        val imgEdit: Boolean = false, val imgPoster: Boolean = false, val posterTextMax: Int = 60, val editPresets: List<Pair<String, String>> = emptyList(), val posters: List<Poster> = emptyList(),
+        val pdfEnabled: Boolean = false, val pdfMax: Int = 500)
     /** گزینه‌های کاربر: زمان‌بندی، تفکیک گوینده، خلاصه‌ی هوشمند، واژگان تخصصی (با کاما جدا) */
     class SttOpts(val timestamps: Boolean, val speakers: Boolean, val summary: Boolean, val terms: String)
     /** بند زمان‌بندی‌شده (ثانیه) برای ساخت زیرنویس SRT */
@@ -268,7 +269,8 @@ object Api {
             tool("img")?.optJSONArray("editPresets")?.let { ar -> (0 until ar.length()).mapNotNull { ar.optJSONObject(it) }.map { it.optString("id") to it.optString("title") } } ?: emptyList(),
             tool("img")?.optJSONArray("posters")?.let { ar -> (0 until ar.length()).mapNotNull { ar.optJSONObject(it) }.map { p ->
                 Poster(p.optString("id"), p.optString("title"), p.optInt("w"), p.optInt("h"), p.optJSONArray("fields")?.let { fa -> (0 until fa.length()).mapNotNull { fa.optJSONObject(it) }.map { f -> PosterField(f.optString("key"), f.optString("label"), f.optString("def")) } } ?: emptyList())
-            } } ?: emptyList())
+            } } ?: emptyList(),
+            pdfEnabled = tool("pdf")?.optBoolean("enabled", false) ?: false, pdfMax = tool("pdf")?.optInt("maxChars", 500) ?: 500)
     }
 
     /** صدا ← متن. kind: "stt" (ویس/فایل) یا "meeting" (پیاده‌سازی جلسه)؛ lang: fa | en | auto. سرور کار را در پس‌زمینه انجام می‌دهد و اینجا پیگیری می‌شود. */
@@ -364,6 +366,34 @@ object Api {
         val xlsx = fetchBytes(f.optString("fileUrl"))
         return OcrResult(f.optString("text"), f.optInt("pages", 1), strs(tb.optJSONArray("headers")), rows, tb.optInt("count"), xlsx, f.optString("note"))
     }
+
+    /** یک پرسش و پاسخ از PDF؛ pages = شماره‌ی صفحه‌های مرتبط، turn = شماره‌ی پرسش در نشست */
+    class PdfResult(val question: String, val answer: String, val pages: List<Int>, val turn: Int, val note: String)
+
+    /** چت با PDF. bytes != null: PDF تازه (آپلود + پرسش اول)؛ bytes == null: پرسش بعدی همان PDFِ نشست (بدون آپلود؛ اگر نشست منقضی شده باشد status = 409). سرور در پس‌زمینه کار می‌کند؛ اینجا پیگیری می‌شود. */
+    suspend fun pdfRun(bytes: ByteArray?, question: String): PdfResult {
+        val q = Uri.encode(question.trim().take(500))
+        val j = if (bytes != null) send("POST", "/api/tools/pdf?q=$q", bytes.toRequestBody("application/pdf".toMediaType()))
+                else send("POST", "/api/tools/pdf?follow=1&q=$q", ByteArray(0).toRequestBody(null))
+        val id = j.optString("jobId")
+        if (id.isEmpty()) throw ApiException("چت با PDF انجام نشد.")
+        val t0 = System.currentTimeMillis()
+        repeat(200) {
+            delay(pollDelayMs(System.currentTimeMillis() - t0))
+            val s = call("GET", "/api/tools/job/" + Uri.encode(id))
+            when (s.optString("state")) {
+                "done" -> {
+                    val pa = s.optJSONArray("pages")
+                    return PdfResult(s.optString("question"), s.optString("answer"), if (pa == null) emptyList() else (0 until pa.length()).map { pa.optInt(it) }, s.optInt("turn", 1), s.optString("note"))
+                }
+                "error" -> throw ApiException(s.optString("message").ifEmpty { "چت با PDF انجام نشد." })
+            }
+        }
+        throw ApiException("پردازش بیش از حد طول کشید. اگر نتیجه‌ای نرسید، اعتبارت برمی‌گردد؛ دوباره تلاش کن.")
+    }
+
+    /** پایان نشست: PDF از سرویس پاک می‌شود (رایگان) */
+    suspend fun pdfEnd() { send("POST", "/api/tools/pdf-end", ByteArray(0).toRequestBody(null)) }
 
     /** گزینه‌های تولید عکس: style (auto|photo|illustration|anime|watercolor|render3d|flat|slide)، aspect (1:1|16:9|9:16|4:3|3:4)، enhance (بهبود خودکار توضیح) */
     class ImgOpts(val style: String, val aspect: String, val enhance: Boolean)

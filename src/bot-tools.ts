@@ -14,7 +14,7 @@ import { editMessage, esc, sendMessage, tg } from "./telegram";
 import { ttsEnabled } from "./gemini-tts";
 import { POSTERS, isPosterTpl, posterCatalog } from "./poster";
 import { TG_MAX_FILE, type TgFileRef } from "./tg-file";
-import { STT_LANGS, TOOL_PRICE_NOTE, audioExtOf, chargeToolRun, isSttKind, normSttLang, normTerms, refundToolRun, toolStateKey, toolStatus, TTS_MAX_CHARS, TTS_PACES, TTS_STYLES, TTS_VOICES, normTtsOpts, EDIT_PRESETS, IMG_ASPECTS, IMG_PROMPT_MAX, IMG_STYLES, imgEditEnabled, imgEnabled, imgPosterEnabled, isEditPreset, normImgOpts, type ImgOpts, OCR_MODES, OCR_IMAGE_MAX, ocrEnabled, isOcrMode, normOcrOpts, type OcrMode, type OcrOpts, type SttKind, type ToolOpts, type TtsOpts } from "./tools";
+import { PDF_DEFAULT_Q, PDF_MAX_BYTES, PDF_Q_MAX, normPdfQuestion, pdfEnabled, pdfEndSession, pdfHasSession, STT_LANGS, TOOL_PRICE_NOTE, audioExtOf, chargeToolRun, isSttKind, normSttLang, normTerms, refundToolRun, toolStateKey, toolStatus, TTS_MAX_CHARS, TTS_PACES, TTS_STYLES, TTS_VOICES, normTtsOpts, EDIT_PRESETS, IMG_ASPECTS, IMG_PROMPT_MAX, IMG_STYLES, imgEditEnabled, imgEnabled, imgPosterEnabled, isEditPreset, normImgOpts, type ImgOpts, OCR_MODES, OCR_IMAGE_MAX, ocrEnabled, isOcrMode, normOcrOpts, type OcrMode, type OcrOpts, type SttKind, type ToolOpts, type TtsOpts } from "./tools";
 import { toFa } from "./util";
 import type { Uid } from "./settings";
 
@@ -35,10 +35,10 @@ const KIND_TITLE: Record<SttKind, string> = { stt: "🎙 صدا به متن", me
 export const clearToolState = (env: Env, userId: number) => env.KV.delete(toolStateKey(userId)).catch(() => {});
 
 /** حالت ابزارِ فعال کاربر (یا null)؛ هر بار استفاده تمدید می‌شود */
-export type ToolState = SttKind | "tts" | "img" | `ocr:${OcrMode}` | `imgedit:${string}` | `poster:${string}`;
+export type ToolState = SttKind | "tts" | "img" | "pdf" | `ocr:${OcrMode}` | `imgedit:${string}` | `poster:${string}`;
 export async function activeToolKind(env: Env, userId: number): Promise<ToolState | null> {
   const v = await env.KV.get(toolStateKey(userId));
-  return isSttKind(v) || v === "tts" || v === "img" || (typeof v === "string" && ((v.startsWith("ocr:") && isOcrMode(v.slice(4))) || (v.startsWith("imgedit:") && isEditPreset(v.slice(8))) || (v.startsWith("poster:") && isPosterTpl(v.slice(7))))) ? (v as ToolState) : null;
+  return isSttKind(v) || v === "tts" || v === "img" || v === "pdf" || (typeof v === "string" && ((v.startsWith("ocr:") && isOcrMode(v.slice(4))) || (v.startsWith("imgedit:") && isEditPreset(v.slice(8))) || (v.startsWith("poster:") && isPosterTpl(v.slice(7))))) ? (v as ToolState) : null;
 }
 
 // ---- متن به صدا: گزینه‌های ذخیره‌شده‌ی کاربر (صدا، سبک، سرعت، زبان)
@@ -122,6 +122,7 @@ async function menuText(env: Env, uid: Uid, lang: string, so: SavedOpts = {}): P
     "🗣 <b>متن به صدا</b>\nمتنت را بفرست؛ با صدای طبیعی (چند صدای زنانه و مردانه) به فایل صوتی تبدیل می‌شود.\n\n" +
     "🎨 <b>تولید عکس</b>\nتصویر دلخواهت را توصیف کن؛ عکس با سبک و نسبت دلخواه ساخته می‌شود.\n\n" +
     "📷 <b>عکس به متن (OCR)</b>\nعکس، جزوه، دست‌نوشته یا PDF اسکن را به متن فارسی تبدیل کن و عکس جدول را به اکسل بگیر.\n\n" +
+    "📄 <b>چت با PDF</b>\nیک PDF بفرست و درباره‌اش بپرس؛ پاسخ را با شماره‌ی صفحه‌های مرتبط می‌گیری.\n\n" +
     `🌐 زبان صدا: <b>${STT_LANGS[lang]}</b>\n` +
     `⚙️ زمان‌بندی: <b>${onOff(so.t)}</b> · تفکیک گوینده: <b>${onOff(so.s)}</b> · خلاصه‌ی هوشمند: <b>${onOff(so.m)}</b>` +
     `${so.w?.length ? `\n📚 واژگان تخصصی: ${esc(so.w.slice(0, 8).join("، "))}${so.w.length > 8 ? "…" : ""}` : ""}\n` +
@@ -134,7 +135,7 @@ function menuKb(env: Env, lang: string, so: SavedOpts = {}) {
   return kb([
     [{ text: KIND_TITLE.stt, callback_data: "tl:s:stt" }, { text: KIND_TITLE.meeting, callback_data: "tl:s:meeting" }],
     [{ text: "🗣 متن به صدا", callback_data: "tl:s:tts" }, { text: "📷 عکس به متن (OCR)", callback_data: "tl:ocr" }],
-    [{ text: "🎨 تولید عکس", callback_data: "tl:s:img" }],
+    [{ text: "🎨 تولید عکس", callback_data: "tl:s:img" }, { text: "📄 چت با PDF", callback_data: "tl:s:pdf" }],
     [{ text: `🌐 زبان: ${STT_LANGS[lang]} ⟳`, callback_data: "tl:lang" }],
     [{ text: `⏱ زمان‌بندی: ${onOff(so.t)}`, callback_data: "tl:o:t" }, { text: `👥 گوینده: ${onOff(so.s)}`, callback_data: "tl:o:s" }],
     [{ text: `🧠 خلاصه‌ی هوشمند: ${onOff(so.m)}`, callback_data: "tl:o:m" }, { text: so.w?.length ? "📚 واژگان تخصصی ✏️" : "📚 واژگان تخصصی", callback_data: "tl:terms" }],
@@ -230,6 +231,19 @@ export async function handleToolsCallback(env: Env, cq: any, uid: Uid, userId: n
     if (a === "ocr") return await sendMessage(env, chatId, ocrText(o, mode), ocrKb(mode));
     return await editMessage(env, chatId, mid, ocrText(o, mode), ocrKb(mode)).catch(() => {});
   }
+  if (a === "s" && b === "pdf") { // چت با PDF: پرسش (متن) و سپس PDF؛ یا PDF با پرسش در کپشن
+    if (!pdfEnabled(env)) { await ack("این ابزار فعلاً فعال نیست"); return; }
+    await env.KV.put(toolStateKey(userId), "pdf", { expirationTtl: STATE_TTL });
+    await env.KV.delete(pdfQKey(userId)).catch(() => {});
+    await ack();
+    return await sendMessage(env, chatId, pdfText(), kb([[{ text: "⏹ خروج از ابزار", callback_data: "tl:off" }]]));
+  }
+  if (a === "pdfend") { // پایان نشست: PDF از سرویس پاک می‌شود
+    await pdfEndSession(env, uid).catch((e) => console.error("pdf end", e));
+    await env.KV.delete(pdfQKey(userId)).catch(() => {});
+    await ack("PDF پاک شد");
+    return await sendMessage(env, chatId, "🗑 PDF از سرویس پاک شد. برای شروع دوباره، PDF تازه‌ای بفرست.", kb([[{ text: "⏹ خروج از ابزار", callback_data: "tl:off" }]]));
+  }
   if (a === "s" && b === "tts") { // متن به صدا: پیام متنیِ بعدی تبدیل می‌شود
     if (!ttsEnabled(env)) { await ack("این ابزار فعلاً فعال نیست"); return; }
     await env.KV.put(toolStateKey(userId), "tts", { expirationTtl: STATE_TTL });
@@ -258,6 +272,7 @@ export async function handleToolsCallback(env: Env, cq: any, uid: Uid, userId: n
   }
   if (a === "off") {
     await clearToolState(env, userId);
+    await pdfEndSession(env, uid).catch((e) => console.error("pdf end", e)); // نشست «چت با PDF» با خروج از ابزار بسته می‌شود
     await ack("خارج شدی");
     return await sendMessage(env, chatId, "✅ از حالت ابزار خارج شدی. هر وقت خواستی موضوع ارائه‌ات را بفرست.", kb([[{ text: "🛠 ابزارها", callback_data: "h:tools" }, { text: "🏠 منوی اصلی", callback_data: "h:menu" }]]));
   }
@@ -344,6 +359,74 @@ export async function startTtsFromBot(env: Env, chatId: number, uid: Uid, userId
     await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "tts", src: "bot", uid, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, chatId, waitId: wait.message_id, tts: { text: t, o } } });
   } catch (e) {
     console.error("tools tts workflow create (bot)", e instanceof Error ? e.message : e);
+    await refundToolRun(env, uid, c).catch((er) => console.error("refund tool", er));
+    await editMessage(env, chatId, wait.message_id, "⚠️ شروع پردازش ناموفق بود؛ چند لحظه بعد دوباره امتحان کن. پردازشی از اعتبارت کم نشد.").catch(() => {});
+  }
+}
+
+// ---- چت با PDF: پرسشِ منتظر (متن قبل از ارسال PDF) و شروع کار
+const pdfQKey = (userId: number) => `pdfq:${userId}`;
+const pdfText = () =>
+  "📄 <b>چت با PDF</b>\n" +
+  "فایل <b>PDF</b> را بفرست و درباره‌اش بپرس؛ پاسخ را با شماره‌ی صفحه‌های مرتبط می‌گیری.\n\n" +
+  "✍️ پرسش را می‌توانی <b>در کپشن</b> همان PDF بنویسی، یا اول پرسش را به‌صورت پیام متنی بفرستی و بعد PDF را. اگر پرسشی ننویسی، خلاصه‌ی سند را می‌دهم.\n" +
+  "💬 بعد از اولین پاسخ، هر پیام متنی‌ای که بفرستی یک پرسش تازه درباره‌ی <b>همان PDF</b> است (بدون آپلود دوباره؛ تا ۱ ساعت). برای PDF دیگر، فایل جدید را بفرست.\n" +
+  `📎 حداکثر ۲۰ مگابایت در ربات (تا ۲۴ مگابایت در اپ و سایت)؛ پرسش حداکثر ${PDF_Q_MAX.toLocaleString("fa-IR")} نویسه.\n` +
+  `💡 ${TOOL_PRICE_NOTE}؛ هر پرسش یک پردازش است و پردازش ناموفق حساب نمی‌شود. PDF بعد از پاسخ از سرویس پاک می‌شود.`;
+
+/** حالت «چت با PDF» فعال است و کاربر متن فرستاد: اگر نشست زنده دارد، پرسش بعدی همان PDF است؛ وگرنه پرسش ذخیره می‌شود تا PDF بعدی با آن پرسیده شود */
+export async function savePdfQuestion(env: Env, chatId: number, uid: Uid, userId: number, text: string) {
+  if (await pdfHasSession(env, uid)) return await startPdfFollowFromBot(env, chatId, uid, userId, text);
+  const q = normPdfQuestion(text);
+  await env.KV.put(pdfQKey(userId), q, { expirationTtl: STATE_TTL });
+  await env.KV.put(toolStateKey(userId), "pdf", { expirationTtl: STATE_TTL }).catch(() => {}); // حالت ابزار تمدید می‌شود
+  return await sendMessage(env, chatId, `✅ پرسش ثبت شد:\n<i>${esc(q)}</i>\n\nحالا <b>PDF</b> را بفرست.`, kb([[{ text: "⏹ خروج از ابزار", callback_data: "tl:off" }]]));
+}
+
+/** پرسش بعدی روی PDFِ نشست: بدون آپلود دوباره (فقط یک پیام از سهمیه‌ی سرویس)؛ هنوز ۱ پردازش کسر می‌شود */
+async function startPdfFollowFromBot(env: Env, chatId: number, uid: Uid, userId: number, text: string) {
+  if (!env.TOOLS_WORKFLOW || !pdfEnabled(env)) return await sendMessage(env, chatId, "⚠️ این ابزار فعلاً فعال نیست.");
+  const q = normPdfQuestion(text);
+  const c = await chargeToolRun(env, uid, "pdf");
+  if (!c.ok) {
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    return await sendMessage(env, chatId, `⚠️ ${c.error}`);
+  }
+  await env.KV.put(toolStateKey(userId), "pdf", { expirationTtl: STATE_TTL }).catch(() => {});
+  const wait = await sendMessage(env, chatId, "⏳ در حال پاسخ به پرسش…", kb([[{ text: "🗑 پایان و پاک‌کردن PDF", callback_data: "tl:pdfend" }]]));
+  const jobId = `tool-${chatId}-${Date.now()}`;
+  try {
+    await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "pdf", src: "bot", uid, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, chatId, waitId: wait.message_id, pdf: { q, follow: true } } });
+  } catch (e) {
+    console.error("tools pdf follow workflow create (bot)", e instanceof Error ? e.message : e);
+    await refundToolRun(env, uid, c).catch((er) => console.error("refund tool", er));
+    await editMessage(env, chatId, wait.message_id, "⚠️ شروع پردازش ناموفق بود؛ چند لحظه بعد دوباره امتحان کن. پردازشی از اعتبارت کم نشد.").catch(() => {});
+  }
+}
+
+/** PDF ← پاسخ پرسش: کسر ۱ پردازش و شروع ToolsWorkflow؛ پاسخ را خود Workflow در چت می‌فرستد */
+export async function startPdfFromBot(env: Env, chatId: number, uid: Uid, userId: number, ref: TgFileRef, caption: string) {
+  const ext = (ref.name.split(".").pop() || "").toLowerCase();
+  if (!(ext === "pdf" || ref.mime === "application/pdf")) return await sendMessage(env, chatId, "⚠️ در حالت «چت با PDF» فقط فایل PDF پذیرفته می‌شود؛ PDF را به‌صورت «فایل» بفرست.");
+  if ((ref.size ?? 0) > TG_MAX_FILE) return await sendMessage(env, chatId, "⚠️ حجم فایل بیش از ۲۰ مگابایت است؛ آن را از «اپ» یا سایت (تا ۲۴ مگابایت) بفرست.");
+  if ((ref.size ?? 0) > PDF_MAX_BYTES) return await sendMessage(env, chatId, "⚠️ حجم PDF حداکثر ۲۴ مگابایت می‌تواند باشد.");
+  if (!env.TOOLS_WORKFLOW || !pdfEnabled(env)) return await sendMessage(env, chatId, "⚠️ این ابزار فعلاً فعال نیست.");
+  const pending = await env.KV.get(pdfQKey(userId));
+  const q = normPdfQuestion(caption.trim() || pending || PDF_DEFAULT_Q);
+
+  const c = await chargeToolRun(env, uid, "pdf");
+  if (!c.ok) {
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    return await sendMessage(env, chatId, `⚠️ ${c.error}`);
+  }
+  await env.KV.delete(pdfQKey(userId)).catch(() => {});
+  await env.KV.put(toolStateKey(userId), "pdf", { expirationTtl: STATE_TTL }).catch(() => {}); // حالت ابزار تمدید می‌شود
+  const wait = await sendMessage(env, chatId, "⏳ در حال خواندن PDF و پاسخ به پرسش… (PDFهای بزرگ تا چند دقیقه طول می‌کشند)");
+  const jobId = `tool-${chatId}-${Date.now()}`;
+  try {
+    await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "pdf", src: "bot", uid, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, chatId, waitId: wait.message_id, ref, pdf: { q } } });
+  } catch (e) {
+    console.error("tools pdf workflow create (bot)", e instanceof Error ? e.message : e);
     await refundToolRun(env, uid, c).catch((er) => console.error("refund tool", er));
     await editMessage(env, chatId, wait.message_id, "⚠️ شروع پردازش ناموفق بود؛ چند لحظه بعد دوباره امتحان کن. پردازشی از اعتبارت کم نشد.").catch(() => {});
   }

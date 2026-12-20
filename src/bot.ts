@@ -37,7 +37,7 @@ import { hasBrowser } from "./browser-api";
 import { parseRequest } from "./parse";
 import { deepgramEnabled } from "./deepgram";
 import type { OcrMode } from "./tools";
-import { activeToolKind, clearToolState, handleToolsCallback, maybeSaveTerms, offerForwardedAudio, showTools, startImgEditFromBot, startImgFromBot, startOcrFromBot, startPosterFromBot, startToolFromBot, startTtsFromBot } from "./bot-tools";
+import { activeToolKind, clearToolState, handleToolsCallback, maybeSaveTerms, offerForwardedAudio, savePdfQuestion, showTools, startImgEditFromBot, startImgFromBot, startOcrFromBot, startPdfFromBot, startPosterFromBot, startToolFromBot, startTtsFromBot } from "./bot-tools";
 import { SUPPORTED_NOTE, extractTelegramFile, fileRefOf, type Extracted, type TgFileRef } from "./tg-file";
 import { fetchLinkSource, findLinkInText, linkCapNote, linkEnabled, linkLimitHit } from "./link-source";
 import { savePendingReview } from "./reviews";
@@ -782,6 +782,7 @@ export async function handleUpdate(env: Env, update: any): Promise<unknown> {
     const tk = await activeToolKind(env, userId);
     if (tk === "tts") return await startTtsFromBot(env, chatId, uid, userId, text);
     if (tk === "img") return await startImgFromBot(env, chatId, uid, userId, text);
+    if (tk === "pdf") return await savePdfQuestion(env, chatId, uid, userId, text); // پرسش را نگه می‌دارد تا PDF بعدی با آن پرسیده شود
     if (tk?.startsWith("poster:")) return await startPosterFromBot(env, chatId, uid, userId, tk.slice(7), text);
   }
   if ((cmd || text) && !msg.voice && !msg.audio && !msg.document && !msg.photo) await clearToolState(env, userId);
@@ -813,6 +814,7 @@ export async function handleUpdate(env: Env, update: any): Promise<unknown> {
     // ابزار صدا به متن (پولی؛ هر ۲ پردازش = ۱ اعتبار): حالت ابزار روشن ⇒ مستقیم؛ صدای فوروارد‌شده ⇒ اول می‌پرسد. وگرنه همان ورودی صوتی «موضوع ارائه» است.
     if (!ref.isAudio) { // OCR فعال است (بعد از انتخاب حالت در /tools): عکس یا PDF بعدی به ابزار می‌رود، نه منبع ارائه
       const ot = await activeToolKind(env, userId);
+      if (ot === "pdf") return await startPdfFromBot(env, chatId, uid, userId, ref, String(msg.caption ?? ""));
       if (ot?.startsWith("ocr:")) return await startOcrFromBot(env, chatId, uid, userId, ref, ot.slice(4) as OcrMode);
       if (ot?.startsWith("imgedit:")) return await startImgEditFromBot(env, chatId, uid, userId, ref, ot.slice(8), String(msg.caption ?? ""));
     }

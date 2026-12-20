@@ -10,6 +10,8 @@
  *   - پردازش ناموفق: رایگان ⇒ شمارنده ۱ واحد برمی‌گردد؛ پولی ⇒ یک «پردازش پولیِ برگشتی» (toolpaid:<uid>) می‌ماند که پردازش بعدی بدون کسر دوباره‌ی اعتبار از آن مصرف می‌شود.
  *   مدیرها نامحدودند (مثل ساخت ارائه).
  *
+ * ابزار پنجم: چت با PDF (pdfchat.ts با کلید چرخشی) — PDF + یک پرسش ← پاسخ با ارجاع به شماره‌ی صفحه‌ها. هر «پرسش» یک پردازش است (همان شمارنده‌ی مشترک).
+ *
  * ابزار چهارم: تولید عکس با هوش مصنوعی (images.ts؛ همان API و چرخش حساب تصویر اسلایدها). پرامپت فارسی با LLM به پرامپت انگلیسی بهتر تبدیل و هم‌زمان غربال می‌شود.
  *
  * ابزار سوم: OCR با مدل‌های vision (vision-ocr.ts) — عکس/جزوه/دست‌نوشته/PDF اسکن به متن و عکس جدول به Excel (xlsx.ts). همان شمارنده‌ی مشترک.
@@ -30,6 +32,7 @@ import { mp3Enabled, wavsToMp3 } from "./mp3";
 import { prepareSpeech, splitSpeech } from "./tts-text";
 import { audioSeconds } from "./wav";
 import { parseAccounts } from "./accounts";
+import { pdfchatEnabled, pdfchatEnd, pdfchatFollow, pdfchatStart, type PdfSession } from "./pdfchat";
 import { editSupported, generateArt, nearestAspect, type Aspect } from "./images";
 import { POSTERS, isPosterTpl, posterBgPrompt, posterEnabled, posterValues, renderPoster } from "./poster";
 import { OCR_PAGE_SEP, ocrSmart } from "./vision-ocr";
@@ -79,11 +82,11 @@ export async function toolRunsLeft(env: Env, uid: Uid): Promise<number> {
   return FREE_PER_CYCLE - used;
 }
 
-export interface ToolStatus { enabled: boolean; ttsEnabled: boolean; ocrEnabled: boolean; imgEnabled: boolean; perCredit: number; runsLeft: number; unlimited: boolean; credits: number }
+export interface ToolStatus { enabled: boolean; ttsEnabled: boolean; ocrEnabled: boolean; imgEnabled: boolean; pdfEnabled: boolean; perCredit: number; runsLeft: number; unlimited: boolean; credits: number }
 
 export async function toolStatus(env: Env, uid: Uid): Promise<ToolStatus> {
   const [c, runs] = await Promise.all([getCredit(env, uid), toolRunsLeft(env, uid)]);
-  return { enabled: deepgramEnabled(env), ttsEnabled: ttsEnabled(env), ocrEnabled: ocrEnabled(env), imgEnabled: imgEnabled(env), perCredit: TOOL_RUNS_PER_CREDIT, runsLeft: c.unlimited ? 0 : runs, unlimited: c.unlimited, credits: c.unlimited ? 0 : c.total };
+  return { enabled: deepgramEnabled(env), ttsEnabled: ttsEnabled(env), ocrEnabled: ocrEnabled(env), imgEnabled: imgEnabled(env), pdfEnabled: pdfEnabled(env), perCredit: TOOL_RUNS_PER_CREDIT, runsLeft: c.unlimited ? 0 : runs, unlimited: c.unlimited, credits: c.unlimited ? 0 : c.total };
 }
 
 export type Charge =
@@ -93,7 +96,8 @@ export type Charge =
 /** پیش‌شرط‌ها + کسر یک پردازش. بعد از موفقیت، اگر کار شکست خورد حتماً refundToolRun صدا زده شود. */
 export const ocrEnabled = (env: Env): boolean => parseAccounts(env).length > 0;
 export const imgEnabled = (env: Env): boolean => parseAccounts(env).length > 0;
-export const toolEnabled = (env: Env, tool: "stt" | "tts" | "ocr" | "img"): boolean => tool === "tts" ? ttsEnabled(env) : tool === "ocr" ? ocrEnabled(env) : tool === "img" ? imgEnabled(env) : deepgramEnabled(env);
+export const pdfEnabled = (env: Env): boolean => pdfchatEnabled(env);
+export const toolEnabled = (env: Env, tool: "stt" | "tts" | "ocr" | "img" | "pdf"): boolean => tool === "tts" ? ttsEnabled(env) : tool === "ocr" ? ocrEnabled(env) : tool === "img" ? imgEnabled(env) : tool === "pdf" ? pdfEnabled(env) : deepgramEnabled(env);
 
 export async function chargeToolRun(env: Env, uid: Uid, tool: ToolStatTool = "stt"): Promise<Charge> {
   const c = await chargeToolCore(env, uid, tool);
@@ -110,6 +114,10 @@ async function chargeToolCore(env: Env, uid: Uid, tool: ToolStatTool): Promise<O
   // تولید عکس گران‌ترین ابزار است: سقف روزانه‌ی جدا (شامل مدیرها هم می‌شود تا کلید API هدر نرود)
   if (tool === "img" && (await hitLimit(env, `toolimg:${uid}:${today()}`, IMG_DAILY_MAX, 172_800))) {
     return { ok: false, error: `سقف ساخت عکس امروزت (${IMG_DAILY_MAX.toLocaleString("fa-IR")} عکس) تمام شد؛ فردا دوباره امتحان کن.`, status: 429 };
+  }
+  // چت با PDF هم از سهمیه‌ی ماهانه‌ی کلیدهای سرویس مصرف می‌کند: سقف روزانه‌ی جدا (شامل مدیرها)
+  if (tool === "pdf" && (await hitLimit(env, `toolpdf:${uid}:${today()}`, PDF_DAILY_MAX, 172_800))) {
+    return { ok: false, error: `سقف پرسش از PDF امروزت (${PDF_DAILY_MAX.toLocaleString("fa-IR")} پرسش) تمام شد؛ فردا دوباره امتحان کن.`, status: 429 };
   }
   if (await isUnlimited(env, uid)) return { ok: true, unlimited: true, creditSpent: false, runsLeft: 0 };
   const db = await rawDb(env);
@@ -615,6 +623,72 @@ export async function runPoster(env: Env, tplId: string, valuesRaw: unknown, ext
     console.error("poster render", e instanceof Error ? e.message.slice(0, 300) : e);
     return { ok: false, error: "نوشتن متن فارسی روی تصویر ناموفق بود؛ چند لحظه بعد دوباره امتحان کن." };
   }
+}
+
+// ---------- چت با PDF (سرویس PDF) ----------
+/** حداکثر طول پرسش (نویسه) */
+export const PDF_Q_MAX = 500;
+/** سقف روزانه‌ی «پرسش از PDF» برای هر کاربر (هر پرسش یک آپلود + یک پیام از سهمیه‌ی ماهانه‌ی کلیدهاست؛ شامل مدیرها هم می‌شود تا کلیدها هدر نروند) */
+export const PDF_DAILY_MAX = 15;
+/** پرسش پیش‌فرض وقتی کاربر چیزی ننوشته */
+export const PDF_DEFAULT_Q = "این سند درباره‌ی چیست؟ خلاصه‌ی کوتاه و نکات کلیدی آن را فهرست کن.";
+export const PDF_MAX_BYTES = TOOL_MAX_BYTES;
+
+/** پرسش کاربر ← پرسش نرمال‌شده (فاصله‌ها یکی، حداکثر PDF_Q_MAX)؛ خالی = پرسش پیش‌فرض */
+export const normPdfQuestion = (raw: unknown): string => {
+  const q = String(raw ?? "").replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/\s+/g, " ").trim().slice(0, PDF_Q_MAX);
+  return q.length >= 2 ? q : PDF_DEFAULT_Q;
+};
+
+export type PdfOut = { ok: true; answer: string; pages: number[]; question: string; /** شماره‌ی این پرسش در نشست (۱ = اولین) */ turn: number } | { ok: false; error: string };
+
+// نشست: PDF یک‌بار آپلود می‌شود و ۱ ساعت (حداکثر ۹۰ دقیقه از ساخت) برای پرسش‌های بعدی می‌ماند؛ پرسش بعدی فقط یک پیام از سهمیه‌ی سرویس می‌گیرد
+const PDF_SESS_TTL = 3600;
+const PDF_SESS_MAX_AGE_MS = 90 * 60_000;
+const pdfSessKey = (uid: Uid) => `pdfsess:${uid}`;
+const getPdfSess = async (env: Env, uid: Uid): Promise<PdfSession | null> => {
+  const s = (await env.KV.get(pdfSessKey(uid), "json")) as PdfSession | null;
+  return s && s.s && s.f && Date.now() - (s.t || 0) < PDF_SESS_MAX_AGE_MS ? s : null;
+};
+/** کاربر نشست زنده‌ی PDF دارد؟ (پرسش بعدی بدون آپلود ممکن است) */
+export const pdfHasSession = async (env: Env, uid: Uid): Promise<boolean> => (await getPdfSess(env, uid)) !== null;
+/** پایان نشست: PDF از سرویس و نشست از KV پاک می‌شود */
+export async function pdfEndSession(env: Env, uid: Uid): Promise<void> {
+  const s = (await env.KV.get(pdfSessKey(uid), "json")) as PdfSession | null;
+  await env.KV.delete(pdfSessKey(uid)).catch(() => {});
+  if (s?.s && s.f) await pdfchatEnd(env, s).catch((e) => console.error("pdf end", e));
+}
+const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n) : t);
+
+/** PDF + پرسش ← پاسخ (بدون هیچ کسر اعتباری؛ کسر/برگشت با فراخواننده است). bytes=null ⇒ پرسش بعدیِ نشست (بدون آپلود).
+ *  هر خطا پیام فارسی آماده برای کاربر است. */
+export async function runPdfChat(env: Env, uid: Uid, bytes: ArrayBuffer | null, question: unknown): Promise<PdfOut> {
+  if (!pdfEnabled(env)) return { ok: false, error: "این ابزار فعلاً فعال نیست." };
+  const q = normPdfQuestion(question);
+  let sess: PdfSession | null = null;
+  let r;
+  if (bytes) {
+    if (bytes.byteLength > PDF_MAX_BYTES) return { ok: false, error: "حجم PDF حداکثر ۲۴ مگابایت می‌تواند باشد." };
+    if (bytes.byteLength < 200) return { ok: false, error: "فایل PDF معتبر نیست؛ فایل دیگری را امتحان کن." };
+    const head = new Uint8Array(bytes, 0, Math.min(1024, bytes.byteLength)); // امضای %PDF- (طبق استاندارد تا ۱۰۲۴ بایت اول)
+    if (!new TextDecoder("latin1").decode(head).includes("%PDF-")) return { ok: false, error: "این فایل PDF نیست؛ یک PDF بفرست." };
+    await pdfEndSession(env, uid); // PDF جدید جای قبلی را می‌گیرد
+    r = await pdfchatStart(env, bytes, q);
+  } else {
+    sess = await getPdfSess(env, uid);
+    if (!sess) { await pdfEndSession(env, uid); return { ok: false, error: "نشست PDF منقضی شد؛ PDF را دوباره بفرست." }; }
+    r = await pdfchatFollow(env, sess, q);
+    if (!r.ok && r.gone) await pdfEndSession(env, uid);
+  }
+  if (!r.ok) return { ok: false, error: r.error };
+  const answer = r.answer.slice(0, TOOL_MAX_OUT_CHARS);
+  const turn = (sess?.n ?? 0) + 1;
+  const next: PdfSession = {
+    s: r.sourceId, f: r.fp, n: turn, t: sess?.t ?? Date.now(),
+    h: [...(sess?.h ?? []), { role: "user" as const, content: clip(q, PDF_Q_MAX) }, { role: "assistant" as const, content: clip(answer, 1200) }].slice(-4),
+  };
+  await env.KV.put(pdfSessKey(uid), JSON.stringify(next), { expirationTtl: PDF_SESS_TTL }).catch((e) => console.error("pdf sess", e));
+  return { ok: true, answer, pages: r.pages, question: q, turn };
 }
 
 // ---------- کلیدهای KV مشترک ربات و وب ----------

@@ -2,6 +2,7 @@
  * اجرای ابزارهای «ابزارها» در Workflow (فایل‌های بلند چند دقیقه طول می‌کشند و waitUntil فقط ~۳۰ ثانیه فرصت دارد):
  *   tool="stt": صدا به متن (Deepgram)  — ورودی: فایل صوتی
  *   tool="tts": متن به صدا (Gemini)    — ورودی: متن؛ خروجی: فایل MP3/WAV در FILES
+ *   tool="pdf": چت با PDF (با کلید چرخشی) — ورودی: PDF + پرسش؛ خروجی: پاسخ متنی با ارجاع به صفحه‌ها
  * هم سایت/اپ/Mini App (src="web": نتیجه با GET /api/tools/job/<id> خوانده می‌شود)
  * و هم ربات‌ها (src="bot": نتیجه در همان چت فرستاده می‌شود) از همین کلاس استفاده می‌کنند.
  *
@@ -16,14 +17,14 @@ import { downloadWithRetry, type TgFileRef } from "./tg-file";
 import { withStore } from "./store";
 import { saveFile } from "./files";
 import { fileNameWithSite } from "./deck-service";
-import { OCR_MODES, XLSX_MIME, refundToolRun, runEdit, runImg, runOcr, runPoster, runStt, runTts, runsNote, toolAudioKey, toolBlobKey, toolFileKey, type ImgOpts, type OcrMode, type OcrOpts, type Segment, type SttKind, type ToolOpts, type TtsOpts } from "./tools";
+import { OCR_MODES, XLSX_MIME, refundToolRun, runEdit, runImg, runOcr, runPdfChat, runPoster, runStt, runTts, runsNote, toolAudioKey, toolBlobKey, toolFileKey, type ImgOpts, type OcrMode, type OcrOpts, type Segment, type SttKind, type ToolOpts, type TtsOpts } from "./tools";
 import type { Platform, Uid } from "./settings";
 import { sendWebPush } from "./webpush";
 import { notifyOtherChannels } from "./notify-done";
 
 export interface ToolsParams {
   /** پیش‌فرض stt (برای کارهای قدیمی) */
-  tool?: "stt" | "tts" | "ocr" | "img";
+  tool?: "stt" | "tts" | "ocr" | "img" | "pdf";
   src: "web" | "bot";
   uid: Uid;
   jobId: string;
@@ -43,6 +44,9 @@ export interface ToolsParams {
   tts?: { text: string; o: TtsOpts };
   // ocr
   ocr?: { mode: OcrMode; mime: string; o: OcrOpts };
+  // pdf
+  /** follow=true: پرسش بعدیِ نشست (PDF دوباره آپلود نمی‌شود) */
+  pdf?: { q: string; follow?: boolean };
   // img
   img?: {
     /** پیش‌فرض gen: توضیح ← عکس؛ poster: قالب + متن فارسی؛ edit: ویرایش عکس ورودی */
@@ -63,6 +67,7 @@ export type ToolsOut =
   | { ok: true; tool: "stt"; text: string; summary: string; segments: Segment[]; seconds: number; speakers: number; runsLeft: number; unlimited: boolean }
   | { ok: true; tool: "tts"; audio: { name: string; mime: string; bytes: number; seconds: number }; runsLeft: number; unlimited: boolean }
   | { ok: true; tool: "ocr"; mode: OcrMode; text: string; pages: number; table?: { headers: string[]; rows: string[][]; count: number; name: string; mime: string; bytes: number }; runsLeft: number; unlimited: boolean }
+  | { ok: true; tool: "pdf"; question: string; answer: string; pages: number[]; turn: number; runsLeft: number; unlimited: boolean }
   | { ok: true; tool: "img"; prompt: string; file: { name: string; mime: string; bytes: number }; runsLeft: number; unlimited: boolean }
   | { ok: false; error: string };
 
@@ -98,6 +103,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
       out = await step.do("run", { retries: { limit: 0, delay: "1 second" }, timeout: "12 minutes" }, async (): Promise<ToolsOut> => {
         if (tool === "tts") return await this.runTtsJob(p);
         if (tool === "img" && p.img?.kind !== "edit") return await this.runImgJob(p);
+        if (tool === "pdf" && p.pdf?.follow) return await this.runPdfJob(p, null); // پرسش بعدی: فایلی لازم نیست
         let bytes: ArrayBuffer | null = null;
         if (p.src === "web") {
           bytes = (await this.env.FILES.get(toolBlobKey(String(p.uid), p.jobId), "arrayBuffer")) as ArrayBuffer | null;
@@ -108,6 +114,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
           if (!dl.ok) return { ok: false, error: dl.error };
           bytes = dl.bytes;
         }
+        if (tool === "pdf") return await this.runPdfJob(p, bytes);
         if (tool === "ocr") return await this.runOcrJob(p, bytes);
         if (tool === "img") return await this.runEditJob(p, bytes);
         const r = await runStt(this.env, bytes, p.ext ?? "", p.kind ?? "stt", p.lang ?? "fa", p.opts ?? {});
@@ -162,7 +169,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
         });
       }).catch((e) => console.error("notify-others", String(e).slice(0, 200)));
     }
-    if (p.src === "web" && (tool === "stt" || tool === "ocr" || (tool === "img" && p.img?.kind === "edit"))) await step.do("cleanup", async () => { await this.env.FILES.delete(toolBlobKey(String(p.uid), p.jobId)).catch(() => {}); return true; });
+    if (p.src === "web" && (tool === "stt" || tool === "ocr" || (tool === "pdf" && !p.pdf?.follow) || (tool === "img" && p.img?.kind === "edit"))) await step.do("cleanup", async () => { await this.env.FILES.delete(toolBlobKey(String(p.uid), p.jobId)).catch(() => {}); return true; });
     return out;
   }
 
@@ -189,6 +196,9 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
       const ext = /\.(png|jpe?g|webp)$/i.exec(out.file.name)?.[1]?.toLowerCase().replace("jpeg", "jpg") ?? "png";
       const title = p.img?.kind === "poster" ? short(Object.values(p.img.poster?.values ?? {}).find((v) => v?.trim()) ?? "") || "پوستر" : short(p.img?.text ?? "") || (p.img?.kind === "edit" ? "ویرایش عکس" : "عکس هوش مصنوعی");
       return await put("image", new Uint8Array(bytes), ext, "عکس", title);
+    } else if (out.tool === "pdf") {
+      const refs = out.pages.length ? `\n\nصفحه‌های مرتبط: ${out.pages.map((n) => n.toLocaleString("fa-IR")).join("، ")}` : "";
+      return out.answer.trim() ? await put("pdf", txt(`پرسش: ${out.question}\n\n${out.answer}${refs}`), "txt", "پاسخ PDF", short(out.question, 50) || "چت با PDF") : null;
     } else if (out.tool === "ocr") {
       if (out.table) {
         const bytes = (await this.env.FILES.get(toolFileKey(String(p.uid), p.jobId), "arrayBuffer")) as ArrayBuffer | null;
@@ -207,6 +217,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
   private doneLabel(p: ToolsParams, out: Extract<ToolsOut, { ok: true }>): string {
     if (out.tool === "tts") return "🗣 صدا";
     if (out.tool === "img") return p.img?.kind === "poster" ? "🖼 پوستر" : p.img?.kind === "edit" ? "✏️ ویرایش عکس" : "🎨 عکس";
+    if (out.tool === "pdf") return "📄 پاسخ PDF";
     if (out.tool === "ocr") return out.table ? "📊 جدول اکسل" : "📷 متن عکس";
     return p.kind === "meeting" ? "👥 پیاده‌سازی جلسه" : "🎙 متن صدا";
   }
@@ -238,6 +249,14 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     if (!r.ok) return r;
     await this.env.FILES.put(toolFileKey(String(p.uid), p.jobId), r.bytes, { expirationTtl: 3600 });
     return { ok: true, tool: "img", prompt: r.prompt, file: { name: `image.${r.ext}`, mime: r.mime, bytes: r.bytes.length }, runsLeft: p.runsLeft, unlimited: p.unlimited };
+  }
+
+  /** PDF + پرسش ← پاسخ (سرویس PDF)؛ فقط متن است و فایل موقتی ندارد */
+  private async runPdfJob(p: ToolsParams, bytes: ArrayBuffer | null): Promise<ToolsOut> {
+    if (!p.pdf) return { ok: false, error: GENERIC };
+    const r = await runPdfChat(this.env, p.uid, bytes, p.pdf.q);
+    if (!r.ok) return r;
+    return { ok: true, tool: "pdf", question: r.question, answer: r.answer, pages: r.pages, turn: r.turn, runsLeft: p.runsLeft, unlimited: p.unlimited };
   }
 
   /** عکس/PDF ← متن یا جدول؛ xlsx جدول در FILES می‌ماند (وب: GET /api/tools/file/<id>؛ ربات: در گام تحویل خوانده و فرستاده می‌شود) */
@@ -287,6 +306,17 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
         await edit("⚠️ ارسال عکس در این پیام‌رسان ممکن نشد؛ از «اپ» یا سایت استفاده کن.");
       }
       await this.env.FILES.delete(key).catch(() => {});
+      return;
+    }
+
+    if (out.tool === "pdf") {
+      const refs = out.pages.length ? `\n\n📑 صفحه‌های مرتبط: ${out.pages.slice(0, 12).map(fa).join("، ")}` : "";
+      const head = `📄 <b>چت با PDF</b>${out.turn > 1 ? ` · پرسش ${fa(out.turn)}` : ""}\n❓ <i>${esc(out.question.slice(0, 200))}</i>`;
+      const hint = "\n\n💬 پرسش بعدی درباره‌ی همین PDF را همین‌جا بنویس (بدون آپلود دوباره؛ تا ۱ ساعت).";
+      if (out.answer.length <= INLINE_MAX) { await edit(`${head}\n\n${esc(out.answer)}${refs}${hint}${note ? `\n\n${note}` : ""}`.slice(0, 4000)); return; }
+      await edit(`✅ ${head}\nپاسخ بلند است؛ فایلش را پایین فرستادم.${refs}${hint}${note ? `\n\n${note}` : ""}`.slice(0, 4000));
+      try { await sendDocument(env, chatId, new TextEncoder().encode("\uFEFF" + out.answer), "answer.txt", "📝 پاسخ کامل", markup); }
+      catch (e) { console.error("pdf doc send", e instanceof Error ? e.message.slice(0, 200) : e); await sendMessage(env, chatId, esc(out.answer.slice(0, 3800)) + "\n\n… (برای پاسخ کامل از «اپ» یا سایت استفاده کن)"); }
       return;
     }
 

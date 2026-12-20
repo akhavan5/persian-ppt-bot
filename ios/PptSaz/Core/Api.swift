@@ -281,6 +281,8 @@ final class Api {
         var posterTextMax = 60
         var editPresets: [(id: String, title: String)] = []
         var posters: [Poster] = []
+        var pdfEnabled = false
+        var pdfMax = 500
     }
     struct PosterField { var key: String; var label: String; var def: String }
     struct Poster { var id: String; var title: String; var w: Int; var h: Int; var fields: [PosterField] }
@@ -322,6 +324,9 @@ final class Api {
             Poster(id: p["id"].str, title: p["title"].str, w: p["w"].int, h: p["h"].int,
                    fields: p["fields"].arr.map { PosterField(key: $0["key"].str, label: $0["label"].str, def: $0["def"].str) })
         }
+        let pdf = tools.first(where: { $0["id"].str == "pdf" })
+        i.pdfEnabled = pdf?["enabled"].bool ?? false
+        if let m = pdf?["maxChars"].int, m > 0 { i.pdfMax = m }
         i.perCredit = max(1, j["perCredit"].int)
         i.runsLeft = j["runsLeft"].int
         i.credits = j["credits"].int
@@ -384,6 +389,35 @@ final class Api {
         if !(200..<300).contains(http.statusCode) { throw ApiError(message: "دریافت فایل صدا ناموفق بود؛ دوباره امتحان کن.", status: http.statusCode) }
         return TtsResult(data: data, name: f["name"].str.isEmpty ? "speech.mp3" : f["name"].str, mime: f["mime"].str, seconds: f["seconds"].int, note: f["note"].str)
     }
+
+    /// یک پرسش و پاسخ از PDF؛ pages = شماره‌ی صفحه‌های مرتبط، turn = شماره‌ی پرسش در نشست
+    struct PdfResult: Identifiable { var id = UUID(); var question = ""; var answer = ""; var pages: [Int] = []; var turn = 1; var note = "" }
+
+    /// چت با PDF. data != nil: PDF تازه (آپلود + پرسش اول)؛ data == nil: پرسش بعدی همان PDFِ نشست (بدون آپلود؛ اگر نشست منقضی شده باشد status = 409).
+    /// سرور در پس‌زمینه کار می‌کند؛ اینجا پیگیری می‌شود.
+    func pdfRun(_ data: Data?, question: String) async throws -> PdfResult {
+        // .urlPathAllowed بدلیل & و + و = برای query امن نیست؛ فقط نویسه‌های بدون‌ابهام نمی‌شوند
+        let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        let q = String(question.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500)).addingPercentEncoding(withAllowedCharacters: safe) ?? ""
+        let j: J
+        if let data { j = try await send("POST", "/api/tools/pdf?q=\(q)", body: data, contentType: "application/pdf") }
+        else { j = try await send("POST", "/api/tools/pdf?follow=1&q=\(q)", body: Data(), contentType: "text/plain") }
+        let id = j["jobId"].str
+        if id.isEmpty { throw ApiError(message: "چت با PDF انجام نشد.") }
+        let t0 = Date()
+        for _ in 0..<200 {
+            try await Task.sleep(nanoseconds: Poll.delayNs(elapsed: Date().timeIntervalSince(t0)))
+            let s = try await call("GET", "/api/tools/job/\(enc(id))")
+            if s["state"].str == "done" {
+                return PdfResult(question: s["question"].str, answer: s["answer"].str, pages: s["pages"].arr.map { $0.int }, turn: max(1, s["turn"].int), note: s["note"].str)
+            }
+            if s["state"].str == "error" { throw ApiError(message: s["message"].str.isEmpty ? "چت با PDF انجام نشد." : s["message"].str) }
+        }
+        throw ApiError(message: "پردازش بیش از حد طول کشید. اگر نتیجه‌ای نرسید، اعتبارت برمی‌گردد؛ دوباره تلاش کن.")
+    }
+
+    /// پایان نشست: PDF از سرویس پاک می‌شود (رایگان)
+    func pdfEnd() async throws { _ = try await send("POST", "/api/tools/pdf-end", body: Data(), contentType: "text/plain") }
 
     /// گزینه‌های OCR: digits (keep|fa|en)، reflow (یکپارچه‌سازی خط‌ها)، numbers (سلول عددی جدول ← عدد اکسل)
     struct OcrOpts { var digits = "keep"; var reflow = false; var numbers = true }

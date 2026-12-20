@@ -43,10 +43,11 @@
     var req = opts.request;
     var S = { info: null, kind: "stt", lang: "fa", blob: null, name: "", busy: false, recorder: null, url: "", result: null, err: null,
       ts: null, spk: false, sum: false, terms: "", view: "text",
-      open: { stt: false, tts: false, ocr: false, img: false }, // همه‌ی ابزارها در ابتدا بسته‌اند
+      open: { stt: false, tts: false, ocr: false, img: false, pdf: false }, // همه‌ی ابزارها در ابتدا بسته‌اند
       i: { mode: "gen", prompt: "", style: "auto", aspect: "1:1", enhance: true, busy: false, result: null, resultMode: "gen", err: null, url: "", file: null, thumb: "", preset: "bg_studio", editPrompt: "", tpl: "", values: {}, extra: "" },
       o: { mode: "text", digits: "keep", reflow: false, numbers: true, blob: null, name: "", thumb: "", busy: false, result: null, err: null },
-      t: { text: "", voice: "Kore", style: "natural", pace: "normal", lang: "fa", busy: false, result: null, err: null, url: "" } };
+      t: { text: "", voice: "Kore", style: "natural", pace: "normal", lang: "fa", busy: false, result: null, err: null, url: "" },
+      p: { blob: null, name: "", q: "", busy: false, turns: [], note: "", err: null } };
     try { var sv = JSON.parse(localStorage.getItem("pt_opts") || "{}"); if (sv.lang) S.lang = sv.lang; S.spk = !!sv.spk; S.sum = !!sv.sum; S.terms = String(sv.terms || "").slice(0, 600); if (typeof sv.ts === "boolean") S.ts = sv.ts; } catch (e) {}
     try { var sv2 = JSON.parse(localStorage.getItem("pt_tts") || "{}"); ["voice", "style", "pace", "lang"].forEach(function (k) { if (sv2[k]) S.t[k] = sv2[k]; }); } catch (e) {}
     try { var sv3 = JSON.parse(localStorage.getItem("pt_ocr") || "{}"); if (sv3.mode) S.o.mode = sv3.mode; if (sv3.digits) S.o.digits = sv3.digits; S.o.reflow = !!sv3.reflow; if (typeof sv3.numbers === "boolean") S.o.numbers = sv3.numbers; } catch (e) {}
@@ -64,7 +65,7 @@
     // لینک مستقیم از صفحه‌ی هر محصول (/paid-tools.html?tool=stt|tts|ocr|img&mode=…): همان کارت باز شود و حالت درست انتخاب شود
     (function () {
       var ot = opts.tool, om = opts.mode;
-      if (ot === "stt" || ot === "tts" || ot === "ocr" || ot === "img") S.open[ot] = true;
+      if (ot === "stt" || ot === "tts" || ot === "ocr" || ot === "img" || ot === "pdf") S.open[ot] = true;
       if (ot === "stt" && om === "meeting") S.kind = "meeting";
       if (ot === "ocr" && /^(text|notes|handwriting|table)$/.test(om || "")) S.o.mode = om;
       if (ot === "img" && /^(gen|edit|poster)$/.test(om || "")) S.i.mode = om;
@@ -112,7 +113,7 @@
       box.textContent = "";
       (S.info.tools || []).forEach(function (t) {
         if (opts.only && t.id !== opts.only) return; // صفحه‌ی اختصاصی هر ابزار (tool-embed.js): فقط همان یک ابزار
-        var d = t.id === "tts" ? ttsCard(t) : t.id === "ocr" ? ocrCard(t) : t.id === "img" ? imgCard(t) : sttCard(t);
+        var d = t.id === "tts" ? ttsCard(t) : t.id === "ocr" ? ocrCard(t) : t.id === "img" ? imgCard(t) : t.id === "pdf" ? pdfCard(t) : sttCard(t);
         d.open = !!S.open[t.id];
         d.addEventListener("toggle", function () { S.open[t.id] = d.open; });
         box.appendChild(d);
@@ -566,6 +567,111 @@
         }
       } catch (e) { O.err = { m: "ارتباط با سرور قطع شد؛ اینترنتت را بررسی کن و دوباره امتحان کن." }; }
       O.busy = false;
+      try { var ri = await req("/api/tools", { headers: { accept: "application/json" } }); if (ri.ok) { S.info = await ri.json(); showBalance(); } } catch (e) {}
+      draw();
+    }
+
+    /* ---------- ابزار «چت با PDF» (سرویس PDF) ---------- */
+    // PDF یک‌بار آپلود می‌شود و ۱ ساعت برای پرسش‌های بعدی روی سرویس می‌ماند (P.turns = پرسش و پاسخ‌های همین نشست)
+    function pdfCard(t) {
+      var P = S.p, d = el("details");
+      d.appendChild(el("summary", null, "📄 " + t.title));
+      var body = el("div", "body"); d.appendChild(body);
+      body.appendChild(el("div", "muted", t.desc));
+      if (!t.enabled) { body.appendChild(el("div", "err", "این ابزار فعلاً فعال نیست.")); return d; }
+      var live = P.turns.length > 0; // نشست زنده: PDF روی سرویس است و پرسش بعدی بدون آپلود ممکن است
+
+      if (!live) {
+        body.appendChild(el("div", "lbl", "فایل PDF"));
+        var drop = el("div", "drop"); body.appendChild(drop);
+        var pr = el("div", "row"); pr.style.justifyContent = "center"; drop.appendChild(pr);
+        var fil = document.createElement("input"); fil.type = "file"; fil.accept = "application/pdf,.pdf"; fil.hidden = true;
+        fil.onchange = function () {
+          var f = fil.files && fil.files[0]; fil.value = "";
+          if (!f) return;
+          if (!(f.type === "application/pdf" || /\.pdf$/i.test(f.name))) { toast("فقط فایل PDF پشتیبانی می‌شود."); return; }
+          if (f.size > t.maxBytes) { toast("حجم PDF حداکثر " + mb(t.maxBytes) + " مگابایت می‌تواند باشد."); return; }
+          P.blob = f; P.name = f.name; P.err = null; draw();
+        };
+        var fb = el("button", "btn ghost sm", "📄 انتخاب PDF"); fb.onclick = function () { if (!P.busy) fil.click(); };
+        pr.appendChild(fb); drop.appendChild(fil);
+        var info = el("div", "muted"); info.style.marginTop = "8px"; drop.appendChild(info);
+        info.textContent = P.blob ? P.name + " · " + mb(P.blob.size) + " مگابایت" : "PDF تا " + mb(t.maxBytes) + " مگابایت (جزوه، مقاله، کتاب، قرارداد …)";
+      } else {
+        body.appendChild(el("div", "muted", "📄 " + (P.name || "PDF") + " — روی سرویس آماده است؛ هر چند پرسش که خواستی بپرس (بدون آپلود دوباره)."));
+      }
+
+      // پرسش‌ها و پاسخ‌های نشست
+      P.turns.forEach(function (r) {
+        var c = el("div"); c.style.marginTop = "14px";
+        c.appendChild(el("div", "lbl", "❓ " + r.question));
+        var ans = el("textarea"); ans.value = r.answer; ans.readOnly = true; ans.dir = "auto"; ans.rows = 8; c.appendChild(ans);
+        if (r.pages && r.pages.length) c.appendChild(el("div", "muted", "📑 صفحه‌های مرتبط: " + r.pages.map(fa).join("، ")));
+        var row = el("div", "row"); row.style.marginTop = "8px";
+        var full = "پرسش: " + r.question + "\n\n" + r.answer + (r.pages && r.pages.length ? "\n\nصفحه‌های مرتبط: " + r.pages.map(fa).join("، ") : "");
+        var cp = el("button", "btn sm", "📋 کپی");
+        cp.onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(r.answer) : Promise.reject()).then(function () { toast("کپی شد"); }, function () { ans.select(); try { document.execCommand("copy"); toast("کپی شد"); } catch (e) { toast("انتخاب شد؛ کپی کن."); } }); };
+        var dl = el("button", "btn ghost sm", dlLabel("⬇️ دانلود txt"));
+        dl.onclick = function () { saveFile({ kind: "text", name: "pdf-answer.txt", text: full }, function () { anchorSave(URL.createObjectURL(new Blob(["\ufeff" + full], { type: "text/plain;charset=utf-8" })), "pdf-answer.txt", true); }); };
+        row.appendChild(cp); row.appendChild(dl); c.appendChild(row);
+        body.appendChild(c);
+      });
+
+      body.appendChild(el("div", "lbl", live ? "پرسش بعدی" : "پرسش"));
+      var ta = el("textarea"); ta.value = P.q; ta.maxLength = t.maxChars; ta.dir = "auto"; ta.disabled = P.busy; ta.rows = 3;
+      ta.placeholder = live ? "پرسش تازه‌ای درباره‌ی همین PDF بنویس…" : "درباره‌ی این PDF چه می‌خواهی بدانی؟ (خالی = خلاصه و نکات کلیدی سند)";
+      var cnt = el("div", "muted", fa(P.q.length) + " / " + fa(t.maxChars));
+      ta.oninput = function () { P.q = ta.value; cnt.textContent = fa(P.q.length) + " / " + fa(t.maxChars); if (live) go.disabled = P.busy || P.q.trim().length < 2; };
+      body.appendChild(ta); body.appendChild(cnt);
+      body.appendChild(el("div", "muted", "هر پرسش یک پردازش است. PDF یک ساعت روی سرویس می‌ماند و بعد خودکار پاک می‌شود؛ هر وقت خواستی خودت هم پاکش کن."));
+
+      var go = el("button", "btn", (live ? "بپرس" : "بپرس") + " — ۱/۲ اعتبار"); go.style.marginTop = "14px";
+      go.disabled = P.busy || (live ? P.q.trim().length < 2 : !P.blob); go.onclick = function () { startPdf(live); };
+      var gr = el("div", "row"); gr.appendChild(go);
+      if (live) {
+        var en = el("button", "btn ghost sm", "🗑 پایان و پاک‌کردن PDF"); en.disabled = P.busy; en.style.marginTop = "14px";
+        en.onclick = async function () { try { await req("/api/tools/pdf-end", { method: "POST" }); } catch (e) {} P.turns = []; P.q = ""; P.blob = null; P.name = ""; P.err = null; draw(); };
+        gr.appendChild(en);
+      }
+      body.appendChild(gr);
+
+      var out = el("div"); body.appendChild(out);
+      if (P.busy) {
+        var sp = el("div", "muted"); sp.style.cssText = "text-align:center;margin-top:14px";
+        sp.appendChild(el("div", "spin")); sp.appendChild(el("div", null, live ? "در حال پاسخ به پرسش…" : "در حال خواندن PDF و پاسخ به پرسش… PDFهای بزرگ چند دقیقه طول می‌کشند."));
+        out.appendChild(sp);
+      } else if (P.err) {
+        out.appendChild(el("div", "err", P.err.m));
+        if (P.err.noCredit && opts.onNeedCredit) { var nb = el("button", "btn sm", "خرید اعتبار"); nb.style.marginTop = "8px"; nb.onclick = opts.onNeedCredit; out.appendChild(nb); }
+      } else if (P.turns.length && P.note) out.appendChild(el("div", "muted", P.note));
+      return d;
+    }
+
+    async function startPdf(follow) { if (guestGate()) return;
+      var P = S.p; if (P.busy || (!follow && !P.blob)) return;
+      var question = P.q.trim();
+      P.busy = true; P.err = null; draw();
+      try {
+        var r = follow
+          ? await req("/api/tools/pdf?follow=1&q=" + encodeURIComponent(question), { method: "POST" })
+          : await req("/api/tools/pdf?q=" + encodeURIComponent(question), { method: "POST", headers: { "content-type": "application/pdf" }, body: P.blob });
+        var d = await r.json().catch(function () { return {}; });
+        if (!r.ok) {
+          P.err = { m: d.error || "خطایی رخ داد؛ دوباره امتحان کن.", noCredit: !!d.noCredit };
+          if (d.sessionGone) { P.turns = []; } // نشست منقضی شده؛ فایل هنوز در مرورگر هست و با «بپرس» دوباره آپلود می‌شود
+        } else {
+          P.err = { m: "پردازش بیش از حد طول کشید؛ بعداً دوباره امتحان کن. اگر نتیجه‌ای نرسید، اعتبارت برمی‌گردد." };
+          for (var i = 0; i < 200; i++) {
+            await sleep(Math.min(2500 + i * 100, 5000) * (document.hidden ? 2 : 1));
+            var jr = await req("/api/tools/job/" + encodeURIComponent(d.jobId), { headers: { accept: "application/json" } });
+            var j = await jr.json().catch(function () { return {}; });
+            if (!jr.ok) { P.err = { m: j.error || "پیگیری کار ناموفق بود." }; break; }
+            if (j.state === "done") { P.err = null; if (!follow) P.turns = []; P.turns.push(j); P.note = j.note || ""; P.q = ""; break; }
+            if (j.state === "error") { P.err = { m: j.message }; break; }
+          }
+        }
+      } catch (e) { P.err = { m: "ارتباط با سرور قطع شد؛ اینترنتت را بررسی کن و دوباره امتحان کن." }; }
+      P.busy = false;
       try { var ri = await req("/api/tools", { headers: { accept: "application/json" } }); if (ri.ok) { S.info = await ri.json(); showBalance(); } } catch (e) {}
       draw();
     }
