@@ -306,7 +306,7 @@ table.plans tr.cur td{font-weight:700;color:var(--btn)}
           <div id="fbThanks" hidden><h3 id="fbThanksTxt">🙏 ممنون از نظرت!</h3></div>
           <div id="fbEitaa" hidden>
             <h3>💬 نظرت درباره‌ی برنامک چیست؟</h3>
-            <div class="muted">اگر از برنامک راضی بودی، لطفاً در صفحه‌ی برنامک‌های ایتا برای ما نظر بده.</div>
+            <button class="btn ghost eitaaReviewBtn" type="button" style="margin-top:8px">⭐ ثبت نظر در ایتا</button>
           </div>
         </div>
       </div>
@@ -319,7 +319,7 @@ table.plans tr.cur td{font-weight:700;color:var(--btn)}
       <div class="card"><h2>فایل‌های ۲۴ ساعت اخیر</h2><div class="muted eitaaDlHint" style="margin-bottom:8px;line-height:1.9" hidden>💡 بعد از زدن دانلود، فایل در پوشه‌ی «دانلودها»ی گوشی (برنامه‌ی «فایل‌ها» ← Download) ذخیره می‌شود. چند لحظه صبر کن تا کامل شود، بعد از همان‌جا بازش کن.</div><div id="extraJobs" aria-live="polite"></div><div id="files"></div>
         <div class="fbBox" id="filesReview" hidden>
           <h3>💬 نظرت درباره‌ی برنامک چیست؟</h3>
-          <div class="muted">اگر از برنامک راضی بودی، لطفاً در صفحه‌ی برنامک‌های ایتا برای ما نظر بده.</div>
+          <button class="btn ghost eitaaReviewBtn" type="button" style="margin-top:8px">⭐ ثبت نظر در ایتا</button>
         </div></div>
     </section>
 
@@ -447,6 +447,7 @@ const show = (el, on) => { el.hidden = !on; };
 // ایتا فقط متن می‌فرستد (نه فایل)، پس «ارسال به چت» در ایتا همان دانلود است: downloadFile (اندروید، کیت ۱.۴+) و در غیر این صورت openLink به مرورگر بیرونی.
 const EW = window.Eitaa && window.Eitaa.WebApp;
 const IS_EITAA = !!(EW && EW.initData);
+const EITAA_REVIEW_URL = "https://eitaa.com/store_app/app?startapp=app_1040"; // صفحه‌ی ثبت نظر برنامک در ایتا
 const EITAA_ID_BASE = 300000000000000; // باید با eitaa-format.ts یکی باشد
 let eWAsking = false, eWLast = 0; // وضعیت پرسش «دسترسی ارسال پیام» ایتا
 function makeEitaa(W) {
@@ -1090,7 +1091,7 @@ async function boot() {
   show($("#boot"), false); show($("#app"), true); show($("#nav"), true);
   show($("#go"), true); // دکمه‌ی داخل صفحه همیشه می‌ماند: اگر کلاینت تلگرام (یا نسخه‌های غیررسمی) رویداد دکمه‌ی اصلی را نرساند، ساخت باز هم کار کند
   show($("#pasteTopic"), TG.canPaste);
-  if (IS_EITAA) { show($("#filesReview"), true); document.querySelectorAll(".eitaaDlHint").forEach((x) => show(x, true)); eitaaTexts(); askEitaaWrite(); }
+  if (IS_EITAA) { document.querySelectorAll(".eitaaReviewBtn").forEach((x) => { x.onclick = () => TG.openInApp(EITAA_REVIEW_URL); }); show($("#filesReview"), true); document.querySelectorAll(".eitaaDlHint").forEach((x) => show(x, true)); eitaaTexts(); askEitaaWrite(); }
   renderAll();
   mountTools(); // پیش‌بارگذاری تب «ابزارها» در پس‌زمینه (GET /api/tools همین حالا)، تا اولین باز شدن تب بدون تاخیر باشد
   claimStartRef().then(loadInvite);
