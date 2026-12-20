@@ -30,6 +30,8 @@ export const FEEDBACK_CRON = "27 * * * *";
 const HOUR = 3_600_000;
 /** چند وقت بعد از پایان پلن نظرسنجی برود */
 const DELAY = 1 * HOUR;
+/** لینک نظرسنجی بله */
+const BALE_SURVEY_URL = "https://ble.ir/dumbbellbot?start=kit_pptsaz_bot";
 const MAX_PER_RUN = 20;
 const DONE_TTL = 10 * 86_400; // ثانیه
 const RETRY_TTL = 2 * 3600;   // ثانیه؛ فقط وقتی ایمیل شکست خورد
@@ -127,9 +129,12 @@ export async function sendPlanFeedbackSurveys(env: Env): Promise<{ scanned: numb
       const pushMsg = { title: "نظرت درباره‌ی پلن چیست؟", body: "از چه چیزی راضی بودی و چه چیزی کم بود؟ در بخش «ارسال نظر» برایمان بنویس.", url: "/", tag: "survey" };
 
       // ایتا دکمه‌ی callback ندارد؛ برای ایتا دکمه‌ی برنامک گذاشته می‌شود که به یک خط لینک تبدیل می‌شود
+      // بله: دکمه‌ی لینک به ربات نظرسنجی بله
       const fbMarkup = (id: number) => isEitaaId(id)
         ? { inline_keyboard: [[{ text: "💬 ارسال نظر", web_app: { url: siteOf(env) } }]] }
-        : { inline_keyboard: [[{ text: "💬 ارسال نظر", callback_data: "fb:p" }]] };
+        : chanOf(id) === "bale"
+          ? { inline_keyboard: [[{ text: "💬 ارسال نظر", url: BALE_SURVEY_URL }]] }
+          : { inline_keyboard: [[{ text: "💬 ارسال نظر", callback_data: "fb:p" }]] };
       const [mailOk, tgOk, webOk, fcmOk] = await Promise.all([
         to ? sendEmail(env, { to, ...feedbackEmail(env, u!.name, plan, exp, why), tag: "plan-feedback", idempotencyKey: `plan-fb-${uid}-${exp}`.slice(0, 256) }) : Promise.resolve(false),
         msgIds.length

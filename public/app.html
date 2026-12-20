@@ -121,6 +121,11 @@ nav button b{display:block;font-size:1.25rem;line-height:1.4}
 nav button.on{color:var(--btn);font-weight:700}
 #toast{position:fixed;left:50%;bottom:calc(84px + var(--sab));transform:translate(-50%,20px);background:#222;color:#fff;border-radius:12px;padding:9px 16px;font-size:.88rem;opacity:0;pointer-events:none;transition:.25s;z-index:9;max-width:90vw;text-align:center}
 #toast.on{opacity:.96;transform:translate(-50%,0)}
+/* نوار نظرسنجی بله: فقط با کلیک کاربر لینک ربات نظرسنجی باز می‌شود */
+#bSurvey{position:fixed;left:50%;bottom:calc(132px + var(--sab));transform:translate(-50%,20px);display:flex;align-items:center;gap:6px;background:var(--btn,#2563eb);color:var(--btn-fg,#fff);border-radius:12px;padding:4px 6px 4px 12px;font-size:.88rem;opacity:0;pointer-events:none;transition:.25s;z-index:10;max-width:92vw}
+#bSurvey.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#bSurvey button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:6px 4px}
+#bSurvey .bsx{opacity:.8;padding:6px 8px}
 [hidden]{display:none!important}
 .center{text-align:center;padding:48px 8px}
 .spin{width:30px;height:30px;margin:0 auto 12px;border:3px solid var(--line);border-top-color:var(--btn);border-radius:50%;animation:sp .8s linear infinite}
@@ -413,6 +418,7 @@ table.plans tr.cur td{font-weight:700;color:var(--btn)}
   </div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="bSurvey" role="dialog"><button type="button" class="bsgo">💬 نظرت را درباره‌ی ربات بگو</button><button type="button" class="bsx" aria-label="بستن">✕</button></div>
 
 <script>
 // کل اسکریپت داخل تابع است تا با متغیرهای سراسری SDK بله (مثل me) تداخل نکند
@@ -657,15 +663,19 @@ function makeBale(W) {
     } else (navigator.clipboard && navigator.clipboard.readText ? navigator.clipboard.readText() : Promise.resolve(null)).then(res, () => res(null));
   });
   const openLink = (url) => { try { W.openLink(url); } catch { window.open(url, "_blank"); } };
-  // نظرسنجی بله (askReview، نسخه‌ی ۱.۴+): حداکثر ماهی یک بار و فقط برای کاربرانی که چند ارائه ساخته‌اند؛ سرور بله خودش هم محدود می‌کند
+  // نظرسنجی بله: به‌جای askReview بومی بله، نوار «نظرت را بگو» نشان داده می‌شود و با کلیک کاربر ربات نظرسنجی باز می‌شود (لینک زیر)؛ حداکثر ماهی یک بار و فقط برای کاربرانی که چند ارائه ساخته‌اند
+  const BALE_SURVEY_URL = "https://ble.ir/dumbbellbot?start=kit_pptsaz_bot";
   const askReview = () => {
-    if (!since("1.4") || typeof W.askReview !== "function") return;
     try {
       const n = Number(localStorage.getItem("pptsaz.bRevN") || 0) + 1; localStorage.setItem("pptsaz.bRevN", String(n)); // localStorage: store فقط sessionStorage است
       const last = Number(localStorage.getItem("pptsaz.bRevT") || 0);
       if (n < 3 || Date.now() - last < 30 * 86400000) return;
       localStorage.setItem("pptsaz.bRevT", String(Date.now()));
-      W.askReview({ delay_seconds: 8 });
+      const bar = document.getElementById("bSurvey"); if (!bar) return;
+      let tm; const hide = () => { clearTimeout(tm); bar.classList.remove("on"); };
+      bar.querySelector(".bsgo").onclick = () => { hide(); openLink(BALE_SURVEY_URL); }; // فقط با کلیک کاربر
+      bar.querySelector(".bsx").onclick = hide;
+      setTimeout(() => { bar.classList.add("on"); tm = setTimeout(hide, 20000); }, 3000);
     } catch {}
   };
   return {
