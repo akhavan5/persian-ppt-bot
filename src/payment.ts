@@ -367,6 +367,14 @@ export function classPayRelay(env: Env, url: URL): Response {
   return Response.redirect(`${origin}/pay/back/${order}${url.search}`, 303);
 }
 
+/** برگشت پرداخت «برنامک جستجو» (روی Vercel) → <SEARCH_PAY_ORIGIN>/api/pay/back?o=<سفارش> */
+export function searchPayRelay(env: Env, url: URL): Response {
+  const order = url.pathname.split("/").pop() ?? "";
+  const origin = (env.SEARCH_PAY_ORIGIN || "https://zarebin-one.vercel.app").replace(/\/+$/, "");
+  if (!origin || !CLASS_ORDER_RE.test(order)) return Response.redirect(`${url.origin}/?pay=fail`, 303);
+  return Response.redirect(`${origin}/api/pay/back?o=${order}`, 303);
+}
+
 /** صفحه‌ی واسط رفتن به درگاه آقای پرداخت برای «سامانه‌ی کلاس»: صفحه‌ی خود درگاه (startpay) Referer مرورگر را می‌خواهد و باید دامنه‌ی ثبت‌شده‌ی پین (همین دامنه) باشد
  *  (خطای «ارجاع‌دهنده نامعتبر است ۱۶-»)؛ ورکر آروان و برنامک ایتا Referer نمی‌فرستند. پس کاربر از این صفحه (روی این دامنه، با referrer-policy=origin) به درگاه می‌رود.
  *  GET /api/pay/class-go/<transid>[?s=1] — فقط به خود آقای پرداخت (BASE) هدایت می‌کند؛ s=1 یعنی sandbox. */
@@ -389,7 +397,7 @@ export async function classApRelay(env: Env, req: Request, url: URL, ip: string)
   if (await hitLimit(env, `classap:${ip}`, 60, 60)) return J({ status: "error", code: "-12" }, 429);
   const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!b || typeof b.pin !== "string" || !b.pin) return J({ status: "error", code: "-2" }, 400);
-  if (path === "create" && !(typeof b.callback === "string" && b.callback.startsWith(`${url.origin}/api/pay/callback/class/`))) return J({ status: "error", code: "-15" }, 400);
+  if (path === "create" && !(typeof b.callback === "string" && ["class", "search"].some((n) => (b.callback as string).startsWith(`${url.origin}/api/pay/callback/${n}/`)))) return J({ status: "error", code: "-15" }, 400);
   const r = await fetch(`${AQAYE_BASE}/api/v2/${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json", referer: `${url.origin}/`, origin: url.origin },

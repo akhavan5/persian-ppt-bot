@@ -17,7 +17,7 @@ import { PUBLIC_STATS_TTL, getPublicStats } from "./public-stats";
 import { publicReviewsJson } from "./reviews";
 import { startSupport, supportCallback, supportWall } from "./support";
 import { snapppayAdmin } from "./snapppay-admin";
-import { PLANS, bazaarEnabled, bazaarVerify, myketEnabled, myketVerify, sibappEnabled, sibappStart, sibappVerify, payEnabled, payGateways, payReport, aqayeCallback, classApRelay, classPayGo, classPayRelay, paymentCallback, paymentGo, snapppayCallback, snapppayEligible, startPayment } from "./payment";
+import { PLANS, bazaarEnabled, bazaarVerify, myketEnabled, myketVerify, sibappEnabled, sibappStart, sibappVerify, payEnabled, payGateways, payReport, aqayeCallback, classApRelay, classPayGo, classPayRelay, searchPayRelay, paymentCallback, paymentGo, snapppayCallback, snapppayEligible, startPayment } from "./payment";
 import { listFiles, loadFileDirect, loadPreview, loadPreviewImage } from "./files";
 import { tagMp3 } from "./id3";
 import { listSamples, sampleLabel } from "./samples";
@@ -99,6 +99,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (path.startsWith("/api/pay/class-go/") && method === "GET") return classPayGo(url); // صفحه‌ی واسط رفتن به درگاه آقای پرداخت (Referer درست) برای «سامانه‌ی کلاس»
   if (path.startsWith("/api/pay/class-ap/")) return classApRelay(env, req, url, clientIp(req)); // رله‌ی create/verify آقای پرداخت برای «سامانه‌ی کلاس» (سرور به سرور؛ بدون origin)
   if (path.startsWith("/api/pay/callback/class/") && method === "GET") return classPayRelay(env, url); // رله‌ی برگشت پرداخت «سامانه‌ی کلاس» به ورکر خودش
+  if (path.startsWith("/api/pay/callback/search/") && method === "GET") return searchPayRelay(env, url);
   // اسنپ‌پی: کاربر با POST فرم (transactionId, state, amount) از مرورگرش برمی‌گردد؛ بدون بررسی origin. کنار آن، استعلام eligible (طبق مستند، با هر مبلغ/پلن از سمت سرور)
   if (path.startsWith("/api/pay/callback/snapppay/") && (method === "POST" || method === "GET")) return snapppayCallback(env, req, url);
   if (path === "/api/pay/snapppay/eligible" && method === "GET") return snapppayEligible(env, url, clientIp(req));
