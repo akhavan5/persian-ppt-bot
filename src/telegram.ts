@@ -45,7 +45,7 @@ export const fileUrl = (env: Env, filePath: string): string => {
 const siteOf = (env: Env) => (env.SITE_URL || "https://pptsaz.ir").replace(/\/+$/, "");
 
 /** متدهایی که برای تجربه‌ی کاربر ضروری نیستند؛ خطایشان بی‌صدا نادیده گرفته می‌شود (بقیه‌ی متدهای مستند بله، مثل setMyCommands و edit*، خطا را بالا می‌دهند) */
-const BALE_OPTIONAL = new Set(["answerCallbackQuery", "sendChatAction"]);
+const BALE_OPTIONAL = new Set(["answerCallbackQuery", "sendChatAction", "askReview"]);
 /** متدهای تلگرامی که در API بله وجود ندارند؛ اصلاً فراخوانی نمی‌شوند (دکمه‌ی منوی بازو در بله از @botfather تنظیم می‌شود) */
 const BALE_UNSUPPORTED = new Set(["setChatMenuButton"]);
 
@@ -181,7 +181,7 @@ export async function sendAudio(env: Env, chatId: number, data: Uint8Array, file
   if (extra.title) form.append("title", extra.title.slice(0, 200));
   if (extra.performer) form.append("performer", extra.performer.slice(0, 100));
   if (extra.duration) form.append("duration", String(extra.duration));
-  if (extra.reply_markup) form.append("reply_markup", JSON.stringify(rt.splus ? splusMarkup(extra.reply_markup, siteOf(env)) : extra.reply_markup));
+  if (extra.reply_markup) form.append("reply_markup", JSON.stringify(rt.bale ? baleMarkup(extra.reply_markup, siteOf(env)) : rt.splus ? splusMarkup(extra.reply_markup, siteOf(env)) : extra.reply_markup));
   form.append("audio", new Blob([data], { type: mime }), filename);
   try {
     const r = await fetch(`${rt.base}/bot${rt.token}/sendAudio`, { method: "POST", body: form, signal: AbortSignal.timeout(180_000) });

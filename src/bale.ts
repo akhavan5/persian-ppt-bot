@@ -39,6 +39,21 @@ export async function handleBaleUpdate(env: Env, update: unknown): Promise<void>
   }
 }
 
+const BALE_WELCOME = "📊 پاورپوینت‌ساز فارسی با هوش مصنوعی\n\nموضوعت را بفرست و فایل پاورپوینت آماده تحویل بگیر.\nبرای شروع، دکمه‌ی «شروع» را بزن 👇";
+const BALE_ABOUT = "ساخت پاورپوینت فارسی با هوش مصنوعی، مستقیم داخل بله";
+
+/** پیام خوش‌آمد و توضیحات بازو؛ فقط اگر خالی باشند (متنی که در @botfather نوشته شده دست نمی‌خورد). خطا مانع ثبت وبهوک نمی‌شود */
+async function setBaleProfile(benv: Env): Promise<void> {
+  try {
+    const d = await tg<{ description?: string }>(benv, "getMyDescription");
+    if (!d?.description) await tg(benv, "setMyDescription", { description: BALE_WELCOME });
+    const s = await tg<{ short_description?: string }>(benv, "getMyShortDescription");
+    if (!s?.short_description) await tg(benv, "setMyShortDescription", { short_description: BALE_ABOUT });
+  } catch (e) {
+    console.error("setBaleProfile", String(e).slice(0, 200));
+  }
+}
+
 /** ثبت وبهوک و دستورها روی بله (از /bale-setup صدا زده می‌شود) */
 export async function setupBale(env: Env): Promise<{ ok: boolean; error?: string; bot?: string; webhook?: string; pending?: number; last_error?: string }> {
   if (!baleEnabled(env)) return { ok: false, error: "BALE_BOT_TOKEN تنظیم نشده است." };
@@ -48,6 +63,7 @@ export async function setupBale(env: Env): Promise<{ ok: boolean; error?: string
     const me = await tg<{ username?: string }>(benv, "getMe");
     await tg(benv, "setWebhook", { url: baleWebhookUrl(env) });
     await tg(benv, "setMyCommands", { commands: BOT_COMMANDS }); // مستند است: یک فهرست برای همه‌ی کاربران (scope/language_code پشتیبانی نمی‌شود)؛ فرمان نامعتبر کل درخواست را رد می‌کند
+    await setBaleProfile(benv);
     const info = await tg<{ url?: string; pending_update_count?: number; last_error_message?: string }>(benv, "getWebhookInfo").catch(() => null);
     const host = (() => { try { return new URL(info?.url || baleWebhookUrl(env)).host; } catch { return ""; } })();
     return { ok: true, bot: me.username ? `@${me.username}` : undefined, webhook: `https://${host}/bale/…`, pending: info?.pending_update_count, last_error: info?.last_error_message };

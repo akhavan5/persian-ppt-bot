@@ -120,14 +120,23 @@ export function baleAppUrl(u: string): string {
   } catch { return u; }
 }
 
+/** رنگ خودکار از روی نشانه‌ی اول دکمه: ✅ سبز، ❌ و 🗑 قرمز؛ بقیه ظاهر پیش‌فرض */
+const autoStyle = (text: string): string | undefined =>
+  /^\s*✅/.test(text) ? "success" : /^\s*(❌|🗑)/.test(text) ? "danger" : undefined;
+
 export function baleMarkup(markup: unknown, siteUrl: string, webApp = true): unknown {
   const mk = markup as { inline_keyboard?: AnyBtn[][] } | undefined;
   if (!mk || !Array.isArray(mk.inline_keyboard)) return markup;
   const rows = mk.inline_keyboard.map((row) => row.map((b): AnyBtn => {
     const text = baleWording(String(b.text ?? "").replace(/<[^>]+>/g, ""));
     if (b.web_app) return webApp && b.web_app.url ? { text, web_app: { url: baleAppUrl(b.web_app.url) } } : { text, url: b.web_app.url || siteUrl };
-    if (b.url) return { text, url: b.url };
-    return { text, callback_data: String(b.callback_data ?? "").slice(0, 64) };
+    // فیلدهای تازه‌ی بله: style (رنگ)، disabled و copy_text (docs.bale.ai)
+    if (b.disabled) return { text, disabled: {} };
+    const style = typeof b.style === "string" ? b.style : autoStyle(text);
+    const color = style ? { style } : {};
+    if (b.copy_text) return { text, copy_text: b.copy_text, ...color };
+    if (b.url) return { text, url: b.url, ...color };
+    return { text, callback_data: String(b.callback_data ?? "").slice(0, 64), ...color };
   })).filter((row) => row.length);
   return { inline_keyboard: rows };
 }

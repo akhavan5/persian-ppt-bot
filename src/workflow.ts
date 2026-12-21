@@ -7,7 +7,7 @@ import { fetchImages } from "./images";
 import { researchTopic, type Research } from "./research";
 import { fetchReviewData, wantPapers } from "./openalex";
 import { buildPptx } from "./pptx";
-import { editMessage, esc, sendDocument, sendMessage, sendPhoto } from "./telegram";
+import { editMessage, esc, sendDocument, sendMessage, sendPhoto, tg } from "./telegram";
 import { getUserById } from "./auth";
 import { toFa } from "./util";
 import { adminIds, botPlatform, bumpStat, getCredit, getUserSeen, noteDeckDone, refundCredit, releaseLock } from "./settings";
@@ -485,6 +485,17 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
         web, viaMiniApp: !!event.payload.notify, plat: deckPlat, originChat: web ? miniAppChat : chatId,
       });
     }).catch((e) => console.error("notify-others", String(e).slice(0, 200)));
+
+    // بله: درخواست امتیاز (askReview) بعد از تحویل ارائه؛ حداکثر هر ۶۰ روز یک بار برای هر کاربر. خطایش اثری ندارد
+    const reviewChat = web ? miniAppChat : chatId;
+    if (reviewChat && botPlatform(reviewChat) === "bale") {
+      await step.do("bale-ask-review", { retries: { limit: 0, delay: "1 second" }, timeout: "30 seconds" }, async () => {
+        const key = `askrev:${reviewChat}`;
+        if (await this.env.KV.get(key)) return;
+        await this.env.KV.put(key, "1", { expirationTtl: 60 * 86400 });
+        await tg(this.env, "askReview", { user_id: reviewChat, delay_seconds: 30 });
+      }).catch((e) => console.error("bale-ask-review", String(e).slice(0, 200)));
+    }
 
     // خروجی نمونه‌ی Workflow؛ وضعیت وب از همین‌جا خوانده می‌شود
     return built;

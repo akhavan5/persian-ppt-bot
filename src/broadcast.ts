@@ -5,6 +5,7 @@ import { alertAdmins } from "./admin-alert";
 import { esc, sendMessage } from "./telegram";
 import { INVITE_TOKEN, botUsername, inviteBody, inviteLinkFor, inviteMarkup, invitePlatform } from "./invite-msg";
 import { toFa } from "./util";
+import { isBaleId } from "./bale-format";
 import { withStore } from "./store";
 import { sendWebPushDevices, webPushPage, type WebPushMsg } from "./webpush";
 import { PUSH_SEGMENTS, filterSegment, pushTokenPage, sendPush, type PushMsg, type PushSegment } from "./push";
@@ -131,6 +132,8 @@ async function sendOneCounted(env: Env, id: number, text: string, html?: string,
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       calls++;
+      // بله: نرخ پایه‌ی تضمین‌شده ۳ پیام در ثانیه است؛ بین ارسال‌ها فاصله می‌گذاریم تا 429 نگیریم
+      if (isBaleId(id)) await sleep(340);
       await sendMessage(env, id, html ?? esc(text), extra);
       return { ok: true, calls };
     } catch (e) {

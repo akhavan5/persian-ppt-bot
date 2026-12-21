@@ -78,10 +78,21 @@ export function inviteBody(link: string, doneRaw: number): string {
     `📊 دعوت‌های موفق تو تا الان: <b>${toFa(String(done))}</b> از ${toFa(String(REF_MAX))}\n\n🔗 لینک اختصاصی تو:\n${link}`;
 }
 
+/** پیوند اشتراک‌گذاری رسمی بله (مستندات «پیوندهای بله») */
+const baleShareUrl = (link: string) =>
+  `https://ble.ir/share?url=${encodeURIComponent(link)}&text=${encodeURIComponent("ساخت پاورپوینت فارسی با هوش مصنوعی، مستقیم توی بله 👇")}`;
+
 /** لینک اشتراک‌گذاری t.me برای دکمه‌ی «ارسال به دوستان» (فقط تلگرام؛ بقیه‌ی پلتفرم‌ها لینک اشتراک‌گذاری مشابهی ندارند) */
 export const inviteShareUrl = (link: string) =>
   `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("ساخت پاورپوینت فارسی با هوش مصنوعی، مستقیم توی تلگرام 👇")}`;
 
-/** دکمه‌ی «ارسال به دوستان» فقط برای کاربر تلگرام (لینک t.me/share برای بله، روبیکا و ایتا کار نمی‌کند)؛ بقیه فقط لینک داخل متن را دارند */
-export const inviteMarkup = (id: RefId, link: string): Record<string, unknown> =>
-  invitePlatform(id) === "tg" ? { reply_markup: { inline_keyboard: [[{ text: "📤 ارسال به دوستان", url: inviteShareUrl(link) }]] } } : {};
+/** دکمه‌ها: تلگرام «ارسال به دوستان»؛ بله «ارسال به دوستان» (ble.ir/share) و «کپی لینک»؛ بقیه فقط لینک داخل متن */
+export const inviteMarkup = (id: RefId, link: string): Record<string, unknown> => {
+  const plat = invitePlatform(id);
+  if (plat === "tg") return { reply_markup: { inline_keyboard: [[{ text: "📤 ارسال به دوستان", url: inviteShareUrl(link) }]] } };
+  if (plat === "bale") return { reply_markup: { inline_keyboard: [
+    [{ text: "📤 ارسال به دوستان", url: baleShareUrl(link) }],
+    [{ text: "📋 کپی لینک دعوت", copy_text: { text: link } }],
+  ] } };
+  return {};
+};
