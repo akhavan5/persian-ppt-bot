@@ -11,7 +11,7 @@ export interface Review { n: string; s: string; t: string; r: number; c: number 
 
 const PUB_KEY = "reviews:pub";
 const MAX_PUBLIC = 40;
-const MIN_CHARS = 15;
+const MIN_CHARS = 2; // نظرهای کوتاه مثل «عالی» هم دکمه‌ی انتشار می‌گیرند؛ تصمیم با مدیر است
 const MAX_CHARS = 400;
 const PENDING_TTL = 30 * 86_400;
 const HTML_TTL_MS = 3_600_000;

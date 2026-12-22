@@ -1515,6 +1515,18 @@ export async function handlePanelCallback(env: Env, cq: any) {
       }
     }
 
+    // تایید/رد نظر کاربر برای نمایش در سایت (reviews.ts). b شناسه‌ی «نظر» است نه کاربر، پس باید قبل از بررسی id باشد
+    if (a === "fa" || a === "fr") {
+      const ok = a === "fa" ? await approveReview(env, b ?? "") : await rejectReview(env, b ?? "");
+      await answer(!ok ? "این نظر پیدا نشد یا قبلاً بررسی شده است"
+        : a === "fa" ? "✅ به بخش نظرات سایت اضافه شد (حداکثر تا ۱–۲ ساعت دیده می‌شود)" : "🚫 رد شد و در سایت نمایش داده نمی‌شود", true);
+      // دکمه‌های تایید/رد با نتیجه جایگزین می‌شوند تا روی خود پیام هم معلوم باشد؛ دکمه‌های دیگر می‌مانند
+      const rows: any[][] = (cq.message.reply_markup?.inline_keyboard ?? []).filter((row: any[]) => !row.some((x) => /^ad:f[ar]:/.test(x.callback_data ?? "")));
+      const status = !ok ? "☑️ قبلاً بررسی شده" : a === "fa" ? "✅ در سایت منتشر شد" : "🚫 رد شد";
+      await tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: mid, reply_markup: { inline_keyboard: [...rows, [{ text: status, callback_data: "n" }]] } }).catch(() => {});
+      return;
+    }
+
     if (id === null) return await answer();
     switch (a) {
       case "u": return await show(await userCard(env, id));
@@ -1529,9 +1541,6 @@ export async function handlePanelCallback(env: Env, cq: any) {
       }
       // از پیام «نظر کاربر»: کارت/فایل‌های کاربر به‌صورت پیام جدید می‌آید تا متن نظر سر جایش بماند
       case "nu": if (id === null) return await answer(); await answer(); return void (await sendScreen(env, chatId, await userCard(env, id)));
-      // تایید/رد نظر کاربر برای نمایش در سایت (reviews.ts)؛ شناسه‌ی نظر در b است
-      case "fa": return void (await answer((await approveReview(env, b ?? "")) ? "✅ به بخش نظرات سایت اضافه شد (حداکثر تا ۱–۲ ساعت دیده می‌شود)" : "این نظر پیدا نشد یا قبلاً بررسی شده است", true));
-      case "fr": return void (await answer((await rejectReview(env, b ?? "")) ? "🚫 رد شد و در سایت نمایش داده نمی‌شود" : "این نظر پیدا نشد یا قبلاً بررسی شده است", true));
       case "nd": if (id === null) return await answer(); await answer(); return void (await sendScreen(env, chatId, await userFilesScreen(env, id)));
       case "cr": return await prompt({ k: "cr", id }, `✏️ <b>اعتبار دلخواه</b> برای <code>${id}</code>\nیک عدد بفرست؛ مثلاً <code>25</code> یا <code>-3</code>.`, `ad:u:${id}`);
       case "sr": {
