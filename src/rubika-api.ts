@@ -30,7 +30,7 @@ function brief(b: Record<string, unknown>): string {
 
 /** یک فراخوانی API روبیکا (همه‌ی متدها POST با JSON). پاسخ موفق: { status: "OK", data: {...} } */
 export async function rubikaCall<T = any>(env: Env, method: string, body: Record<string, unknown> = {}, timeoutMs = 30_000): Promise<T> {
-  const base = (env.RUBIKA_API_BASE || RUBIKA_API_DEFAULT).replace(/\/+$/, "");
+  const base = (env.RUBIKA_API_BASE?.trim() || RUBIKA_API_DEFAULT).replace(/\/+$/, "");
   const res = await fetch(`${base}/v3/${env.RUBIKA_BOT_TOKEN ?? ""}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },

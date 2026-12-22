@@ -135,13 +135,13 @@ export interface Env {
    *  RUBIKA_BOT_TOKEN: توکن بازو از @BotFather در روبیکا (secret)
    *  راز آدرس وبهوک (/rubika/<secret>) همان TELEGRAM_WEBHOOK_SECRET است (روبیکا هدر محرمانه نمی‌فرستد)
    *  RUBIKA_WEBHOOK_BASE: دامنه‌ای که روبیکا به آن وبهوک می‌زند (پیش‌فرض SITE_URL)؛ باید از ایران قابل دسترس و HTTPS باشد
-   *  RUBIKA_API_BASE: آدرس API روبیکا (پیش‌فرض https://botapi.rubika.ir، بدون /v3)؛ اگر Worker از خارج ایران به آن نرسید، آدرس یک رله‌ی ایرانی را بگذارید */
+   *  RUBIKA_API_BASE: آدرس API روبیکا (پیش‌فرض رله‌ی https://pptsaz.ir/rubika، بدون /v3) */
   RUBIKA_BOT_TOKEN?: string;
   RUBIKA_WEBHOOK_BASE?: string;
   RUBIKA_API_BASE?: string;
   /** برنامک ایتا (اختیاری): بدون EITAA_APP_TOKEN ورود از ایتا خاموش است و رفتار بقیه‌ی پلتفرم‌ها هیچ تغییری نمی‌کند.
    *  EITAA_APP_TOKEN: توکن برنامه از «برنامک من» ← تولید توکن (secret)؛ هم امضای initData و هم ارسال پیام (eitaayar.ir) با آن است
-   *  EITAA_MINIAPP_LINK: لینک مستقیم برنامک، مثل https://eitaa.com/pptsaz_app/main (برای پیام‌ها؛ اختیاری) */
+   *  EITAA_MINIAPP_LINK: لینک مستقیم برنامک، مثل https://eitaa.com/pptsaz_app/main (برای پیام‌ها؛ پیش‌فرض همین لینک) */
   EITAA_APP_TOKEN?: string;
   EITAA_MINIAPP_LINK?: string;
   /** پرچم داخلی (در wrangler تعریف نمی‌شود): env ساخته‌شده برای پردازش آپدیت بله؛ متدهای بدون chat_id مثل answerCallbackQuery و getFile با آن به بله می‌روند */

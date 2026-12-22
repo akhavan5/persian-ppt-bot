@@ -12,7 +12,7 @@
 import { EITAA_ID_BASE } from "./eitaa-format";
 
 export const RUBIKA_ID_BASE = 200_000_000_000_000; // ۲×۱۰^۱۴
-export const RUBIKA_API_DEFAULT = "https://botapi.rubika.ir";
+export const RUBIKA_API_DEFAULT = "https://pptsaz.ir/rubika"; // رله‌ی روبیکا؛ RUBIKA_API_BASE در صورت تنظیم جایگزین می‌شود
 
 export const isRubikaId = (n: unknown): boolean => {
   const v = typeof n === "string" && /^\d+$/.test(n) ? Number(n) : n;

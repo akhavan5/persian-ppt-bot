@@ -19,7 +19,7 @@ export const telegramInviteLink = (botUsername: string, userId: number) => `http
 const siteBase = (env: Env) => (env.SITE_URL || "https://pptsaz.ir").replace(/\/+$/, "");
 /** لینک دعوت سایت: صفحه‌ی اصلی با ?ref=<شناسه>؛ سایت و اپ اندروید هر دو همین را می‌فرستند (سایت کد را بعد از ورود ثبت می‌کند) */
 export const webInviteLink = (env: Env, id: RefId) => `${siteBase(env)}/?ref=${encodeURIComponent(String(id))}`;
-/** لینک دعوت برنامک ایتا: لینک مستقیم برنامک با startapp=ref_<شناسه> (Mini App آن را بعد از ورود ثبت می‌کند)؛ بدون EITAA_MINIAPP_LINK خالی */
+/** لینک دعوت برنامک ایتا: لینک مستقیم برنامک با startapp=ref_<شناسه> (Mini App آن را بعد از ورود ثبت می‌کند)؛ پیش‌فرض لینک در eitaa.ts */
 export const eitaaInviteLink = (env: Env, id: RefId) => { const l = eitaaLink(env); return l ? `${l}${l.includes("?") ? "&" : "?"}startapp=ref_${id}` : ""; };
 
 // نام کاربری هر ربات (getMe) در حافظه‌ی همین نمونه نگه داشته می‌شود؛ ربات‌ها عوض نمی‌شوند و getMe یک درخواست شبکه است

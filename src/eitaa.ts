@@ -10,7 +10,7 @@ import { fromEitaaId, htmlToEitaaMd } from "./eitaa-format";
 const API = "https://eitaayar.ir/api/app/sendMessage";
 
 export const eitaaEnabled = (env: Env): boolean => !!env.EITAA_APP_TOKEN;
-export const eitaaLink = (env: Env): string => (env.EITAA_MINIAPP_LINK || "").trim().replace(/\/+$/, "");
+export const eitaaLink = (env: Env): string => (env.EITAA_MINIAPP_LINK?.trim() || "https://eitaa.com/pptsaz_app/main").replace(/\/+$/, "");
 
 type Btn = { text?: string; url?: string; web_app?: { url?: string } };
 
