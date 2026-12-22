@@ -226,7 +226,20 @@ export interface Env {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
-  /** ورود با پیامک یک‌بارمصرف (OTP) از وب‌سرویس s.api.ir؛ بدون SMS_API_TOKEN ورود با شماره‌ی موبایل غیرفعال است */
+  /** ورود با پیامک یک‌بارمصرف (OTP). ترتیب سرویس‌ها: ایران‌پیامک ← sms.ir ← s.api.ir؛ بدون هیچ‌کدام از کلیدها ورود با شماره‌ی موبایل غیرفعال است.
+   *  IRANPAYAMAK_API_KEY: کلید دسترسی پنل (secret: wrangler secret put IRANPAYAMAK_API_KEY) */
+  IRANPAYAMAK_API_KEY?: string;
+  /** اختیاری: کد پترن (پیش‌فرض HDpJ7CgUFl)، خط ارسال (پیش‌فرض 90008361)، نام متغیر (پیش‌فرض CODE) و آدرس وب‌سرویس */
+  IRANPAYAMAK_PATTERN_CODE?: string;
+  IRANPAYAMAK_LINE?: string;
+  IRANPAYAMAK_PARAM_NAME?: string;
+  IRANPAYAMAK_API_URL?: string;
+  /** sms.ir (سرویس دوم): کلید (secret)، و اختیاری شناسه‌ی قالب، نام متغیر و آدرس وب‌سرویس */
+  SMSIR_API_KEY?: string;
+  SMSIR_TEMPLATE_ID?: string;
+  SMSIR_PARAM_NAME?: string;
+  SMSIR_API_URL?: string;
+  /** s.api.ir (سرویس سوم) */
   SMS_API_TOKEN?: string;
   /** ارسال کد ورود در بله (علاوه بر پیامک، نه جایگزین آن) با سرویس سفیر (safir.bale.ai؛ safir.ts)؛ بدون SAFIR_API_KEY خاموش است.
    *  SAFIR_API_KEY: «Api Access Key» از پنل کسب‌وکار بله (secret: wrangler secret put SAFIR_API_KEY)

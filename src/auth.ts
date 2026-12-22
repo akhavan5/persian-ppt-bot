@@ -157,7 +157,11 @@ export async function hitLimit(env: Env, key: string, max: number, ttl: number):
 
 // ---------- ورود با پیامک یک‌بارمصرف (OTP) ----------
 const primarySmsEnabled = (env: Env) => !!(env.SMS_API_TOKEN ?? "").trim();
-/** sms.ir: سامانه‌ی اول ارسال پیامک؛ با SMSIR_API_KEY فعال می‌شود */
+/** ایران‌پیامک (فراز اس‌ام‌اس): سامانه‌ی اول ارسال کد؛ با IRANPAYAMAK_API_KEY فعال می‌شود.
+ *  کد پترن و خط ارسال محرمانه نیستند؛ با IRANPAYAMAK_PATTERN_CODE و IRANPAYAMAK_LINE عوض می‌شوند */
+const IRANPAYAMAK_DEFAULT_PATTERN = "HDpJ7CgUFl";
+const IRANPAYAMAK_DEFAULT_LINE = "90008361"; // خط خدماتی
+const iranPayamakEnabled = (env: Env) => !!(env.IRANPAYAMAK_API_KEY ?? "").trim();
 /** شناسه‌ی قالب «otp» در پنل sms.ir (عمومی است، محرمانه نیست)؛ با SMSIR_TEMPLATE_ID عوض می‌شود */
 const SMSIR_DEFAULT_TEMPLATE = 854685;
 const smsirTemplate = (env: Env) => {
@@ -165,7 +169,7 @@ const smsirTemplate = (env: Env) => {
   return t !== "" && Number.isFinite(Number(t)) ? Number(t) : SMSIR_DEFAULT_TEMPLATE;
 };
 const smsirEnabled = (env: Env) => !!(env.SMSIR_API_KEY ?? "").trim();
-export const otpEnabled = (env: Env) => primarySmsEnabled(env) || smsirEnabled(env);
+export const otpEnabled = (env: Env) => iranPayamakEnabled(env) || smsirEnabled(env) || primarySmsEnabled(env);
 /** ورود با کد ایمیلی: همان RESEND_API_KEY ایمیل‌های دیگر؛ بدون آن غیرفعال است */
 export const emailOtpEnabled = (env: Env) => emailEnabled(env);
 const OTP_TTL = 300; // ثانیه
@@ -193,8 +197,9 @@ async function issueCode(env: Env, ip: string, id: string, what: "sms" | "email"
   if (await hitLimit(env, `os:m:${id}`, 5, 3600)) return { error: `تعداد درخواست کد برای این ${what === "sms" ? "شماره" : "ایمیل"} زیاد بود؛ یک ساعت بعد دوباره امتحان کن.`, status: 429 };
   if (await hitLimit(env, `os:ip:${ip}`, Math.max(1, Math.floor(Number(env.OTP_IP_HOURLY) || 120)), 3600)) return { error: "تعداد درخواست کد از این شبکه زیاد بود؛ کمی بعد دوباره امتحان کن.", status: 429 };
 
-  const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
-  const code = String(n).padStart(6, "0");
+  // کد بین 100000 تا 999999: متغیر پترن ایران‌پیامک از نوع عدد است و صفرِ ابتدای کد ممکن است حذف شود
+  const n = 100_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900_000);
+  const code = String(n);
   const exp = Math.floor(Date.now() / 1000) + OTP_TTL;
   const oh = await otpHash(code, id);
   await Promise.all([
@@ -209,7 +214,41 @@ async function dropCode(env: Env, id: string) {
   await env.KV.delete(`oc:${id}`);
 }
 
-/** sms.ir (متد Verify)؛ سامانه‌ی اول است و اگر خطا داد، سامانه‌ی دوم (s.api.ir) جایش را می‌گیرد.
+/** ایران‌پیامک (ارسال پترن)؛ سامانه‌ی اول است و اگر خطا داد، sms.ir و بعد s.api.ir جایش را می‌گیرند.
+ *  نام متغیر پترن: IRANPAYAMAK_PARAM_NAME (پیش‌فرض CODE). */
+async function sendIranPayamak(env: Env, mobile: string, code: string): Promise<boolean> {
+  try {
+    const r = await fetch((env.IRANPAYAMAK_API_URL || "https://api.iranpayamak.com/ws/v1/sms/pattern").trim(), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json",
+        "Api-Key": (env.IRANPAYAMAK_API_KEY ?? "").trim(),
+        "Idempotency-Key": crypto.randomUUID(),
+      },
+      body: JSON.stringify({
+        code: (env.IRANPAYAMAK_PATTERN_CODE ?? "").trim() || IRANPAYAMAK_DEFAULT_PATTERN,
+        attributes: { [(env.IRANPAYAMAK_PARAM_NAME ?? "").trim() || "CODE"]: code },
+        recipient: mobile,
+        line_number: (env.IRANPAYAMAK_LINE ?? "").trim() || IRANPAYAMAK_DEFAULT_LINE,
+        number_format: "english",
+      }),
+      signal: AbortSignal.timeout(8_000), // کوتاه‌تر، تا در صورت قطعی زود به سرویس بعدی برسیم
+    });
+    const j = (await r.json().catch(() => null)) as { status?: string; warnings?: unknown[] } | null;
+    if (r.ok && j?.status === "success") {
+      // مثلاً خط غیرخدماتی: ارسال پذیرفته شده ولی ممکن است به بعضی شماره‌ها نرسد
+      if (j.warnings?.length) console.warn("iranpayamak otp warning", JSON.stringify(j.warnings).slice(0, 300));
+      return true;
+    }
+    console.error("iranpayamak otp failed", r.status, JSON.stringify(j).slice(0, 300));
+  } catch (e) {
+    console.error("iranpayamak otp error", String(e).slice(0, 200));
+  }
+  return false;
+}
+
+/** sms.ir (متد Verify)؛ سامانه‌ی دوم است و اگر خطا داد، سامانه‌ی سوم (s.api.ir) جایش را می‌گیرد.
  *  متن قالب برای خواندن خودکار کد در مرورگر (WebOTP) باید آخرین خطش «@pptsaz.ir #CODE#» باشد.
  *  قالب در پنل sms.ir (ارسال سریع ← قالب‌ها) باید متغیری با نام SMSIR_PARAM_NAME (پیش‌فرض CODE) داشته باشد؛ در متن به‌صورت #CODE#. */
 async function sendSmsIr(env: Env, mobile: string, code: string): Promise<boolean> {
@@ -234,14 +273,15 @@ async function sendSmsIr(env: Env, mobile: string, code: string): Promise<boolea
   return false;
 }
 
-/** ارسال کد با پیامک: اول sms.ir (خط خدماتی)، و اگر خطا داد یا تنظیم نبود، سامانه‌ی دوم (s.api.ir)؛ true = یکی از سرویس‌ها پذیرفت */
+/** ارسال کد با پیامک به‌ترتیب: ایران‌پیامک، sms.ir، s.api.ir؛ سرویس بعدی فقط وقتی قبلی خطا بدهد یا تنظیم نباشد. true = یکی از سرویس‌ها پذیرفت */
 async function sendSms(env: Env, mobile: string, code: string): Promise<boolean> {
+  if (iranPayamakEnabled(env) && (await sendIranPayamak(env, mobile, code))) return true;
   if (smsirEnabled(env) && (await sendSmsIr(env, mobile, code))) return true;
   if (primarySmsEnabled(env)) return sendSmsPrimary(env, mobile, code);
   return false;
 }
 
-/** سامانه‌ی دوم (s.api.ir)؛ فقط وقتی sms.ir خطا بدهد یا تنظیم نباشد */
+/** سامانه‌ی سوم (s.api.ir)؛ فقط وقتی دو سرویس قبلی خطا بدهند یا تنظیم نباشند */
 async function sendSmsPrimary(env: Env, mobile: string, code: string): Promise<boolean> {
   const token = (env.SMS_API_TOKEN ?? "").trim().replace(/^Bearer\s+/i, "");
   const template = Number.isFinite(Number(env.SMS_TEMPLATE)) && String(env.SMS_TEMPLATE ?? "").trim() !== "" ? Number(env.SMS_TEMPLATE) : 1;
