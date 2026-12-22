@@ -556,19 +556,19 @@ export async function noteActive(env: Env, userId: Uid, username?: string, name?
 }
 
 // ---------- دعوت دوستان ----------
-// قانون: به ازای هر REF_EVERY (۲) دوستِ جدید که با لینک دعوت وارد شوند و «اولین ارائه‌شان را بسازند»، ۱ اعتبار معمولی (= ۱ ارائه؛ همان bonus) به دعوت‌کننده داده می‌شود؛
-// و به ازای هر REF_PLUS_EVERY (۲۰) دعوت، علاوه بر آن یک «اکانت کامل پلاس» (۵ اعتبار + ۳۰ روز)؛ حداکثر تا REF_MAX (۴۰) دعوت (= ۲۰ اعتبار + ۲ پلاس).
+// قانون: به ازای هر دوستِ جدید (REF_EVERY = ۱) که با لینک دعوت وارد شود و «اولین ارائه‌اش را بسازد»، ۱ اعتبار معمولی (= ۱ ارائه؛ همان bonus) به دعوت‌کننده داده می‌شود؛
+// و به ازای هر REF_PLUS_EVERY (۴) دعوت، علاوه بر آن ۱ اعتبار «پلن پلاس»؛ حداکثر تا REF_MAX (۲۰) دعوت (= ۲۰ اعتبار معمولی + ۵ اعتبار پلاس).
 // قانون قدیمی (تا پیش از این تغییر): هر ۵ دعوت = ۱ اعتبار «پلن پلاس». پلاس‌هایی که قبلاً داده شده دست‌نخورده می‌مانند؛ دعوت‌های تسویه‌نشده‌ی قبلی با settleReferralCredits (و تسویه‌ی یک‌باره‌ی مدیر) به اعتبار معمولی تبدیل می‌شوند.
 /** حداکثر تعداد دعوت‌هایی که شمرده می‌شوند (جلوگیری از سوءاستفاده با حساب‌های ساختگی) */
-export const REF_MAX = 40;
+export const REF_MAX = 20;
 /** هر چند دعوتِ موفق یک اعتبار معمولی می‌دهد */
-export const REF_EVERY = 2;
+export const REF_EVERY = 1;
 /** اعتبار معمولی‌ای که به ازای هر REF_EVERY دعوت داده می‌شود */
 export const REF_CREDITS = 1;
-/** هر چند دعوتِ موفق یک اکانت کامل پلاس می‌دهد (علاوه بر اعتبارهای معمولی)؛ REF_MAX باید مضرب REF_EVERY و REF_PLUS_EVERY باشد */
-export const REF_PLUS_EVERY = 20;
-/** هر «اکانت کامل پلاس» دعوت = همان پلن پلاس فروشگاه (payment.ts ← PLANS): ۵ اعتبار و ۳۰ روز */
-export const REF_PLUS_CREDITS = 5;
+/** هر چند دعوتِ موفق یک اعتبار پلن پلاس می‌دهد (علاوه بر اعتبارهای معمولی)؛ REF_MAX باید مضرب REF_EVERY و REF_PLUS_EVERY باشد */
+export const REF_PLUS_EVERY = 4;
+/** اعتبار پلن پلاسِ هر دسته‌ی دعوت؛ اگر پلن فعالی نباشد، پلن پلاس REF_PLUS_DAYS روزه با همین اعتبار ساخته می‌شود */
+export const REF_PLUS_CREDITS = 1;
 export const REF_PLUS_DAYS = 30;
 /** قانون قدیمی: هر چند دعوت یک اعتبار پلاس می‌داد (فقط برای محاسبه‌ی دعوت‌هایی که قبلاً تسویه شده‌اند) */
 const REF_LEGACY_EVERY = 5;
@@ -590,7 +590,7 @@ export async function grantPlanCredit(env: Env, userId: Uid, planId: string, day
 export interface RefResult {
   /** تعداد کل دعوت‌های موفق (بعد از این دعوت) */ count: number;
   /** با همین دعوت یک دسته‌ی کامل شد و اعتبار معمولی به دعوت‌کننده داده شد */ creditGranted: boolean;
-  /** با همین دعوت دسته‌ی REF_PLUS_EVERY‌تایی کامل شد و اکانت کامل پلاس به دعوت‌کننده داده شد (تعداد پلاس‌های داده‌شده) */ plusGranted: number;
+  /** با همین دعوت دسته‌ی REF_PLUS_EVERY‌تایی کامل شد و اعتبار پلن پلاس داده شد (تعداد دسته‌ها) */ plusGranted: number;
   /** چند دعوت دیگر تا اعتبار بعدی (۱ تا REF_EVERY؛ در سقف بی‌معنی است) */ left: number }
 
 // ورود با لینک دعوت فقط یک «دعوت در انتظار» ثبت می‌کند (holdReferral: refp:<دعوت‌شده> = <دعوت‌کننده>، ۳۰ روز اعتبار)؛ وقتی دوست اولین ارائه‌اش را ساخت،
@@ -702,13 +702,9 @@ export async function settleReferralCredits(env: Env, inviterId: RefId, count: n
 // ---- تسویه‌ی پلاسِ دعوت: refplus:<دعوت‌کننده> = تعداد دعوت‌هایی که پلاسشان تسویه شده (همیشه مضرب REF_PLUS_EVERY) ----
 const refPlusKey = (id: RefId) => `refplus:${id}`;
 
-/** اکانت کامل پلاس را به حساب می‌دهد: بدون پلن فعال یا با پلاس فعال ← مثل خرید/تمدید پلاس (۳۰ روز و ۵ اعتبار؛ روی پلاس فعال جمع می‌شود)؛
- *  با پلن فعالِ دیگر (پرو) ← پلن او پایین نمی‌آید و همان ۵ اعتبار و ۳۰ روز به پلن فعلی‌اش اضافه می‌شود. */
+/** اعتبار پلن پلاسِ دعوت: با پلن فعال، فقط اعتبار اضافه می‌شود (انقضا دست‌نخورده)؛ بدون پلن فعال، پلن پلاس ۳۰ روزه با همین اعتبار ساخته می‌شود. */
 async function grantReferralPlus(env: Env, uid: Uid, n: number): Promise<void> {
-  const cur = await getActiveSub(env, uid);
-  const add = n * REF_PLUS_CREDITS, ms = n * REF_PLUS_DAYS * 86_400_000;
-  if (cur) await putSub(env, uid, { ...cur, exp: cur.exp + ms, credits: cur.credits + add });
-  else await putSub(env, uid, { plan: "plus", exp: Date.now() + ms, credits: add });
+  await grantPlanCredit(env, uid, "plus", REF_PLUS_DAYS, n * REF_PLUS_CREDITS);
 }
 
 /** پلاس‌های تسویه‌نشده را می‌دهد و تعدادشان را برمی‌گرداند (۰ = چیزی نبود). مثل settleReferralCredits با CAS؛ اگر اعطا خطا بدهد برمی‌گردد تا بار بعد دوباره تلاش شود.
@@ -741,12 +737,10 @@ export async function settleReferralPlus(env: Env, inviterId: RefId, count: numb
 export function referralMsg(r: RefResult): string {
   const c = toFa(String(r.count)), max = toFa(String(REF_MAX));
   const plusLine = r.plusGranted > 0
-    ? `\n\n👑 <b>یک اکانت کامل پلاس</b> (${toFa(String(REF_PLUS_CREDITS))} اعتبار و ${toFa(String(REF_PLUS_DAYS))} روز) هم به‌خاطر هر ${toFa(String(REF_PLUS_EVERY))} دعوت به حسابت اضافه شد!` : "";
-  if (r.creditGranted) {
-    return `🎉 یکی از دوستانت با لینک تو وارد پاورپوینت‌ساز شد و اولین ارائه‌اش را ساخت؛ دعوت‌های موفقت به <b>${c}</b> رسید!\n\n🏆 <b>${toFa(String(REF_CREDITS))} اعتبار</b> (یک ارائه‌ی رایگان) به‌خاطر هر ${toFa(String(REF_EVERY))} دعوت به حسابت اضافه شد. برای دیدن اعتبار: /credit` + plusLine +
-      (r.count >= REF_MAX ? `\n\n✅ به سقف ${max} دعوت رسیدی و تمام پاداش‌ها را گرفتی. ممنون که پاورپوینت‌ساز را معرفی کردی! 🙏` : "");
-  }
-  return `🎉 یکی از دوستانت با لینک تو وارد پاورپوینت‌ساز شد و اولین ارائه‌اش را ساخت. دعوت‌های موفق تو: <b>${c}</b> از ${max}\n🎁 ${toFa(String(r.left))} دعوت دیگر تا ${toFa(String(REF_CREDITS))} اعتبار.` + plusLine;
+    ? `\n\n👑 <b>${toFa(String(r.plusGranted * REF_PLUS_CREDITS))} اعتبار پلن پلاس</b> هم به‌خاطر هر ${toFa(String(REF_PLUS_EVERY))} دعوت به حسابت اضافه شد!` : "";
+  const capLine = r.count >= REF_MAX ? `\n\n✅ به سقف ${max} دعوت رسیدی و تمام پاداش‌ها را گرفتی. ممنون که پاورپوینت‌ساز را معرفی کردی! 🙏` : "";
+  const reward = r.creditGranted ? `\n\n🏆 <b>${toFa(String(REF_CREDITS))} اعتبار</b> (یک ارائه‌ی رایگان) به حسابت اضافه شد. برای دیدن اعتبار: /credit` : "";
+  return `🎉 یکی از دوستانت با لینک تو وارد پاورپوینت‌ساز شد و اولین ارائه‌اش را ساخت. دعوت‌های موفق تو: <b>${c}</b> از ${max}` + reward + plusLine + capLine;
 }
 
 export async function getUserSeen(env: Env, userId: Uid): Promise<SeenUser | null> {
