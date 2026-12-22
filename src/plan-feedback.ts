@@ -9,6 +9,7 @@
  *    ایمیل: دکمه‌ی «پاسخ به این ایمیل» (mailto به EMAIL_REPLY_TO یا فرستنده)؛ بدون RESEND_API_KEY بی‌اثر است.
  *  - cron جدا از cron یادآوری فعال‌سازی (هر اجرا سقف ۵۰ زیردرخواست): هر ساعت حداکثر MAX_PER_RUN حساب، یک پرس‌وجوی واحد و یک batch.
  *  هرگز خطا پرتاب نمی‌کند. env باید با withStore ساخته شده باشد. */
+import { BALE_SURVEY_URL } from "./extras";
 import type { Env } from "./env";
 import type { WebUser } from "./auth";
 import { FEEDBACK_CREDITS } from "./settings";
@@ -31,7 +32,6 @@ const HOUR = 3_600_000;
 /** چند وقت بعد از پایان پلن نظرسنجی برود */
 const DELAY = 1 * HOUR;
 /** لینک نظرسنجی بله */
-const BALE_SURVEY_URL = "https://ble.ir/dumbbellbot?start=kit_pptsaz_bot";
 const MAX_PER_RUN = 20;
 const DONE_TTL = 10 * 86_400; // ثانیه
 const RETRY_TTL = 2 * 3600;   // ثانیه؛ فقط وقتی ایمیل شکست خورد

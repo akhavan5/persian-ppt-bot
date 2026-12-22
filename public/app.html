@@ -309,6 +309,10 @@ table.plans tr.cur td{font-weight:700;color:var(--btn)}
             <button class="btn" id="fbSend" type="button" style="margin-top:10px">ارسال نظر</button>
           </div>
           <div id="fbThanks" hidden><h3 id="fbThanksTxt">🙏 ممنون از نظرت!</h3></div>
+          <div id="fbBale" hidden>
+            <h3>💬 نظرت درباره‌ی ربات چیست؟</h3>
+            <button class="btn ghost" id="fbBaleBtn" type="button" style="margin-top:8px">⭐ ثبت نظر در بله</button>
+          </div>
           <div id="fbEitaa" hidden>
             <h3>💬 نظرت درباره‌ی برنامک چیست؟</h3>
             <button class="btn ghost eitaaReviewBtn" type="button" style="margin-top:8px">⭐ ثبت نظر در ایتا</button>
@@ -701,6 +705,7 @@ function makeBale(W) {
     share(link) { openLink("https://ble.ir/share?" + new URLSearchParams({ url: link, text: TG_SHARE_TEXT }).toString()); },
     askWrite() {},
     askReview,
+    reviewSurvey() { openLink(BALE_SURVEY_URL); },
   };
 }
 
@@ -1583,6 +1588,11 @@ function fbPaint() { document.querySelectorAll("#fbStars button").forEach((b) =>
 function fbReset(title) {
   if (IS_EITAA) { // در ایتا فرم نظر خودمان نیست؛ فقط دکمه‌ی باز کردن صفحه‌ی برنامک (داخل ایتا)
     show($("#fbForm"), false); show($("#fbThanks"), false); show($("#fbEitaa"), true);
+    return;
+  }
+  if (IS_BALE) { // در بله فرم نظر خودمان نیست؛ نظر از ربات نظرسنجی ثبت می‌شود تا در خود بله حساب شود
+    show($("#fbForm"), false); show($("#fbThanks"), false); show($("#fbBale"), true);
+    $("#fbBaleBtn").onclick = () => TG.reviewSurvey();
     return;
   }
   fbRating = 0; fbTitle = title || "";

@@ -131,14 +131,17 @@ export function extraButtons(env: Env, id: string, hide: Set<ExtraKind>, admin =
 
 /** جمله‌ی راهنمای کپشن ارائه (قیمت هر دکمه را پیش از زدن می‌گوید)؛ بدون دکمه = "" */
 export const extrasHint = (rows: Btn[][]) => rows.length ? "\n\n➕ پوستر، جزوه، پیشینه پژوهش (از مقالات علمی)، اسلاید صوتی و پادکست را هم می‌توانی با دکمه‌های زیر بسازی (هرکدام ۱ اعتبار)." : "";
+/** ربات نظرسنجی بله: نظر آنجا واقعاً در بله ثبت می‌شود؛ پس در بله «ارسال نظر» فقط همین است (به‌علاوه‌ی askReview بومی) */
+export const BALE_SURVEY_URL = "https://ble.ir/dumbbellbot?start=kit_pptsaz_bot";
+
 /** کیبورد کامل زیر فایل ارائه: PDF + Google Slides + همراه‌ها + ارسال نظر */
-export function deckKeyboard(env: Env, id: string, hide: Set<ExtraKind>, o: { feedback?: boolean; pdf?: boolean; /** دکمه‌ی Google Slides (تلگرام و بله) */ slides?: boolean; /** دکمه‌ی «مشاهده در سایت» (همه‌ی پلتفرم‌های چت جز ایتا) */ site?: boolean; /** مدیر در تلگرام: دکمه‌های Gamma هم */ admin?: boolean } = {}) {
-  const rows: Btn[][] = [];
+export function deckKeyboard(env: Env, id: string, hide: Set<ExtraKind>, o: { feedback?: boolean; pdf?: boolean; /** دکمه‌ی Google Slides (تلگرام و بله) */ slides?: boolean; /** دکمه‌ی «مشاهده در سایت» (همه‌ی پلتفرم‌های چت جز ایتا) */ site?: boolean; /** مدیر در تلگرام: دکمه‌های Gamma هم */ admin?: boolean; /** بله: «ارسال نظر» لینک ربات نظرسنجی است، نه فرم خودمان */ bale?: boolean } = {}) {
+  const rows: (Btn | { text: string; url: string })[][] = [];
   if (o.pdf !== false && hasBrowser(env)) rows.push([{ text: "📄 دریافت نسخه‌ی PDF", callback_data: `g:${id}` }]);
   if (o.slides) rows.push(slidesRow(id));
   if (o.site) rows.push(siteRow(id));
   rows.push(...extraButtons(env, id, hide, !!o.admin));
-  if (o.feedback !== false) rows.push([{ text: "💬 ارسال نظر", callback_data: "fb:s" }]);
+  if (o.feedback !== false) rows.push([o.bale ? { text: "💬 ارسال نظر", url: BALE_SURVEY_URL } : { text: "💬 ارسال نظر", callback_data: "fb:s" }]);
   return { inline_keyboard: rows };
 }
 

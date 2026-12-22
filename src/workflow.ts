@@ -194,7 +194,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
           const hide = new Set<ExtraKind>([poster ? "poster" : null, handout ? "handout" : null, audio ? "audio" : null, podcast ? "podcast" : null].filter((k): k is ExtraKind => !!k));
           await sendDocument(this.env, chatId, new Uint8Array(f.data), meta.name,
             `✅ <b>${esc(deck.title)}</b>\n${toFa(String(deck.slides.length))} اسلاید${fontCaption(settings.font)}${extrasHint(extraButtons(this.env, root, hide))}`,
-            { reply_markup: deckKeyboard(this.env, root, hide, { admin: isGammaAdmin(this.env, event.payload.tgId ?? chatId), slides: slidesOnChat(this.env, chatId), site: siteOnChat(chatId) }) }); // مدیر در تلگرام: دکمه‌های Gamma هم
+            { reply_markup: deckKeyboard(this.env, root, hide, { admin: isGammaAdmin(this.env, event.payload.tgId ?? chatId), slides: slidesOnChat(this.env, chatId), site: siteOnChat(chatId), bale: botPlatform(chatId) === "bale" }) }); // مدیر در تلگرام: دکمه‌های Gamma هم
         });
       }
 

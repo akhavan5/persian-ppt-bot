@@ -11,7 +11,7 @@ import {
 import { ADMIN_CMDS, handleAdmin, handleAdminFileCallback, handleAdminSampleCallback, handleAdminInput, handleBroadcastCallback, handlePanelCallback } from "./admin";
 import { listFiles, loadFile } from "./files";
 import { SAMPLE_BADGE, isSampleId, listSamples, sampleById, sampleCaption, sampleLabel, sampleMime } from "./samples";
-import { ALL_EXTRA_KINDS, GAMMA_HEADER, extraButtons, extraOfCode, extrasHint, isButtonOf, isGammaAdmin, isMainDeck, madeExtras, startExtra, type ExtraKind } from "./extras";
+import { ALL_EXTRA_KINDS, GAMMA_HEADER, extraButtons, extraOfCode, extrasHint, isButtonOf, isGammaAdmin, isMainDeck, madeExtras, startExtra, BALE_SURVEY_URL, type ExtraKind } from "./extras";
 import { buildDeckPdf, cachedPdf } from "./pdf";
 import { googleSlidesEnabled, hitLimit } from "./auth";
 import { appPushCommand } from "./push";
@@ -481,6 +481,8 @@ async function handleCallback(env: Env, cq: any) {
   }
   if (act === "fb") { // دکمه‌ی «ارسال نظر» زیر ارائه: پیام متنی بعدی کاربر برای مدیر فرستاده می‌شود
     await tg(env, "answerCallbackQuery", { callback_query_id: cq.id }).catch(() => {});
+    if (isBaleId(userId)) // دکمه‌ی پیام‌های قدیمی بله: به‌جای فرم خودمان، ربات نظرسنجی (نظر در بله ثبت می‌شود)
+      return await sendMessage(env, chatId, "💬 نظرت را از دکمه‌ی زیر در بله ثبت کن. ممنون! 🙏", kb([[{ text: "💬 ارسال نظر", url: BALE_SURVEY_URL }]]));
     const survey = a === "p"; // fb:p = دکمه‌ی نظرسنجی پایان پلن (plan-feedback.ts)؛ پیامش کپشن ارائه ندارد
     const title = survey ? "نظرسنجی پایان پلن" : String(cq.message?.caption ?? "").split("\n")[0].replace(/^✅\s*/, "").slice(0, 120);
     await env.KV.put(fbKey(userId), title || "-", { expirationTtl: 600 });
