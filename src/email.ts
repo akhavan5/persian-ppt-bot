@@ -23,12 +23,15 @@ export interface EmailMsg {
 export const siteOf = (env: Env) => (env.SITE_URL || "https://pptsaz.ir").replace(/\/+$/, "");
 export const emailEnabled = (env: Env) => !!env.RESEND_API_KEY?.trim() || !!env.BREVO_API_KEY?.trim();
 
-/** فرستنده: EMAIL_FROM (مثل «پاورپوینت‌ساز فارسی <info@pptsaz.ir>»)؛ پیش‌فرض info@ روی دامنه‌ی سایت */
+/** نشانی پیش‌فرض فرستنده و دریافت پاسخ؛ متغیرهای EMAIL_FROM / EMAIL_REPLY_TO فقط اگر تنظیم شوند جایگزین می‌شوند */
+export const DEFAULT_EMAIL = "info@pptsaz.ir";
+const replyTo = (env: Env) => env.EMAIL_REPLY_TO?.trim() || DEFAULT_EMAIL;
+
+/** فرستنده: EMAIL_FROM (مثل «پاورپوینت‌ساز فارسی <info@pptsaz.ir>»)؛ پیش‌فرض DEFAULT_EMAIL */
 function fromAddress(env: Env): string {
-  const f = env.EMAIL_FROM?.trim();
+  const f = env.EMAIL_FROM?.trim() || DEFAULT_EMAIL;
   // فقط نشانی خالی (مثل info@pptsaz.ir) ⇒ در صندوق کاربر «info» نشان داده می‌شود؛ نام برند را جلویش می‌گذاریم
-  if (f) return /^[^<>\s@]+@[^<>\s@]+$/.test(f) ? `${BRAND} <${f}>` : f;
-  return `${BRAND} <info@${new URL(siteOf(env)).hostname}>`;
+  return /^[^<>\s@]+@[^<>\s@]+$/.test(f) ? `${BRAND} <${f}>` : f;
 }
 
 const BREVO_BLOCK_KEY = "mail:brevo-block";
@@ -51,7 +54,7 @@ async function viaResend(env: Env, m: EmailMsg): Promise<Sent> {
         subject: m.subject,
         html: m.html,
         text: m.text,
-        ...(env.EMAIL_REPLY_TO?.trim() ? { reply_to: env.EMAIL_REPLY_TO.trim() } : {}),
+        reply_to: replyTo(env),
         ...(m.tag ? { tags: [{ name: "type", value: m.tag }] } : {}),
         ...(m.attachments?.length ? { attachments: m.attachments } : {}),
       }),
@@ -84,7 +87,7 @@ async function viaBrevo(env: Env, m: EmailMsg): Promise<Sent> {
         subject: m.subject,
         htmlContent: m.html,
         textContent: m.text,
-        ...(env.EMAIL_REPLY_TO?.trim() ? { replyTo: { email: env.EMAIL_REPLY_TO.trim() } } : {}),
+        replyTo: { email: replyTo(env) },
         ...(m.tag ? { tags: [m.tag] } : {}),
         ...(m.attachments?.length ? { attachment: m.attachments.map((a) => ({ name: a.filename, content: a.content })) } : {}),
       }),
