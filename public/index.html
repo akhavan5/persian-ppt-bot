@@ -1222,8 +1222,27 @@ function otpReset() {
   show($("#otpStep1"), true); show($("#otpStep2"), false);
   $("#authSubmit").textContent = "ارسال کد"; $("#authSubmit").disabled = false;
 }
+// مرحله‌ی «وارد کردن کد» تا پایان اعتبار کد (۵ دقیقه، OTP_TTL) روی دستگاه می‌ماند؛ با بستن پنجره یا رفتن از صفحه دوباره کد فرستاده نمی‌شود
+const AUTH_DRAFT = "pptsaz.authOtp";
+function authDraftSave() { try { localStorage.setItem(AUTH_DRAFT, JSON.stringify({ id: otpMobile, kind: otpKind, at: Date.now(), sent: $("#otpSent").textContent })); } catch {} }
+function authDraftClear() { try { localStorage.removeItem(AUTH_DRAFT); } catch {} }
+function authDraftRestore() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(AUTH_DRAFT) || "null"); } catch {}
+  if (!d || !d.id || !(Date.now() - d.at < 300000)) { authDraftClear(); return; }
+  otpMobile = d.id; otpKind = d.kind;
+  showCodeStep(d.sent, Math.max(0, 60 - Math.floor((Date.now() - d.at) / 1000)));
+}
+function showCodeStep(sent, wait) {
+  show($("#otpStep1"), false); show($("#otpStep2"), true);
+  $("#otpSent").textContent = sent;
+  $("#fCodeLbl").textContent = otpKind === "email" ? "کد ۶ رقمی ایمیل‌شده" : "کد ۶ رقمی پیامک‌شده";
+  $("#authSubmit").textContent = "ورود";
+  countdown($("#otpResend"), wait, "ارسال دوباره");
+  if (otpKind === "mobile") listenWebOtp($("#fCode"), submitOtpForm);
+}
 function openAuth(m, note = "", err = "") {
-  otpReset(); show($("#authMsg"), false);
+  otpReset(); authDraftRestore(); show($("#authMsg"), false);
   const n = $("#authNote"); n.textContent = note; show(n, !!note);
   if (err) { const msg = $("#authMsg"); msg.textContent = err; show(msg, true); }
   if (!$("#authDlg").open) $("#authDlg").showModal();
@@ -1325,14 +1344,12 @@ $("#otpForm").addEventListener("submit", async (ev) => {
       if (p.error) throw new Error(p.error);
       const sr = await sendCode(p.id);
       otpMobile = p.id; otpKind = p.kind;
-      show($("#otpStep1"), false); show($("#otpStep2"), true);
-      $("#otpSent").textContent = p.kind === "email" ? `کد ۶ رقمی به ایمیل ${p.id} فرستاده شد؛ پوشه‌ی هرزنامه (اسپم) را هم نگاه کن.` : `کد ۶ رقمی به ${fa(p.id)} ${sentVia(sr)}.`;
-      $("#fCodeLbl").textContent = p.kind === "email" ? "کد ۶ رقمی ایمیل‌شده" : "کد ۶ رقمی پیامک‌شده";
-      btn.textContent = "ورود"; countdown($("#otpResend"), 60, "ارسال دوباره"); $("#fCode").focus();
-      if (p.kind === "mobile") listenWebOtp($("#fCode"), submitOtpForm);
+      showCodeStep(p.kind === "email" ? `کد ۶ رقمی به ایمیل ${p.id} فرستاده شد؛ پوشه‌ی هرزنامه (اسپم) را هم نگاه کن.` : `کد ۶ رقمی به ${fa(p.id)} ${sentVia(sr)}.`, 60);
+      authDraftSave(); $("#fCode").focus();
     } else {
       stopWebOtp();
       const r = await api("/api/auth/otp/verify", { method: "POST", body: { ...idBody(otpMobile), code: $("#fCode").value } });
+      authDraftClear();
       if (r.created) toast("حساب ساخته شد؛ خوش آمدی 🎉");
       await boot();
     }
@@ -1342,11 +1359,11 @@ $("#otpForm").addEventListener("submit", async (ev) => {
 $("#otpResend").onclick = (ev) => {
   const msg = $("#authMsg"); show(msg, false);
   return busy(ev.currentTarget, "در حال ارسال…", async () => {
-    try { const sr = await sendCode(otpMobile); if (otpKind === "mobile") listenWebOtp($("#fCode"), submitOtpForm); countdown($("#otpResend"), 60, "ارسال دوباره"); toast(sr && sr.bale ? "کد دوباره ارسال شد (بله هم)" : "کد دوباره ارسال شد"); }
+    try { const sr = await sendCode(otpMobile); authDraftSave(); if (otpKind === "mobile") listenWebOtp($("#fCode"), submitOtpForm); countdown($("#otpResend"), 60, "ارسال دوباره"); toast(sr && sr.bale ? "کد دوباره ارسال شد (بله هم)" : "کد دوباره ارسال شد"); }
     catch (e) { msg.textContent = e.message; show(msg, true); }
   });
 };
-$("#otpEdit").onclick = otpReset;
+$("#otpEdit").onclick = () => { authDraftClear(); otpReset(); };
 
 // ---------- پروفایل ----------
 // پیش‌نویس تایید: بعد از «ارسال کد» مقدار (ایمیل/شماره) و مرحله‌ی کد روی دستگاه می‌ماند؛ اگر کاربر برای گرفتن کد پنجره/تب را ببندد یا از صفحه برود،
