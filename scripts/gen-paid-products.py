@@ -582,6 +582,18 @@ def render(slug: str, d: dict) -> str:
     sub_html = ('<section class="card" id="uses"><h2>کاربردهای تخصصی این ابزار</h2><ul>' + "".join(f'<li><a href="/{u}">{esc(t)}</a>: {esc(b)}</li>' for u, t, b in sub) + "</ul></section>\n") if sub else ""
     foot_products = "".join(f'<a href="/{s}">{nm}</a>' for s, nm, _ in PRODUCTS)
 
+    hero_h = f'<section class="hero"><h1><em>{esc(d["h1"])}</em></h1>'
+    intro = f'<p class="lead">{esc(d["lead"])}</p>\n<ul class="badges" aria-label="ویژگی‌ها">{badges}</ul>'
+    quick = f'<p class="quick"><strong>پاسخ کوتاه:</strong> {esc(d["quick"])}</p>'
+    noscript = f'<noscript><p>برای اجرای ابزار جاوااسکریپت لازم است. <a href="/?login=tool&amp;next=/{slug}">ورود / ثبت‌نام</a></p></noscript>'
+    price = f'<p class="muted" style="margin:0 0 6px">{esc(PRICE)} <a href="{c2u}" rel="noopener">{esc(c2t)}</a></p>'
+    box = f'<div id="tool-root" data-tool="{d["tool"]}"><div class="card" style="text-align:center"><p style="margin:0">در حال بارگذاری ابزار…</p>{noscript}</div></div>'
+    if d["tool"] == "search":  # مثل موتورهای جستجو: عنوان، کادر جستجو، بعد توضیحات
+        top = f'{hero_h}</section>\n<section id="tool">{box}</section>\n<section class="hero">{intro}</section>\n{quick}\n{price}'
+    else:
+        top = (f'{hero_h}{intro}</section>\n{quick}\n<section id="tool"><h2 style="margin:0 0 8px;font-size:1.15rem">'
+               f'{esc(d["name"])}؛ همین‌جا امتحان کن</h2>{box}{price}</section>')
+
     return f"""<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
@@ -615,10 +627,7 @@ gtag('js',new Date());gtag('config','G-7W4KTFJGE9');
 <main class="wrap">
 <nav class="crumb" aria-label="مسیر"><a href="/">پاورپوینت‌ساز</a> › {esc(d["name"])}</nav>
 <nav class="pnav" aria-label="ابزارهای هوشمند">{pnav}</nav>
-<section class="hero"><h1><em>{esc(d["h1"])}</em></h1><p class="lead">{esc(d["lead"])}</p>
-<ul class="badges" aria-label="ویژگی‌ها">{badges}</ul></section>
-<p class="quick"><strong>پاسخ کوتاه:</strong> {esc(d["quick"])}</p>
-<section id="tool"><h2 style="margin:0 0 8px;font-size:1.15rem">{esc(d["name"])}؛ همین‌جا امتحان کن</h2><div id="tool-root" data-tool="{d["tool"]}"><div class="card" style="text-align:center"><p style="margin:0">در حال بارگذاری ابزار…</p><noscript><p>برای اجرای ابزار جاوااسکریپت لازم است. <a href="/?login=tool&amp;next=/{slug}">ورود / ثبت‌نام</a></p></noscript></div></div><p class="muted" style="margin:0 0 6px">{esc(PRICE)} <a href="{c2u}" rel="noopener">{esc(c2t)}</a></p></section>
+{top}
 <nav class="toc" aria-label="فهرست این صفحه">{toc}{toc_sub}<a href="#how">چطور استفاده کنم؟</a><a href="#pricing">قیمت</a><a href="#faq">پرسش‌های متداول</a></nav>
 {secs}{sub_html}<section class="card" id="how"><h2>چطور استفاده کنم؟</h2><ol>{steps}</ol></section>
 <section class="card"><h2>امکانات و مشخصات</h2><div class="tablewrap"><table><thead><tr><th>امکان</th><th>توضیح</th></tr></thead><tbody>

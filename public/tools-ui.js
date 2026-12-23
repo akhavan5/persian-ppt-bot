@@ -112,6 +112,12 @@
 
     function draw() {
       box.textContent = "";
+      if (opts.only === "search") { // صفحه‌ی موتور جستجو: ظاهر موتور جستجو به‌جای کارت ابزار
+        head.style.display = "none";
+        var st1 = (S.info.tools || []).filter(function (x) { return x.id === "search"; })[0];
+        if (st1) box.appendChild(searchPage(st1));
+        return;
+      }
       (S.info.tools || []).forEach(function (t) {
         if (opts.only && t.id !== opts.only) return; // صفحه‌ی اختصاصی هر ابزار (tool-embed.js): فقط همان یک ابزار
         var d = t.id === "search" ? searchCard(t) : t.id === "tts" ? ttsCard(t) : t.id === "ocr" ? ocrCard(t) : t.id === "img" ? imgCard(t) : t.id === "pdf" ? pdfCard(t) : sttCard(t);
@@ -631,7 +637,7 @@
       body.appendChild(el("div", "muted", "هر پرسش یک پردازش است. پاسخ را هوش مصنوعی از منابع وب می‌نویسد؛ نکته‌های مهم را از خود منبع بررسی کن."));
 
       var go = el("button", "btn", "جستجو — ۱/۲ اعتبار"); go.style.marginTop = "14px";
-      go.disabled = Q.busy || Q.q.trim().length < 2; go.onclick = startSearch;
+      go.disabled = Q.busy || Q.q.trim().length < 2; go.onclick = function () { startSearch(); };
       var gr = el("div", "row"); gr.appendChild(go);
       if (live) {
         var nw = el("button", "btn ghost sm", "🆕 گفتگوی تازه"); nw.disabled = Q.busy; nw.style.marginTop = "14px";
@@ -652,10 +658,11 @@
       return d;
     }
 
-    async function startSearch() { if (guestGate()) return;
-      var Q = S.s; var question = Q.q.trim(); if (Q.busy || question.length < 2) return;
-      var follow = Q.turns.length > 0;
-      Q.busy = true; Q.err = null; draw();
+    // o.q = متن پرسش؛ o.fresh = جستجوی تازه (کادر بالای صفحه‌ی موتور جستجو)، وگرنه در ادامه‌ی گفتگو
+    async function startSearch(o) { o = o || {}; if (o.q != null) Q0(o.q); if (guestGate()) return;
+      var Q = S.s; var question = String(o.q != null ? o.q : Q.q).trim(); if (Q.busy || question.length < 2) return;
+      var follow = !o.fresh && Q.turns.length > 0;
+      Q.busy = true; Q.err = null; Q.asked = question; Q.tab = "all"; draw();
       try {
         var r = await req("/api/tools/search", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ q: question, follow: follow }) });
         var d = await r.json().catch(function () { return {}; });
@@ -667,7 +674,7 @@
             var jr = await req("/api/tools/job/" + encodeURIComponent(d.jobId), { headers: { accept: "application/json" } });
             var j = await jr.json().catch(function () { return {}; });
             if (!jr.ok) { Q.err = { m: j.error || "پیگیری کار ناموفق بود." }; break; }
-            if (j.state === "done") { Q.err = null; Q.turns.push(j); Q.note = j.note || ""; Q.q = ""; break; }
+            if (j.state === "done") { Q.err = null; if (!follow) Q.turns = []; Q.turns.push(j); Q.note = j.note || ""; Q.q = ""; Q.top = j.question; Q.f = ""; break; }
             if (j.state === "error") { Q.err = { m: j.message }; break; }
           }
         }
@@ -675,6 +682,132 @@
       Q.busy = false;
       try { var ri = await req("/api/tools", { headers: { accept: "application/json" } }); if (ri.ok) { S.info = await ri.json(); showBalance(); } } catch (e) {}
       draw();
+    }
+
+    function Q0(v) { S.s.q = String(v); } // برای ماندن پرسش مهمان پس از ورود
+
+    /* ---------- صفحه‌ی موتور جستجو (فقط /smart-search) ---------- */
+    var SP_CSS =
+      ".sp{max-width:720px;margin:0 auto}" +
+      ".pt .sp button,.sp button{box-shadow:none}.sp-tabs button{border-radius:0}.sp-chips button{font-weight:400}" +
+      ".sp-bar{display:flex;align-items:center;gap:6px;background:var(--card,#fff);border:1px solid var(--line,#dfe3e8);border-radius:999px;padding:5px 6px 5px 6px;padding-inline-start:18px;box-shadow:0 2px 10px rgba(32,33,36,.1)}" +
+      ".sp-bar:focus-within{box-shadow:0 4px 18px rgba(32,33,36,.18);border-color:transparent}" +
+      ".pt .sp-bar input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:16px;color:inherit;padding:8px 0}" +
+      ".sp-bar input::-webkit-search-cancel-button{-webkit-appearance:none}" +
+      ".sp-x,.sp-go{border:0;cursor:pointer;border-radius:50%;width:40px;height:40px;flex:none;display:grid;place-items:center;background:transparent;color:var(--hint,#6b7a8a)}" +
+      ".sp-go{background:var(--ptb);color:var(--btn-fg,#fff)}.sp-go[disabled]{opacity:.55;cursor:default}" +
+      ".sp-meta{text-align:center;font-size:.8rem;color:var(--hint,#6b7a8a);margin:8px 0}" +
+      ".sp-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px 0}" +
+      ".sp-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line,#e3e8ee);margin:14px 0}" +
+      ".sp-tabs button{border:0;background:none;font:inherit;color:var(--hint,#6b7a8a);padding:8px 14px;cursor:pointer;border-bottom:3px solid transparent}" +
+      ".sp-tabs button[aria-selected=true]{color:var(--ptb);border-bottom-color:var(--ptb);font-weight:700}" +
+      ".sp-ans{background:var(--card,#fff);border:1px solid var(--line,#e3e8ee);border-radius:16px;padding:16px;margin-bottom:18px}" +
+      ".sp-ans .t{white-space:pre-wrap;overflow-wrap:anywhere;line-height:2}" +
+      ".sp-strip{display:flex;gap:8px;overflow-x:auto;margin-bottom:18px;padding-bottom:4px}.sp-strip a{flex:0 0 140px}" +
+      ".sp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}" +
+      ".sp-strip img,.sp-grid img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;display:block;background:var(--sec,#f1f3f6)}" +
+      ".sp-cap{font-size:.76rem;color:var(--hint,#6b7a8a);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".sp-res{margin-bottom:20px}.sp-site{display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--hint,#6b7a8a)}" +
+      ".sp-ico{width:26px;height:26px;border-radius:50%;background:var(--sec,#f1f3f6);border:1px solid var(--line,#e3e8ee);display:grid;place-items:center;font-weight:700;text-transform:uppercase}" +
+      ".sp-res a{display:block;color:var(--ptb);font-size:1.08rem;text-decoration:none;margin:2px 0;overflow-wrap:anywhere}.sp-res a:hover{text-decoration:underline}" +
+      ".sp-res p{margin:0;font-size:.87rem;color:var(--hint,#5f6b7a);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}" +
+      ".sp-sk{height:14px;border-radius:8px;background:var(--line,#e3e8ee);margin:12px 0;animation:spsk 1.1s ease-in-out infinite alternate}@keyframes spsk{to{opacity:.4}}";
+    var ICON_SEARCH = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>';
+    var SAMPLES = ["تازه‌ترین دستاوردهای هوش مصنوعی", "بهترین روش یادگیری زبان در خانه", "تفاوت انرژی خورشیدی و بادی", "چطور یک ارائه‌ی خوب بدهم؟"];
+
+    function searchBar(t, value, placeholder, busy, onInput, onGo) {
+      var bar = el("div", "sp-bar"); bar.setAttribute("role", "search");
+      var inp = document.createElement("input"); inp.type = "search"; inp.value = value; inp.maxLength = t.maxChars; inp.dir = value ? "auto" : "rtl";
+      inp.placeholder = placeholder; inp.disabled = busy; inp.enterKeyHint = "search"; inp.autocomplete = "off"; inp.setAttribute("aria-label", placeholder);
+      var clr = el("button", "sp-x", "✕"); clr.type = "button"; clr.setAttribute("aria-label", "پاک‌کردن"); clr.style.visibility = value ? "visible" : "hidden";
+      var go = el("button", "sp-go"); go.type = "button"; go.innerHTML = ICON_SEARCH; go.setAttribute("aria-label", "جستجو"); go.disabled = busy || value.trim().length < 2;
+      inp.oninput = function () { inp.dir = inp.value ? "auto" : "rtl"; onInput(inp.value); clr.style.visibility = inp.value ? "visible" : "hidden"; go.disabled = inp.value.trim().length < 2; };
+      inp.onkeydown = function (e) { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); inp.blur(); onGo(inp.value); } };
+      clr.onclick = function () { inp.value = ""; inp.oninput(); inp.focus(); };
+      go.onclick = function () { onGo(inp.value); };
+      bar.appendChild(inp); bar.appendChild(clr); bar.appendChild(go);
+      return bar;
+    }
+    function thumbs(cls, images) {
+      var wrap = el("div", cls);
+      images.forEach(function (m) {
+        var a = el("a"); a.href = m.page; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.title = m.title || "";
+        var im = document.createElement("img"); im.src = m.thumb; im.alt = m.title || ""; im.loading = "lazy"; im.referrerPolicy = "no-referrer";
+        im.onerror = function () { a.remove(); };
+        a.appendChild(im); if (cls === "sp-grid") a.appendChild(el("div", "sp-cap", m.title || ""));
+        wrap.appendChild(a);
+      });
+      return wrap;
+    }
+
+    function searchPage(t) {
+      if (!document.getElementById("spCss")) { var st = document.createElement("style"); st.id = "spCss"; st.textContent = SP_CSS; document.head.appendChild(st); }
+      var Q = S.s, page = el("div", "sp");
+      if (!t.enabled) { page.appendChild(el("div", "err", "این ابزار فعلاً فعال نیست.")); return page; }
+      var last = Q.turns[Q.turns.length - 1];
+      if (Q.top == null) Q.top = Q.q;
+      page.appendChild(searchBar(t, Q.top, "جستجو کن یا سؤالت را بپرس…", Q.busy, function (v) { Q.top = v; Q.q = v; }, function (v) { Q.top = v; startSearch({ q: v, fresh: true }); }));
+      var i = S.info;
+      page.appendChild(el("div", "sp-meta", (i.guest ? "برای جستجو وارد شو؛ جستجوی اول رایگان است." : "هر جستجو ۱/۲ اعتبار · " + (i.unlimited ? "اعتبار نامحدود" : "اعتبار: " + fa(i.credits))) + (Q.note && last ? " · " + Q.note : "")));
+
+      if (Q.err && !Q.busy) {
+        var er = el("div", "err", Q.err.m); er.style.textAlign = "center"; page.appendChild(er);
+        if (Q.err.noCredit && opts.onNeedCredit) { var nb = el("button", "btn sm", "خرید اعتبار"); nb.style.cssText = "display:block;margin:8px auto"; nb.onclick = opts.onNeedCredit; page.appendChild(nb); }
+      }
+      if (Q.busy) {
+        var wait = el("div"); wait.setAttribute("aria-live", "polite");
+        wait.appendChild(el("div", "sp-meta", "در حال جستجوی «" + Q.asked + "» در وب… (تا یک دقیقه)"));
+        [40, 100, 92, 96, 60].forEach(function (w) { var s = el("div", "sp-sk"); s.style.width = w + "%"; wait.appendChild(s); });
+        page.appendChild(wait);
+        return page;
+      }
+      if (!last) {
+        var chips = el("div", "sp-chips");
+        SAMPLES.forEach(function (x) { var c = el("button", "chip", "🔎 " + x); c.type = "button"; c.onclick = function () { Q.top = x; startSearch({ q: x, fresh: true }); }; chips.appendChild(c); });
+        page.appendChild(chips);
+        return page;
+      }
+
+      var images = (last.images || []).filter(function (m) { return /^https:\/\//i.test(m.thumb || "") && safeHttp(m.page); });
+      var sources = (last.sources || []).filter(function (s) { return safeHttp(s.url); });
+      var tabs = el("div", "sp-tabs"); tabs.setAttribute("role", "tablist");
+      var list = [["all", "همه"]]; if (images.length) list.push(["img", "عکس‌ها"]); if (sources.length) list.push(["src", "منابع"]);
+      var tab = list.some(function (x) { return x[0] === Q.tab; }) ? Q.tab : "all";
+      list.forEach(function (x) { var b = el("button", null, x[1]); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", x[0] === tab); b.onclick = function () { Q.tab = x[0]; draw(); }; tabs.appendChild(b); });
+      page.appendChild(tabs);
+
+      function results() {
+        sources.forEach(function (s) {
+          var r = el("div", "sp-res"), site = el("div", "sp-site");
+          site.appendChild(el("span", "sp-ico", String(s.domain || "?").charAt(0)));
+          var dm = el("span", null, s.domain); dm.dir = "ltr"; site.appendChild(dm); r.appendChild(site);
+          var a = el("a", null, s.title || s.domain); a.href = s.url; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.dir = "auto"; r.appendChild(a);
+          if (s.snippet) { var p = el("p", null, s.snippet); p.dir = "auto"; r.appendChild(p); }
+          page.appendChild(r);
+        });
+      }
+      if (tab === "img") page.appendChild(thumbs("sp-grid", images));
+      else if (tab === "src") results();
+      else {
+        Q.turns.forEach(function (r) {
+          var card = el("div", "sp-ans");
+          card.appendChild(el("div", "lbl", Q.turns.length > 1 ? "❓ " + r.question : "✨ پاسخ هوش مصنوعی"));
+          var tx = el("div", "t", String(r.answer).replace(/\*\*/g, "")); tx.dir = "auto"; card.appendChild(tx);
+          var row = el("div", "row"); row.style.marginTop = "10px";
+          var cp = el("button", "chip", "📋 کپی");
+          cp.onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(searchAsText(r)) : Promise.reject()).then(function () { toast("کپی شد"); }, function () { toast("کپی ممکن نشد؛ متن را دستی انتخاب کن."); }); };
+          var dl = el("button", "chip", dlLabel("⬇️ دانلود txt"));
+          dl.onclick = function () { var full = searchAsText(r); saveFile({ kind: "text", name: "search.txt", text: full }, function () { anchorSave(URL.createObjectURL(new Blob(["\ufeff" + full], { type: "text/plain;charset=utf-8" })), "search.txt", true); }); };
+          row.appendChild(cp); row.appendChild(dl); card.appendChild(row);
+          page.appendChild(card);
+        });
+        var follow = searchBar(t, Q.f || "", "پرسش دنباله‌دار در همین موضوع…", false, function (v) { Q.f = v; }, function (v) { startSearch({ q: v }); });
+        follow.style.marginBottom = "22px"; page.appendChild(follow);
+        if (images.length) page.appendChild(thumbs("sp-strip", images));
+        results();
+        page.appendChild(el("div", "sp-meta", "پاسخ را هوش مصنوعی از منابع وب می‌نویسد؛ نکته‌های مهم را از خود منبع بررسی کن."));
+      }
+      return page;
     }
 
     /* ---------- ابزار «چت با PDF» (سرویس PDF) ---------- */
