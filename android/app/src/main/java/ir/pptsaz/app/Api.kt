@@ -244,7 +244,8 @@ object Api {
     class Poster(val id: String, val title: String, val w: Int, val h: Int, val fields: List<PosterField>)
     class ToolsInfo(val enabled: Boolean, val perCredit: Int, val runsLeft: Int, val credits: Int, val unlimited: Boolean, val maxBytes: Long, val ttsEnabled: Boolean = false, val ttsMax: Int = 3000, val ocrEnabled: Boolean = false, val imgEnabled: Boolean = false, val imgMax: Int = 600,
         val imgEdit: Boolean = false, val imgPoster: Boolean = false, val posterTextMax: Int = 60, val editPresets: List<Pair<String, String>> = emptyList(), val posters: List<Poster> = emptyList(),
-        val pdfEnabled: Boolean = false, val pdfMax: Int = 500, val pdfMaxPages: Int = 400, val pdfPresets: List<Pair<String, String>> = emptyList())
+        val pdfEnabled: Boolean = false, val pdfMax: Int = 500, val pdfMaxPages: Int = 400, val pdfPresets: List<Pair<String, String>> = emptyList(),
+        val searchEnabled: Boolean = false, val searchMax: Int = 400)
     /** گزینه‌های کاربر: زمان‌بندی، تفکیک گوینده، خلاصه‌ی هوشمند، واژگان تخصصی (با کاما جدا) */
     class SttOpts(val timestamps: Boolean, val speakers: Boolean, val summary: Boolean, val terms: String)
     /** بند زمان‌بندی‌شده (ثانیه) برای ساخت زیرنویس SRT */
@@ -272,7 +273,8 @@ object Api {
             } } ?: emptyList(),
             pdfEnabled = tool("pdf")?.optBoolean("enabled", false) ?: false, pdfMax = tool("pdf")?.optInt("maxChars", 500) ?: 500,
             pdfMaxPages = tool("pdf")?.optInt("maxPages", 400) ?: 400,
-            pdfPresets = tool("pdf")?.optJSONArray("presets")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("title") to it.optString("prompt") } } ?: emptyList())
+            pdfPresets = tool("pdf")?.optJSONArray("presets")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("title") to it.optString("prompt") } } ?: emptyList(),
+            searchEnabled = tool("search")?.optBoolean("enabled", false) ?: false, searchMax = tool("search")?.optInt("maxChars", 400) ?: 400)
     }
 
     /** صدا ← متن. kind: "stt" (ویس/فایل) یا "meeting" (پیاده‌سازی جلسه)؛ lang: fa | en | auto. سرور کار را در پس‌زمینه انجام می‌دهد و اینجا پیگیری می‌شود. */
@@ -367,6 +369,46 @@ object Api {
         val rows = if (rowsJ == null) emptyList() else (0 until rowsJ.length()).map { strs(rowsJ.optJSONArray(it)) }
         val xlsx = fetchBytes(f.optString("fileUrl"))
         return OcrResult(f.optString("text"), f.optInt("pages", 1), strs(tb.optJSONArray("headers")), rows, tb.optInt("count"), xlsx, f.optString("note"))
+    }
+
+    class SearchSource(val title: String, val url: String, val domain: String)
+    /** یک پرسش و پاسخ موتور جستجو؛ sources = منابع وب */
+    class SearchImage(val thumb: String, val page: String, val title: String)
+    class SearchResult(val question: String, val answer: String, val sources: List<SearchSource>, val note: String, val images: List<SearchImage> = emptyList())
+
+    /** دریافت تصویر بیرونیِ نتیجه‌ی جستجو؛ کلاینت جدا و بدون کوکی تا نشست کاربر به سایت دیگری نرود. null = ناموفق */
+    suspend fun remoteImage(url: String): ByteArray? = withContext(Dispatchers.IO) {
+        if (!url.startsWith("https://")) return@withContext null
+        try {
+            imageClient.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use { r ->
+                val body = r.body
+                if (!r.isSuccessful || body == null || body.contentLength() > 5_000_000) null else body.bytes().takeIf { it.size <= 5_000_000 }
+            }
+        } catch (_: Exception) { null }
+    }
+    private val imageClient by lazy { OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build() }
+
+    /** موتور جستجوی هوشمند. follow = پرسش بعدی همان گفتگو. سرور در پس‌زمینه کار می‌کند؛ اینجا پیگیری می‌شود. */
+    suspend fun searchRun(question: String, follow: Boolean): SearchResult {
+        val j = call("POST", "/api/tools/search", JSONObject().put("q", question.trim()).put("follow", follow))
+        val id = j.optString("jobId")
+        if (id.isEmpty()) throw ApiException("جستجو انجام نشد.")
+        val t0 = System.currentTimeMillis()
+        repeat(120) {
+            delay(pollDelayMs(System.currentTimeMillis() - t0))
+            val s = call("GET", "/api/tools/job/" + Uri.encode(id))
+            when (s.optString("state")) {
+                "done" -> {
+                    val arr = s.optJSONArray("sources")
+                    val src = if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { SearchSource(it.optString("title"), it.optString("url"), it.optString("domain")) }
+                    val ia = s.optJSONArray("images")
+                    val images = if (ia == null) emptyList() else (0 until ia.length()).mapNotNull { ia.optJSONObject(it) }.map { SearchImage(it.optString("thumb"), it.optString("page"), it.optString("title")) }
+                    return SearchResult(s.optString("question"), s.optString("answer"), src, s.optString("note"), images)
+                }
+                "error" -> throw ApiException(s.optString("message").ifEmpty { "جستجو انجام نشد." })
+            }
+        }
+        throw ApiException("جستجو بیش از حد طول کشید. اگر نتیجه‌ای نرسید، اعتبارت برمی‌گردد؛ دوباره تلاش کن.")
     }
 
     /** یک پرسش و پاسخ از PDF؛ pages = شماره‌ی صفحه‌های مرتبط، turn = شماره‌ی پرسش در نشست */

@@ -3,6 +3,7 @@
  *   tool="stt": صدا به متن (Deepgram)  — ورودی: فایل صوتی
  *   tool="tts": متن به صدا (Gemini)    — ورودی: متن؛ خروجی: فایل MP3/WAV در FILES
  *   tool="pdf": چت با PDF (با کلید چرخشی) — ورودی: PDF + پرسش؛ خروجی: پاسخ متنی با ارجاع به صفحه‌ها
+ *   tool="search": موتور جستجو (Exa) — ورودی: پرسش؛ خروجی: پاسخ متنی با منابع
  * هم سایت/اپ/Mini App (src="web": نتیجه با GET /api/tools/job/<id> خوانده می‌شود)
  * و هم ربات‌ها (src="bot": نتیجه در همان چت فرستاده می‌شود) از همین کلاس استفاده می‌کنند.
  *
@@ -18,13 +19,14 @@ import { withStore } from "./store";
 import { saveFile } from "./files";
 import { fileNameWithSite } from "./deck-service";
 import { OCR_MODES, XLSX_MIME, refundToolRun, runEdit, runImg, PDF_PRESETS, runOcr, runPdfChat, runPoster, runStt, runTts, runsNote, toolAudioKey, toolBlobKey, toolFileKey, type ImgOpts, type OcrMode, type OcrOpts, type Segment, type SttKind, type ToolOpts, type TtsOpts } from "./tools";
-import type { Platform, Uid } from "./settings";
+import { botPlatform, type Platform, type Uid } from "./settings";
+import { runSearch, searchAsText, type SearchImage, type SearchSource } from "./search";
 import { sendWebPush } from "./webpush";
 import { notifyOtherChannels } from "./notify-done";
 
 export interface ToolsParams {
   /** پیش‌فرض stt (برای کارهای قدیمی) */
-  tool?: "stt" | "tts" | "ocr" | "img" | "pdf";
+  tool?: "stt" | "tts" | "ocr" | "img" | "pdf" | "search";
   src: "web" | "bot";
   uid: Uid;
   jobId: string;
@@ -47,6 +49,9 @@ export interface ToolsParams {
   // pdf
   /** follow=true: پرسش بعدیِ نشست (PDF دوباره آپلود نمی‌شود) */
   pdf?: { q: string; follow?: boolean; url?: string };
+  // search
+  /** policy: پلتفرم دارای سیاست محتوایی برای درخواست‌های وب/Mini App (ربات از روی chatId تشخیص داده می‌شود) */
+  search?: { q: string; follow?: boolean; policy?: Platform };
   // img
   img?: {
     /** پیش‌فرض gen: توضیح ← عکس؛ poster: قالب + متن فارسی؛ edit: ویرایش عکس ورودی */
@@ -69,7 +74,8 @@ export type ToolsOut =
   | { ok: true; tool: "ocr"; mode: OcrMode; text: string; pages: number; table?: { headers: string[]; rows: string[][]; count: number; name: string; mime: string; bytes: number }; runsLeft: number; unlimited: boolean }
   | { ok: true; tool: "pdf"; question: string; answer: string; pages: number[]; turn: number; runsLeft: number; unlimited: boolean }
   | { ok: true; tool: "img"; prompt: string; file: { name: string; mime: string; bytes: number }; runsLeft: number; unlimited: boolean }
-  | { ok: false; error: string };
+  | { ok: true; tool: "search"; question: string; answer: string; sources: SearchSource[]; images: SearchImage[]; turn: number; runsLeft: number; unlimited: boolean }
+  | { ok: false; error: string; blocked?: boolean };
 
 /** متنی که در یک پیام جا می‌شود (سقف پیام تلگرام ۴۰۹۶ نویسه؛ HTML-escape هم کمی بزرگ‌ترش می‌کند) */
 const INLINE_MAX = 3000;
@@ -89,6 +95,24 @@ function durationFa(sec: number): string {
   return m ? `${fa(m)} دقیقه${s ? ` و ${fa(s)} ثانیه` : ""}` : `${fa(s)} ثانیه`;
 }
 
+/** تا ۳ عکس مرتبط با جستجو در چت (بهترین تلاش: عکس خراب/بزرگ رد می‌شود و پاسخ متنی سر جایش است) */
+async function sendSearchImages(env: Env, chatId: number, images: SearchImage[]): Promise<void> {
+  let sent = 0;
+  for (const im of images) {
+    if (sent >= 3) break;
+    try {
+      const r = await fetch(im.thumb, { headers: { "user-agent": "persian-ppt-bot/1.0 (+https://pptsaz.ir)" }, signal: AbortSignal.timeout(10_000) });
+      const mime = (r.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+      const len = Number(r.headers.get("content-length") ?? 0);
+      if (!r.ok || !/^image\/(jpeg|png)$/.test(mime) || len > 5 * 1024 * 1024) { await r.body?.cancel().catch(() => {}); continue; }
+      const data = new Uint8Array(await r.arrayBuffer());
+      if (!data.length || data.length > 5 * 1024 * 1024) continue;
+      await sendPhoto(env, chatId, data, `search-${sent + 1}.${mime === "image/png" ? "png" : "jpg"}`, `🖼 ${im.title}`.slice(0, 200), mime);
+      sent++;
+    } catch (e) { console.error("search image send", e instanceof Error ? e.message.slice(0, 160) : e); }
+  }
+}
+
 export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
   constructor(ctx: ExecutionContext, env: Env) { super(ctx, withStore(env)); }
 
@@ -102,6 +126,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     try {
       out = await step.do("run", { retries: { limit: 0, delay: "1 second" }, timeout: "12 minutes" }, async (): Promise<ToolsOut> => {
         if (tool === "tts") return await this.runTtsJob(p);
+        if (tool === "search") return await this.runSearchJob(p);
         if (tool === "img" && p.img?.kind !== "edit") return await this.runImgJob(p);
         if (tool === "pdf" && (p.pdf?.follow || p.pdf?.url)) return await this.runPdfJob(p, null); // پرسش بعدی یا لینک: فایلی لازم نیست
         let bytes: ArrayBuffer | null = null;
@@ -128,7 +153,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     }
 
     if (!out.ok) {
-      if (!alerted) { const failed = out; await step.do("alert-fail", () => alertToolError(this.env, tool, { user: String(p.uid), detail: `${tool} ${p.kind ?? p.ocr?.mode ?? p.img?.kind ?? ""} ${p.ext ?? p.ocr?.mime ?? ""}`, reason: failed.error })).catch(() => {}); }
+      if (!alerted && !out.blocked) { const failed = out; await step.do("alert-fail", () => alertToolError(this.env, tool, { user: String(p.uid), detail: `${tool} ${p.kind ?? p.ocr?.mode ?? p.img?.kind ?? ""} ${p.ext ?? p.ocr?.mime ?? ""}`, reason: failed.error })).catch(() => {}); }
       // پردازش برمی‌گردد (گام جدا ⇒ در بازپخش Workflow دوباره اجرا نمی‌شود)
       await step.do("refund", async () => { await refundToolRun(this.env, p.uid, { unlimited: p.unlimited, creditSpent: p.creditSpent, tool }); return true; }).catch((e) => { console.error("refund tool", e); return alertToolError(this.env, tool, { user: String(p.uid), detail: "refund", reason: e }); });
       if (!out.error.includes(NOT_CHARGED)) out = { ok: false, error: `${out.error} ${NOT_CHARGED}.` };
@@ -199,6 +224,8 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     } else if (out.tool === "pdf") {
       const refs = out.pages.length ? `\n\nصفحه‌های مرتبط: ${out.pages.map((n) => n.toLocaleString("fa-IR")).join("، ")}` : "";
       return out.answer.trim() ? await put("pdf", txt(`پرسش: ${out.question}\n\n${out.answer}${refs}`), "txt", "پاسخ PDF", short(out.question, 50) || "چت با PDF") : null;
+    } else if (out.tool === "search") {
+      return await put("search", txt(searchAsText(out)), "txt", "جستجو", short(out.question, 50) || "جستجو");
     } else if (out.tool === "ocr") {
       if (out.table) {
         const bytes = (await this.env.FILES.get(toolFileKey(String(p.uid), p.jobId), "arrayBuffer")) as ArrayBuffer | null;
@@ -218,6 +245,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     if (out.tool === "tts") return "🗣 صدا";
     if (out.tool === "img") return p.img?.kind === "poster" ? "🖼 پوستر" : p.img?.kind === "edit" ? "✏️ ویرایش عکس" : "🎨 عکس";
     if (out.tool === "pdf") return "📄 پاسخ PDF";
+    if (out.tool === "search") return "🔎 نتیجه‌ی جستجو";
     if (out.tool === "ocr") return out.table ? "📊 جدول اکسل" : "📷 متن عکس";
     return p.kind === "meeting" ? "👥 پیاده‌سازی جلسه" : "🎙 متن صدا";
   }
@@ -257,6 +285,15 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     const r = await runPdfChat(this.env, p.uid, bytes, p.pdf.q, p.pdf.url);
     if (!r.ok) return r;
     return { ok: true, tool: "pdf", question: r.question, answer: r.answer, pages: r.pages, turn: r.turn, runsLeft: p.runsLeft, unlimited: p.unlimited };
+  }
+
+  /** پرسش ← پاسخ و منابع (search.ts) */
+  private async runSearchJob(p: ToolsParams): Promise<ToolsOut> {
+    if (!p.search) return { ok: false, error: GENERIC };
+    const policyPlat = p.src === "bot" && p.chatId ? botPlatform(p.chatId) : p.search.policy;
+    const r = await runSearch(this.env, p.uid, p.search.q, { follow: p.search.follow, policyPlat });
+    if (!r.ok) return r;
+    return { ok: true, tool: "search", question: r.question, answer: r.answer, sources: r.sources, images: r.images, turn: r.turn, runsLeft: p.runsLeft, unlimited: p.unlimited };
   }
 
   /** عکس/PDF ← متن یا جدول؛ xlsx جدول در FILES می‌ماند (وب: GET /api/tools/file/<id>؛ ربات: در گام تحویل خوانده و فرستاده می‌شود) */
@@ -323,6 +360,29 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
       await editK(`✅ ${head}\nپاسخ بلند است؛ فایلش را پایین فرستادم.${refs}${hint}${note ? `\n\n${note}` : ""}`.slice(0, 4000));
       try { await sendDocument(env, chatId, new TextEncoder().encode("\uFEFF" + out.answer), "answer.txt", "📝 پاسخ کامل", pdfMarkup); }
       catch (e) { console.error("pdf doc send", e instanceof Error ? e.message.slice(0, 200) : e); await sendMessage(env, chatId, esc(out.answer.slice(0, 3800)) + "\n\n… (برای پاسخ کامل از «اپ» یا سایت استفاده کن)"); }
+      return;
+    }
+
+    if (out.tool === "search") {
+      const searchMarkup = { reply_markup: { inline_keyboard: [[{ text: "⏹ خروج از جستجو", callback_data: "tl:off" }], [{ text: "🛠 ابزارها", callback_data: "h:tools" }, { text: "🏠 منوی اصلی", callback_data: "h:menu" }]] } };
+      const editS = (text: string) => p.waitId ? editMessage(env, chatId, p.waitId, text, searchMarkup).catch(() => sendMessage(env, chatId, text, searchMarkup)) : sendMessage(env, chatId, text, searchMarkup);
+      const head = `🔎 <b>موتور جستجو</b>\n❓ <i>${esc(out.question.slice(0, 200))}</i>`;
+      const hint = "\n\n💬 پرسش بعدی را بنویس (تا ۱۰ دقیقه).";
+      // منابع تا جایی که در سقف پیام جا شود (تگ HTML نباید وسط بریده شود)
+      let refs = "";
+      const short = out.answer.length <= INLINE_MAX;
+      const body = short ? esc(out.answer) : esc(out.answer.slice(0, 2500)) + "…";
+      for (const [i, s] of out.sources.slice(0, 6).entries()) {
+        const line = `\n${fa(i + 1)}. <a href="${esc(s.url).replace(/"/g, "&quot;")}">${esc(s.title.slice(0, 70))}</a>`;
+        if (head.length + body.length + refs.length + line.length + hint.length > 3900) break;
+        refs += line;
+      }
+      await editS(`${head}\n\n${body}${refs ? `\n\n📚 <b>منابع</b>${refs}` : ""}${hint}`);
+      if (!short) {
+        try { await sendDocument(env, chatId, new TextEncoder().encode("\uFEFF" + searchAsText(out)), "search.txt", "📝 پاسخ کامل", searchMarkup); }
+        catch (e) { console.error("search doc send", e instanceof Error ? e.message.slice(0, 200) : e); await sendMessage(env, chatId, "… " + esc(out.answer.slice(2500, 6000))); }
+      }
+      await sendSearchImages(env, chatId, out.images ?? []);
       return;
     }
 

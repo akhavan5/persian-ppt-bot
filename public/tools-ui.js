@@ -3,7 +3,7 @@
  * یک‌بار نوشته شده و همه‌جا استفاده می‌شود:
  *   - Mini App تلگرام/بله/ایتا/سروش‌پلاس و PWA: تب «ابزارها» در public/app.html (نشست Bearer)
  *   - سایت: صفحه‌ی /paid-tools.html (نشست کوکی)
- *   - اپ اندروید و iOS: تب «ابزارها» همین صفحه‌ی /paid-tools.html را در WebView باز می‌کند (کوکی نشست اپ)
+ *   - اپ اندروید و iOS رابط بومیِ خودشان را دارند (ToolsTab.kt و ToolsView.swift) و همان API را صدا می‌زنند
  * استفاده:  PPTools.mount(el, { request(path, init) → Promise<Response>, record: true|false, onNeedCredit(), onBalance(info) })
  * API سرور: src/tools-web.ts
  */
@@ -43,29 +43,30 @@
     var req = opts.request;
     var S = { info: null, kind: "stt", lang: "fa", blob: null, name: "", busy: false, recorder: null, url: "", result: null, err: null,
       ts: null, spk: false, sum: false, terms: "", view: "text",
-      open: { stt: false, tts: false, ocr: false, img: false, pdf: false }, // همه‌ی ابزارها در ابتدا بسته‌اند
+      open: { search: false, stt: false, tts: false, ocr: false, img: false, pdf: false }, // همه‌ی ابزارها در ابتدا بسته‌اند
       i: { mode: "gen", prompt: "", style: "auto", aspect: "1:1", enhance: true, busy: false, result: null, resultMode: "gen", err: null, url: "", file: null, thumb: "", preset: "bg_studio", editPrompt: "", tpl: "", values: {}, extra: "" },
       o: { mode: "text", digits: "keep", reflow: false, numbers: true, blob: null, name: "", thumb: "", busy: false, result: null, err: null },
       t: { text: "", voice: "Kore", style: "natural", pace: "normal", lang: "fa", busy: false, result: null, err: null, url: "" },
-      p: { blob: null, name: "", url: "", q: "", busy: false, turns: [], note: "", err: null } };
+      p: { blob: null, name: "", url: "", q: "", busy: false, turns: [], note: "", err: null },
+      s: { q: "", busy: false, turns: [], note: "", err: null } };
     try { var sv = JSON.parse(localStorage.getItem("pt_opts") || "{}"); if (sv.lang) S.lang = sv.lang; S.spk = !!sv.spk; S.sum = !!sv.sum; S.terms = String(sv.terms || "").slice(0, 600); if (typeof sv.ts === "boolean") S.ts = sv.ts; } catch (e) {}
     try { var sv2 = JSON.parse(localStorage.getItem("pt_tts") || "{}"); ["voice", "style", "pace", "lang"].forEach(function (k) { if (sv2[k]) S.t[k] = sv2[k]; }); } catch (e) {}
     try { var sv3 = JSON.parse(localStorage.getItem("pt_ocr") || "{}"); if (sv3.mode) S.o.mode = sv3.mode; if (sv3.digits) S.o.digits = sv3.digits; S.o.reflow = !!sv3.reflow; if (typeof sv3.numbers === "boolean") S.o.numbers = sv3.numbers; } catch (e) {}
     // مهمان (صفحه‌ی اختصاصی هر ابزار): همه‌ی گزینه‌ها دیده می‌شود و فقط با زدن دکمه‌ی اجرا ورود خواسته می‌شود؛ متن‌های نوشته‌شده بعد از ورود برمی‌گردند
     function guestGate() {
       if (!(S.info && S.info.guest)) return false;
-      try { sessionStorage.setItem("ptDraft", JSON.stringify({ t: S.t.text, p: S.i.prompt, e: S.i.editPrompt, x: S.i.extra })); } catch (e) {}
+      try { sessionStorage.setItem("ptDraft", JSON.stringify({ t: S.t.text, p: S.i.prompt, e: S.i.editPrompt, x: S.i.extra, q: S.s.q })); } catch (e) {}
       if (opts.onNeedLogin) opts.onNeedLogin();
       return true;
     }
     try {
       var dr = JSON.parse(sessionStorage.getItem("ptDraft") || "null"); sessionStorage.removeItem("ptDraft");
-      if (dr) { S.t.text = String(dr.t || "").slice(0, 3000); S.i.prompt = String(dr.p || "").slice(0, 600); S.i.editPrompt = String(dr.e || "").slice(0, 600); S.i.extra = String(dr.x || "").slice(0, 200); }
+      if (dr) { S.t.text = String(dr.t || "").slice(0, 3000); S.i.prompt = String(dr.p || "").slice(0, 600); S.i.editPrompt = String(dr.e || "").slice(0, 600); S.i.extra = String(dr.x || "").slice(0, 200); S.s.q = String(dr.q || "").slice(0, 400); }
     } catch (e) {}
     // لینک مستقیم از صفحه‌ی هر محصول (/paid-tools.html?tool=stt|tts|ocr|img&mode=…): همان کارت باز شود و حالت درست انتخاب شود
     (function () {
       var ot = opts.tool, om = opts.mode;
-      if (ot === "stt" || ot === "tts" || ot === "ocr" || ot === "img" || ot === "pdf") S.open[ot] = true;
+      if (ot === "search" || ot === "stt" || ot === "tts" || ot === "ocr" || ot === "img" || ot === "pdf") S.open[ot] = true;
       if (ot === "stt" && om === "meeting") S.kind = "meeting";
       if (ot === "ocr" && /^(text|notes|handwriting|table)$/.test(om || "")) S.o.mode = om;
       if (ot === "img" && /^(gen|edit|poster)$/.test(om || "")) S.i.mode = om;
@@ -113,7 +114,7 @@
       box.textContent = "";
       (S.info.tools || []).forEach(function (t) {
         if (opts.only && t.id !== opts.only) return; // صفحه‌ی اختصاصی هر ابزار (tool-embed.js): فقط همان یک ابزار
-        var d = t.id === "tts" ? ttsCard(t) : t.id === "ocr" ? ocrCard(t) : t.id === "img" ? imgCard(t) : t.id === "pdf" ? pdfCard(t) : sttCard(t);
+        var d = t.id === "search" ? searchCard(t) : t.id === "tts" ? ttsCard(t) : t.id === "ocr" ? ocrCard(t) : t.id === "img" ? imgCard(t) : t.id === "pdf" ? pdfCard(t) : sttCard(t);
         d.open = !!S.open[t.id];
         d.addEventListener("toggle", function () { S.open[t.id] = d.open; });
         box.appendChild(d);
@@ -567,6 +568,111 @@
         }
       } catch (e) { O.err = { m: "ارتباط با سرور قطع شد؛ اینترنتت را بررسی کن و دوباره امتحان کن." }; }
       O.busy = false;
+      try { var ri = await req("/api/tools", { headers: { accept: "application/json" } }); if (ri.ok) { S.info = await ri.json(); showBalance(); } } catch (e) {}
+      draw();
+    }
+
+    /* ---------- ابزار «موتور جستجوی هوشمند» ---------- */
+    // S.s.turns = پرسش و پاسخ‌های همین گفتگو؛ پرسش بعدی با follow=true در ادامه‌ی همان گفتگو فهمیده می‌شود
+    function safeHttp(u) { return /^https?:\/\//i.test(String(u || "")); }
+    function searchAsText(r) {
+      return "پرسش: " + r.question + "\n\n" + r.answer + ((r.sources || []).length ? "\n\nمنابع:\n" + r.sources.map(function (s, i) { return (i + 1) + ". " + s.title + "\n" + s.url; }).join("\n") : "");
+    }
+    function searchCard(t) {
+      var Q = S.s, d = el("details");
+      d.appendChild(el("summary", null, "🔎 " + t.title));
+      var body = el("div", "body"); d.appendChild(body);
+      body.appendChild(el("div", "muted", t.desc));
+      if (!t.enabled) { body.appendChild(el("div", "err", "این ابزار فعلاً فعال نیست.")); return d; }
+      var live = Q.turns.length > 0;
+
+      Q.turns.forEach(function (r) {
+        var c = el("div"); c.style.marginTop = "14px";
+        c.appendChild(el("div", "lbl", "❓ " + r.question));
+        var ans = el("textarea"); ans.value = r.answer; ans.readOnly = true; ans.dir = "auto"; ans.rows = 10; c.appendChild(ans);
+        var imgs = (r.images || []).filter(function (m) { return /^https:\/\//i.test(m.thumb || "") && safeHttp(m.page); });
+        if (imgs.length) {
+          c.appendChild(el("div", "lbl", "🖼 عکس‌ها"));
+          var grid = el("div"); grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px";
+          imgs.forEach(function (m) {
+            var a = el("a"); a.href = m.page; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.title = m.title || "";
+            var im = document.createElement("img"); im.src = m.thumb; im.alt = m.title || ""; im.loading = "lazy"; im.referrerPolicy = "no-referrer";
+            im.style.cssText = "width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:10px;display:block";
+            im.onerror = function () { a.remove(); };
+            a.appendChild(im); grid.appendChild(a);
+          });
+          c.appendChild(grid);
+        }
+        var src = (r.sources || []).filter(function (s) { return safeHttp(s.url); });
+        if (src.length) {
+          c.appendChild(el("div", "lbl", "🔗 منابع"));
+          src.forEach(function (s, i) {
+            var line = el("div", "muted"); line.style.marginBottom = "4px";
+            var a = el("a", null, fa(i + 1) + ". " + (s.title || s.domain));
+            a.href = s.url; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; a.dir = "auto"; a.style.color = "var(--ptb)";
+            line.appendChild(a); line.appendChild(document.createTextNode(" — " + s.domain)); c.appendChild(line);
+          });
+        }
+        var row = el("div", "row"); row.style.marginTop = "8px";
+        var cp = el("button", "btn sm", "📋 کپی");
+        cp.onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(searchAsText(r)) : Promise.reject()).then(function () { toast("کپی شد"); }, function () { ans.select(); try { document.execCommand("copy"); toast("کپی شد"); } catch (e) { toast("انتخاب شد؛ کپی کن."); } }); };
+        var dl = el("button", "btn ghost sm", dlLabel("⬇️ دانلود txt"));
+        dl.onclick = function () { var full = searchAsText(r); saveFile({ kind: "text", name: "search.txt", text: full }, function () { anchorSave(URL.createObjectURL(new Blob(["\ufeff" + full], { type: "text/plain;charset=utf-8" })), "search.txt", true); }); };
+        row.appendChild(cp); row.appendChild(dl); c.appendChild(row);
+        body.appendChild(c);
+      });
+
+      body.appendChild(el("div", "lbl", live ? "پرسش بعدی" : "پرسش"));
+      var ta = el("textarea"); ta.value = Q.q; ta.maxLength = t.maxChars; ta.dir = "auto"; ta.disabled = Q.busy; ta.rows = 3; ta.style.minHeight = "90px";
+      ta.placeholder = live ? "در ادامه‌ی همین گفتگو بپرس…" : "هر چه می‌خواهی بپرس؛ مثلاً «بهترین روش یادگیری زبان در خانه»";
+      var cnt = el("div", "muted", fa(Q.q.length) + " / " + fa(t.maxChars));
+      ta.oninput = function () { Q.q = ta.value; cnt.textContent = fa(Q.q.length) + " / " + fa(t.maxChars); go.disabled = Q.busy || Q.q.trim().length < 2; };
+      body.appendChild(ta); body.appendChild(cnt);
+      body.appendChild(el("div", "muted", "هر پرسش یک پردازش است. پاسخ را هوش مصنوعی از منابع وب می‌نویسد؛ نکته‌های مهم را از خود منبع بررسی کن."));
+
+      var go = el("button", "btn", "جستجو — ۱/۲ اعتبار"); go.style.marginTop = "14px";
+      go.disabled = Q.busy || Q.q.trim().length < 2; go.onclick = startSearch;
+      var gr = el("div", "row"); gr.appendChild(go);
+      if (live) {
+        var nw = el("button", "btn ghost sm", "🆕 گفتگوی تازه"); nw.disabled = Q.busy; nw.style.marginTop = "14px";
+        nw.onclick = function () { Q.turns = []; Q.q = ""; Q.note = ""; Q.err = null; draw(); };
+        gr.appendChild(nw);
+      }
+      body.appendChild(gr);
+
+      var out = el("div"); body.appendChild(out);
+      if (Q.busy) {
+        var sp = el("div", "muted"); sp.style.cssText = "text-align:center;margin-top:14px";
+        sp.appendChild(el("div", "spin")); sp.appendChild(el("div", null, "در حال جستجو در وب… (تا یک دقیقه)"));
+        out.appendChild(sp);
+      } else if (Q.err) {
+        out.appendChild(el("div", "err", Q.err.m));
+        if (Q.err.noCredit && opts.onNeedCredit) { var nb = el("button", "btn sm", "خرید اعتبار"); nb.style.marginTop = "8px"; nb.onclick = opts.onNeedCredit; out.appendChild(nb); }
+      } else if (Q.turns.length && Q.note) out.appendChild(el("div", "muted", Q.note));
+      return d;
+    }
+
+    async function startSearch() { if (guestGate()) return;
+      var Q = S.s; var question = Q.q.trim(); if (Q.busy || question.length < 2) return;
+      var follow = Q.turns.length > 0;
+      Q.busy = true; Q.err = null; draw();
+      try {
+        var r = await req("/api/tools/search", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ q: question, follow: follow }) });
+        var d = await r.json().catch(function () { return {}; });
+        if (!r.ok) Q.err = { m: d.error || "خطایی رخ داد؛ دوباره امتحان کن.", noCredit: !!d.noCredit };
+        else {
+          Q.err = { m: "جستجو بیش از حد طول کشید؛ بعداً دوباره امتحان کن. اگر نتیجه‌ای نرسید، اعتبارت برمی‌گردد." };
+          for (var i = 0; i < 120; i++) {
+            await sleep(Math.min(2000 + i * 100, 5000) * (document.hidden ? 2 : 1));
+            var jr = await req("/api/tools/job/" + encodeURIComponent(d.jobId), { headers: { accept: "application/json" } });
+            var j = await jr.json().catch(function () { return {}; });
+            if (!jr.ok) { Q.err = { m: j.error || "پیگیری کار ناموفق بود." }; break; }
+            if (j.state === "done") { Q.err = null; Q.turns.push(j); Q.note = j.note || ""; Q.q = ""; break; }
+            if (j.state === "error") { Q.err = { m: j.message }; break; }
+          }
+        }
+      } catch (e) { Q.err = { m: "ارتباط با سرور قطع شد؛ اینترنتت را بررسی کن و دوباره امتحان کن." }; }
+      Q.busy = false;
       try { var ri = await req("/api/tools", { headers: { accept: "application/json" } }); if (ri.ok) { S.info = await ri.json(); showBalance(); } } catch (e) {}
       draw();
     }

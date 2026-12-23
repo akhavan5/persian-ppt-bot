@@ -103,7 +103,7 @@ input[type=checkbox],input[type=radio]{width:auto}
 .grid.sm .card{padding:16px}.grid.sm h3{margin:0 0 4px;font-size:1rem}.grid.sm h3 a{color:var(--text);text-decoration:none}.grid.sm h3 a:hover{color:var(--primary)}.grid.sm .ic{font-size:1.5rem}
 @media(max-width:560px){.fitem .muted{display:none}}
 
-/* صفحه‌های محصولِ هوشمند (/speech-to-text، /text-to-speech، /image-to-text، /chat-with-pdf، /ai-image-generator): سوئیچ بین پنج محصول و فهرست صفحه */
+/* صفحه‌های محصولِ هوشمند (/smart-search، /speech-to-text، /text-to-speech، /image-to-text، /chat-with-pdf، /ai-image-generator): سوئیچ بین شش محصول و فهرست صفحه */
 .pnav{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0 0}
 .pnav a{display:inline-block;padding:6px 14px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--text);text-decoration:none;font-size:.9rem}
 .pnav a:hover{border-color:var(--primary);color:var(--primary)}

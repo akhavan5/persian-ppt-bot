@@ -193,11 +193,11 @@ async function platformReport(env: Env, days: number, st: Record<string, Record<
   return lines.join("\n") + (rest > 0 ? "\n<i>ℹ️ بخشی از این بازه مربوط به پیش از ثبت پلتفرم است و فقط در جمع کل می‌آید.</i>" : "");
 }
 
-/** یک خط گزارش هفتگی برای ۵ ابزار پولی (tts / stt / ocr / img / pdf) در بازه‌ی days روز اخیر؛ شمارنده‌ها را bumpToolStat (settings.ts) در tst:<ابزار>:<نام>:<روز> می‌نویسد.
+/** یک خط گزارش هفتگی برای ۶ ابزار پولی (tts / stt / ocr / img / pdf / search) در بازه‌ی days روز اخیر؛ شمارنده‌ها را bumpToolStat (settings.ts) در tst:<ابزار>:<نام>:<روز> می‌نویسد.
  *  موفق = شروع‌شده − ناموفق (هر شکستِ ثبت‌شده یک refund دارد). */
-const TOOL_LABEL: Record<ToolStatTool, string> = { tts: "🔊 TTS", stt: "🎙 STT", ocr: "📝 OCR", img: "🖼 IMG", pdf: "📄 PDF" };
+const TOOL_LABEL: Record<ToolStatTool, string> = { tts: "🔊 TTS", stt: "🎙 STT", ocr: "📝 OCR", img: "🖼 IMG", pdf: "📄 PDF", search: "🔎 SEARCH" };
 async function toolsReport(env: Env, days: number): Promise<string> {
-  const c: Record<ToolStatTool, { started: number; fail: number }> = { tts: { started: 0, fail: 0 }, stt: { started: 0, fail: 0 }, ocr: { started: 0, fail: 0 }, img: { started: 0, fail: 0 }, pdf: { started: 0, fail: 0 } };
+  const c: Record<ToolStatTool, { started: number; fail: number }> = { tts: { started: 0, fail: 0 }, stt: { started: 0, fail: 0 }, ocr: { started: 0, fail: 0 }, img: { started: 0, fail: 0 }, pdf: { started: 0, fail: 0 }, search: { started: 0, fail: 0 } };
   for (const r of await rows(env,
     "SELECT k, v FROM kv WHERE k >= ?1 AND k < ?2 AND substr(k, -10) >= ?3 AND substr(k, -10) <= ?4 AND (exp IS NULL OR exp > ?5)",
     "tst:", "tst:" + MAXC, dayStr(days - 1), dayStr(0), nowSec())) {

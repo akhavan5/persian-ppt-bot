@@ -137,7 +137,7 @@ final class Notify: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: ابزارها (صدا به متن، متن به صدا، OCR، عکس)
 
-    /// نام خروجی ابزار برای اعلان؛ kind: stt | meeting | tts | ocr | table | img | edit | poster
+    /// نام خروجی ابزار برای اعلان؛ kind: stt | meeting | tts | ocr | table | img | edit | poster | pdf | search
     private func toolName(_ kind: String) -> String {
         switch kind {
         case "meeting": return "پیاده‌سازی جلسه"
@@ -148,6 +148,7 @@ final class Notify: NSObject, UNUserNotificationCenterDelegate {
         case "edit": return "ویرایش عکس"
         case "poster": return "پوستر"
         case "pdf": return "پاسخ PDF"
+        case "search": return "نتیجه‌ی جستجو"
         default: return "متن صدا"
         }
     }

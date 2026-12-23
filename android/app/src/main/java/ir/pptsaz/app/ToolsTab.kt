@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -71,7 +72,7 @@ private object ToolsModel {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     var info by mutableStateOf<Api.ToolsInfo?>(null)
     var loadErr by mutableStateOf<String?>(null)
-    /** کارت‌های بازِ تب ابزارها (stt | tts | ocr | img | pdf)؛ مثل برنامک‌ها همه در ابتدا بسته‌اند و هر کارت مستقل با لمس عنوانش باز/بسته می‌شود */
+    /** کارت‌های بازِ تب ابزارها (search | stt | tts | ocr | img | pdf)؛ مثل برنامک‌ها همه در ابتدا بسته‌اند و هر کارت مستقل با لمس عنوانش باز/بسته می‌شود */
     val open = mutableStateMapOf<String, Boolean>()
     var kind by mutableStateOf("stt")
     var lang by mutableStateOf("fa")
@@ -133,6 +134,32 @@ private object ToolsModel {
                 ttsErr = "خطای ناشناخته؛ دوباره امتحان کن."
             }
             ttsBusy = false
+            loadInfo()
+            vm.refresh()
+        }
+    }
+
+    // ---- موتور جستجوی هوشمند
+    var searchQ by mutableStateOf("")
+    var searchBusy by mutableStateOf(false)
+    val searchTurns = mutableStateListOf<Api.SearchResult>()
+    var searchErr by mutableStateOf<String?>(null)
+    var searchNoCredit by mutableStateOf(false)
+
+    fun runSearch(vm: AppViewModel) {
+        val q = searchQ.trim()
+        if (searchBusy || q.length < 2) return
+        searchBusy = true; searchErr = null; searchNoCredit = false
+        val follow = searchTurns.isNotEmpty()
+        scope.launch {
+            try {
+                searchTurns.add(Api.searchRun(q, follow)); searchQ = ""
+            } catch (e: ApiException) {
+                searchErr = e.message; searchNoCredit = e.noCredit
+            } catch (e: Exception) {
+                searchErr = "خطای ناشناخته؛ دوباره امتحان کن."
+            }
+            searchBusy = false
             loadInfo()
             vm.refresh()
         }
@@ -318,6 +345,23 @@ private object ToolsModel {
     }
 }
 
+/** پیش‌نمایش یک عکس نتیجه‌ی جستجو؛ تا بارگذاری یا در صورت خطا چیزی نشان نمی‌دهد */
+@Composable
+private fun SearchThumb(img: Api.SearchImage, onClick: () -> Unit) {
+    var bmp by androidx.compose.runtime.remember(img.thumb) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(img.thumb) {
+        val bytes = Api.remoteImage(img.thumb) ?: return@LaunchedEffect
+        bmp = withContext(Dispatchers.Default) {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+            var s = 1
+            while (maxOf(o.outWidth, o.outHeight) / s > 512) s *= 2
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = s })?.asImageBitmap()
+        }
+    }
+    bmp?.let { Image(bitmap = it, contentDescription = img.title, modifier = Modifier.size(112.dp).clickable(onClick = onClick), contentScale = ContentScale.Crop) }
+}
+
 private fun srtStamp(x: Double): String {
     val ms = Math.round(x * 1000); val h = ms / 3_600_000; val m = (ms % 3_600_000) / 60_000; val s = (ms % 60_000) / 1000
     return "%02d:%02d:%02d,%03d".format(h, m, s, ms % 1000)
@@ -333,7 +377,7 @@ suspend fun prefetchToolsInfo() {
 }
 
 /** هنگام خروج از حساب: وضعیت/اعتبارِ حساب قبلی در تب ابزارها نماند. */
-fun clearToolsInfo() { ToolsModel.info = null; ToolsModel.loadErr = null }
+fun clearToolsInfo() { ToolsModel.info = null; ToolsModel.loadErr = null; ToolsModel.searchTurns.clear(); ToolsModel.searchQ = ""; ToolsModel.searchErr = null }
 
 private fun loadPrefs(ctx: Context) {
     if (ToolsModel.loaded) return
@@ -383,6 +427,7 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
     val cs = MaterialTheme.colorScheme
     val m = ToolsModel
     val clip = LocalClipboardManager.current
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val maxBytes = m.info?.maxBytes ?: (24L * 1024 * 1024)
 
     LaunchedEffect(Unit) { loadPrefs(ctx); m.loadInfo() }
@@ -478,6 +523,58 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 112.dp)) {
         ScreenHeader(title = "ابزارها", subtitle = "هر ۲ پردازش = ۱ اعتبار؛ ناموفق حساب نمی‌شود")
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (info?.searchEnabled == true) SurfaceCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth().clickable { m.open["search"] = m.open["search"] != true }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        IconTile(AppIcons.Search, LocalExtra.current.brand, 36.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text("موتور جستجوی هوشمند", style = MaterialTheme.typography.titleMedium)
+                            Text("بپرس؛ وب جستجو می‌شود و پاسخ فارسی با منابع می‌آید.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        }
+                        AppIcon(AppIcons.ChevronDown, modifier = Modifier.rotate(if (m.open["search"] == true) 180f else 0f), tint = cs.onSurfaceVariant, size = 24.dp)
+                    }
+                    if (m.open["search"] == true) {
+                    val live = m.searchTurns.isNotEmpty()
+                    m.searchTurns.forEach { r ->
+                        Text("❓ ${r.question}", style = MaterialTheme.typography.labelLarge)
+                        SelectionContainer { Text(r.answer, style = MaterialTheme.typography.bodyLarge) }
+                        if (r.images.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            r.images.forEach { img -> SearchThumb(img) { runCatching { uriHandler.openUri(img.page) } } }
+                        }
+                        val sources = r.sources.filter { Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(it.url) }
+                        if (sources.isNotEmpty()) {
+                            Text("🔗 منابع", style = MaterialTheme.typography.labelLarge)
+                            sources.forEachIndexed { i, src ->
+                                Text(
+                                    "${(i + 1).fa()}. ${src.title.ifBlank { src.domain }} — ${src.domain}",
+                                    style = MaterialTheme.typography.bodySmall, color = cs.primary,
+                                    modifier = Modifier.fillMaxWidth().clickable { runCatching { uriHandler.openUri(src.url) } }.padding(vertical = 4.dp),
+                                )
+                            }
+                        }
+                        val full = "پرسش: ${r.question}\n\n${r.answer}" + (if (sources.isNotEmpty()) "\n\nمنابع:\n" + sources.joinToString("\n") { "${it.title}\n${it.url}" } else "")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { clip.setText(AnnotatedString(full)); vm.toast("کپی شد") }) { Text("📋 کپی") }
+                            OutlinedButton(onClick = { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, full) }, null)) }) { Text("اشتراک‌گذاری") }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = m.searchQ, onValueChange = { m.searchQ = it.take(info.searchMax) }, enabled = !m.searchBusy,
+                        label = { Text(if (live) "پرسش بعدی" else "پرسش") },
+                        placeholder = { Text(if (live) "در ادامه‌ی همین گفتگو بپرس…" else "هر چه می‌خواهی بپرس…") },
+                        modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 6,
+                    )
+                    Text("${m.searchQ.length.fa()} / ${info.searchMax.fa()} · هر پرسش یک پردازش است. پاسخ را هوش مصنوعی از منابع وب می‌نویسد؛ نکته‌های مهم را از خود منبع بررسی کن.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    GradientButton("جستجو — ۱/۲ اعتبار", { m.runSearch(vm) }, Modifier.fillMaxWidth(), enabled = m.searchQ.trim().length >= 2 && !m.searchBusy, loading = m.searchBusy)
+                    if (live) OutlinedButton(onClick = { m.searchTurns.clear(); m.searchQ = ""; m.searchErr = null }, enabled = !m.searchBusy) { Text("🆕 گفتگوی تازه") }
+                    if (m.searchBusy) Text("در حال جستجو در وب… تا یک دقیقه؛ می‌توانی به تب دیگری بروی.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    m.searchErr?.let { e ->
+                        Text(e, color = cs.error, style = MaterialTheme.typography.bodyMedium)
+                        if (m.searchNoCredit) OutlinedButton(onClick = { vm.setTab(3) }) { Text("رفتن به حساب برای افزایش اعتبار") }
+                    }
+                    }
+                }
+            }
             SurfaceCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth().clickable { m.open["stt"] = m.open["stt"] != true }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -50,6 +50,34 @@ final class ToolsModel: ObservableObject {
     @Published var ocrError: String?
     @Published var ocrNoCredit = false
 
+    // MARK: موتور جستجوی هوشمند
+    @Published var searchQ = ""
+    @Published var searchBusy = false
+    @Published var searchTurns: [Api.SearchResult] = []
+    @Published var searchError: String?
+    @Published var searchNoCredit = false
+
+    func runSearch(refresh: @escaping () async -> Void) {
+        let q = searchQ.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !searchBusy, q.count >= 2 else { return }
+        searchBusy = true; searchError = nil; searchNoCredit = false
+        let follow = !searchTurns.isEmpty
+        Task {
+            do {
+                let r = try await Notify.shared.trackTool("search") { try await Api.shared.searchRun(q, follow: follow) }
+                searchTurns.append(r); searchQ = ""
+                Haptic.success()
+            } catch let e as ApiError {
+                searchError = e.message; searchNoCredit = e.noCredit
+            } catch {
+                searchError = Api.noNet
+            }
+            searchBusy = false
+            await loadInfo()
+            await refresh()
+        }
+    }
+
     // MARK: چت با PDF (سرویس PDF): PDF یک‌بار آپلود می‌شود و ۱ ساعت برای پرسش‌های بعدی روی سرویس می‌ماند
     @Published var pdfData: Data?
     @Published var pdfName = ""
@@ -355,6 +383,7 @@ struct ToolsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if t.info?.searchEnabled == true { searchCard }
                     toolCard
                     if t.open.contains("stt"), let r = t.result { resultCard(r) }
                     if t.info?.ttsEnabled == true { ttsCard }
@@ -729,6 +758,91 @@ HStack(spacing: 10) {
                     }
                 }
                 if !r.note.isEmpty { Text(r.note).font(.caption).foregroundColor(.secondary) }
+            }
+            }
+        }
+        .card()
+    }
+
+    private func searchText(_ r: Api.SearchResult, _ sources: [Api.SearchSource]) -> String {
+        var out = "پرسش: \(r.question)\n\n\(r.answer)"
+        if !sources.isEmpty {
+            let list: [String] = sources.map { "\($0.title)\n\($0.url)" }
+            out += "\n\nمنابع:\n" + list.joined(separator: "\n")
+        }
+        return out
+    }
+
+    private func searchImages(_ images: [Api.SearchImage]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(images.indices, id: \.self) { i in
+                    if let src = URL(string: images[i].thumb), src.scheme == "https", let page = URL(string: images[i].page), page.scheme == "https" {
+                        Link(destination: page) {
+                            AsyncImage(url: src) { phase in
+                                if let img = phase.image { img.resizable().scaledToFill() } else { Color.secondary.opacity(0.15) }
+                            }
+                            .frame(width: 112, height: 112)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                        }
+                        .accessibilityLabel(images[i].title)
+                    }
+                }
+            }
+        }
+    }
+
+    private var searchCard: some View {
+        let max = t.info?.searchMax ?? 400
+        let live = !t.searchTurns.isEmpty
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").font(.title3).foregroundColor(Theme.brand)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("موتور جستجوی هوشمند").font(.headline)
+                    Text("بپرس؛ وب جستجو می‌شود و پاسخ فارسی با منابع می‌آید.").font(.caption).foregroundColor(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundColor(.secondary).rotationEffect(.degrees(t.open.contains("search") ? 180 : 0))
+            }
+            .contentShape(Rectangle()).onTapGesture { withAnimation(.easeInOut(duration: 0.2)) { if t.open.contains("search") { t.open.remove("search") } else { t.open.insert("search") } } }
+            .accessibilityAddTraits(.isButton)
+            if t.open.contains("search") {
+            ForEach(t.searchTurns) { r in
+                let sources = r.sources.filter { $0.url.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) != nil && URL(string: $0.url) != nil }
+                let full = searchText(r, sources)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("❓ \(r.question)").font(.subheadline.weight(.semibold))
+                    Text(r.answer).textSelection(.enabled).font(.body)
+                    if !r.images.isEmpty { searchImages(r.images) }
+                    if !sources.isEmpty {
+                        Text("🔗 منابع").font(.subheadline.weight(.semibold))
+                        ForEach(sources.indices, id: \.self) { i in
+                            Link("\(Fa.digits(String(i + 1))). \(sources[i].title.isEmpty ? sources[i].domain : sources[i].title) — \(sources[i].domain)", destination: URL(string: sources[i].url)!)
+                                .font(.caption)
+                        }
+                    }
+                    HStack(spacing: 10) {
+                        Button { UIPasteboard.general.string = full; m.toast("کپی شد") } label: { Label("کپی", systemImage: "doc.on.doc") }.buttonStyle(SoftButtonStyle())
+                        ShareLink(item: full) { Label("اشتراک‌گذاری", systemImage: "square.and.arrow.up") }.buttonStyle(SoftButtonStyle())
+                    }
+                }
+            }
+            TextField(live ? "در ادامه‌ی همین گفتگو بپرس…" : "هر چه می‌خواهی بپرس…", text: Binding(get: { t.searchQ }, set: { t.searchQ = String($0.prefix(max)) }), axis: .vertical)
+                .lineLimit(2...6).textFieldStyle(.roundedBorder).disabled(t.searchBusy)
+            Text("\(Fa.digits(String(t.searchQ.count))) / \(Fa.digits(String(max))) · هر پرسش یک پردازش است. پاسخ را هوش مصنوعی از منابع وب می‌نویسد؛ نکته‌های مهم را از خود منبع بررسی کن.").font(.caption).foregroundColor(.secondary)
+            Button {
+                t.runSearch { await m.refreshMe() }
+            } label: {
+                if t.searchBusy { ProgressView().tint(.white) } else { Text("جستجو — ۱/۲ اعتبار") }
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(t.searchQ.trimmingCharacters(in: .whitespacesAndNewlines).count < 2 || t.searchBusy)
+            if live { Button { t.searchTurns = []; t.searchQ = ""; t.searchError = nil } label: { Label("گفتگوی تازه", systemImage: "plus.bubble") }.buttonStyle(SoftButtonStyle()).disabled(t.searchBusy) }
+            if t.searchBusy { Text("در حال جستجو در وب… تا یک دقیقه؛ می‌توانی به تب دیگری بروی.").font(.caption).foregroundColor(.secondary) }
+            if let e = t.searchError {
+                Text(e).font(.subheadline).foregroundColor(.red)
+                if t.searchNoCredit { Button("رفتن به حساب برای افزایش اعتبار") { m.selectedTab = 3 }.buttonStyle(SoftButtonStyle()) }
             }
             }
         }

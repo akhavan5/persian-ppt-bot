@@ -36,7 +36,7 @@ import {
 import { audioEnabled, beginDeck, fileNameWithSite, launchDeck, posterEnabled, reviewEnabled, runningJob, theoryEnabled, siteHost, siteUrl, slidesLimitMsg } from "./deck-service";
 import { OCR_TYPES } from "./extract";
 import { AUDIO_TYPES, deepgramEnabled } from "./deepgram";
-import { toolsAudio, toolsDlGet, toolsDlLink, toolsSend, toolsFile, toolsImgEditStart, toolsImgStart, toolsInfo, toolsJob, toolsOcrStart, toolsPdfEnd, toolsPdfStart, toolsStart, toolsTtsStart } from "./tools-web";
+import { toolsAudio, toolsDlGet, toolsDlLink, toolsSend, toolsFile, toolsImgEditStart, toolsImgStart, toolsInfo, toolsJob, toolsOcrStart, toolsPdfEnd, toolsPdfStart, toolsSearchStart, toolsStart, toolsTtsStart } from "./tools-web";
 import { VISION_MAX_IMAGE_BYTES } from "./vision-ocr";
 import { WEB_MAX_FILE, extractFileBytes } from "./tg-file";
 import { webOcrKey, type WebOcrOut } from "./web-ocr-workflow";
@@ -277,6 +277,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === "/api/tools/ocr" && method === "POST") return toolsOcrStart(req, env, user, url, toolPlat(req));
   if (path === "/api/tools/pdf" && method === "POST") return toolsPdfStart(req, env, user, url, toolPlat(req));
   if (path === "/api/tools/pdf-end" && method === "POST") return toolsPdfEnd(env, user);
+  if (path === "/api/tools/search" && method === "POST") return toolsSearchStart(req, env, user, toolPlat(req));
   if (path === "/api/tools/img" && method === "POST") return toolsImgStart(req, env, user, toolPlat(req));
   if (path === "/api/tools/img-edit" && method === "POST") return toolsImgEditStart(req, env, user, url, toolPlat(req));
   if (path === "/api/tools/send" && method === "POST") return toolsSend(env, user, await readBody(req, 2_000_000), clientIp(req), req.headers.get("x-plat"));

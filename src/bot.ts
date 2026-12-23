@@ -37,7 +37,7 @@ import { hasBrowser } from "./browser-api";
 import { parseRequest } from "./parse";
 import { deepgramEnabled } from "./deepgram";
 import type { OcrMode } from "./tools";
-import { activeToolKind, clearToolState, handleToolsCallback, maybeSaveTerms, offerForwardedAudio, savePdfQuestion, showTools, startImgEditFromBot, startImgFromBot, startOcrFromBot, startPdfFromBot, startPosterFromBot, startToolFromBot, startTtsFromBot } from "./bot-tools";
+import { activeToolKind, clearToolState, handleToolsCallback, maybeSaveTerms, offerForwardedAudio, savePdfQuestion, showTools, startImgEditFromBot, startImgFromBot, startOcrFromBot, startPdfFromBot, startPosterFromBot, startSearchFromBot, startToolFromBot, startTtsFromBot } from "./bot-tools";
 import { SUPPORTED_NOTE, extractTelegramFile, fileRefOf, type Extracted, type TgFileRef } from "./tg-file";
 import { fetchLinkSource, findLinkInText, linkCapNote, linkEnabled, linkLimitHit } from "./link-source";
 import { savePendingReview } from "./reviews";
@@ -660,7 +660,7 @@ function homeKb(env: Env, tgId: number, admin: boolean) {
   const rows: Btn[][] = [
     [{ text: "📱 ساخت ارائه (اپ)", web_app: { url: `${miniappUrl(env)}/app` } } as Btn],
     [{ text: "💳 اعتبار و پلن", callback_data: "h:credit" }, { text: "⚙️ تنظیمات", callback_data: "h:set" }],
-    [{ text: "🛠 ابزارها (صدا به متن، جلسه)", callback_data: "h:tools" }],
+    [{ text: "🛠 ابزارها (جستجو، صدا به متن)", callback_data: "h:tools" }],
     [{ text: "📁 فایل‌های من", callback_data: "h:files" }, { text: "🎁 دعوت دوستان", callback_data: "h:inv" }],
     [{ text: "👤 پروفایل", callback_data: "h:pf" }, { text: "🌐 سایت و خرید پلن", callback_data: "h:site" }],
     [{ text: "🤖 پشتیبانی هوشمند", callback_data: "h:sup" }],
@@ -782,6 +782,7 @@ export async function handleUpdate(env: Env, update: any): Promise<unknown> {
   if (text && !cmd && (await maybeSaveTerms(env, chatId, userId, text))) return;
   if (text && !cmd) { // ابزار «متن به صدا» یا «تولید عکس» فعال است: متن بعدی به آن می‌رود
     const tk = await activeToolKind(env, userId);
+    if (tk === "search") return await startSearchFromBot(env, chatId, uid, userId, text);
     if (tk === "tts") return await startTtsFromBot(env, chatId, uid, userId, text);
     if (tk === "img") return await startImgFromBot(env, chatId, uid, userId, text);
     if (tk === "pdf") return await savePdfQuestion(env, chatId, uid, userId, text); // پرسش را نگه می‌دارد تا PDF بعدی با آن پرسیده شود

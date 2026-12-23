@@ -2,6 +2,7 @@
  * API ابزارهای پولی برای سایت، Mini Appها و اپ‌های اندروید/iOS (همان نشست Bearer/کوکی بقیه‌ی API؛ web.ts مسیرها را وصل می‌کند).
  *   GET  /api/tools                     کاتالوگ ابزارها + اعتبار + پردازش‌های رایگانِ باقی‌مانده تا پردازش پولی بعدی
  *   POST /api/tools/stt?kind=&lang=     بدنه = بایت‌های خام فایل صوتی (Content-Type = نوع صدا) ← { jobId }
+ *   POST /api/tools/search              بدنه‌ی JSON: { q, follow? } ← { jobId }  (موتور جستجو)
  *   GET  /api/tools/job/<jobId>         وضعیت ← { state: running|done|error, ... }
  */
 import type { Env } from "./env";
@@ -10,6 +11,7 @@ import { hitLimit, randomToken, type WebUser } from "./auth";
 import { isAllowed, isBanned, type Platform } from "./settings";
 import { linkedFor } from "./link";
 import { isEitaaId } from "./eitaa-format";
+import { SEARCH_Q_MAX, normSearchQuery, searchEndSession, searchToolEnabled, type SearchImage, type SearchSource } from "./search";
 import { esc, sendAudio, sendDocument } from "./telegram";
 import { deepgramEnabled } from "./deepgram";
 import { ttsEnabled } from "./gemini-tts";
@@ -41,6 +43,13 @@ export async function toolsInfo(env: Env, user: WebUser | null): Promise<Respons
     unlimited: st.unlimited,
     credits: st.credits,
     tools: [
+      {
+        id: "search",
+        title: "موتور جستجوی هوشمند",
+        desc: "بپرس؛ وب را می‌گردد و پاسخ فارسیِ جمع‌بندی‌شده را همراه منابع می‌دهد. پرسش بعدی را هم می‌توانی بپرسی.",
+        enabled: searchToolEnabled(env),
+        maxChars: SEARCH_Q_MAX,
+      },
       {
         id: "stt",
         title: "صدا به متن",
@@ -166,6 +175,11 @@ export async function toolsJob(env: Env, user: WebUser, id: string): Promise<Res
       const x = o as { question?: string; answer?: string; pages?: number[]; turn?: number };
       return json({ state: "done", tool: "pdf", question: x.question ?? "", answer: x.answer ?? "", pages: x.pages ?? [], turn: x.turn ?? 1, runsLeft: cur.runsLeft, unlimited: cur.unlimited, note: runsNote(cur) });
     }
+    if (o?.ok && o.tool === "search") {
+      const cur = await toolStatus(env, user.id);
+      const x = o as { question?: string; answer?: string; sources?: SearchSource[]; images?: SearchImage[]; turn?: number };
+      return json({ state: "done", tool: "search", question: x.question ?? "", answer: x.answer ?? "", sources: x.sources ?? [], images: x.images ?? [], turn: x.turn ?? 1, runsLeft: cur.runsLeft, unlimited: cur.unlimited, note: runsNote(cur) });
+    }
     if (o?.ok && o.tool === "ocr") {
       const cur = await toolStatus(env, user.id);
       const tb = (o as { table?: { headers: string[]; rows: string[][]; count: number; name: string; mime: string; bytes: number } }).table;
@@ -185,6 +199,38 @@ export async function toolsJob(env: Env, user: WebUser, id: string): Promise<Res
   }
   if (st.status === "errored" || st.status === "terminated") return json({ state: "error", message: GENERIC });
   return json({ state: "running" });
+}
+
+// ---------- موتور جستجو ----------
+/** POST /api/tools/search  بدنه‌ی JSON: { q, follow? } ← { jobId }. follow=true: پرسش بعدی همان گفتگو */
+export async function toolsSearchStart(req: Request, env: Env, user: WebUser, plat?: Platform): Promise<Response> {
+  if (!isAllowed(env, user.id)) return err("این سرویس خصوصی است و دسترسی نداری.", 403);
+  if (await isBanned(env, user.id)) return err("دسترسی شما مسدود شده است.", 403);
+  if (!searchToolEnabled(env)) return err("این ابزار فعلاً فعال نیست.", 404);
+  let b: { q?: unknown; follow?: unknown };
+  try { b = (await req.json()) as typeof b; } catch { return err("درخواست نامعتبر است.", 400); }
+  const q = normSearchQuery(typeof b?.q === "string" ? b.q.slice(0, 1500) : "");
+  if (q.length < 2) return err("پرسشت را بنویس.", 400);
+  const follow = b.follow === true;
+  if (!follow) await searchEndSession(env, user.id);
+  // Mini App ایتا: سیاست محتوایی همان پلتفرم (مثل ساخت ارائه)
+  const policy: Platform | undefined = req.headers.get("x-plat") === "eitaa" || isEitaaId(user.id) ? "eitaa" : undefined;
+
+  const c = await chargeToolRun(env, user.id, "search");
+  if (!c.ok) return err(c.error, c.status, c.noCredit ? { noCredit: true } : {});
+
+  const jobId = `${user.id}-tool-${randomToken(8).replace(/[^A-Za-z0-9]/g, "x")}`;
+  if (env.TOOLS_WORKFLOW) {
+    try {
+      await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "search", src: "web", ...(plat ? { plat } : {}), uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, search: { q, ...(follow ? { follow: true } : {}), ...(policy ? { policy } : {}) } } });
+      return json({ jobId, runsLeft: c.runsLeft, creditSpent: c.creditSpent });
+    } catch (e) {
+      console.error("tools search workflow create", e instanceof Error ? e.message : e);
+      await alertToolError(env, "search", { user: user.id, detail: "workflow create", reason: e });
+    }
+  } else await alertToolError(env, "search", { user: user.id, detail: "search", reason: "TOOLS_WORKFLOW binding missing" });
+  await refundToolRun(env, user.id, c).catch((e) => console.error("refund tool", e));
+  return err("این ابزار فعلاً در دسترس نیست؛ چند لحظه بعد دوباره امتحان کن. پردازشی از اعتبارت کم نشد.", 503);
 }
 
 // ---------- متن به صدا ----------

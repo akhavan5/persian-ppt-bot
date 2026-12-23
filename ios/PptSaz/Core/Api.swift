@@ -285,6 +285,8 @@ final class Api {
         var pdfMax = 500
         var pdfMaxPages = 400
         var pdfPresets: [(title: String, prompt: String)] = []
+        var searchEnabled = false
+        var searchMax = 400
     }
     struct PosterField { var key: String; var label: String; var def: String }
     struct Poster { var id: String; var title: String; var w: Int; var h: Int; var fields: [PosterField] }
@@ -331,6 +333,9 @@ final class Api {
         if let m = pdf?["maxChars"].int, m > 0 { i.pdfMax = m }
         if let m = pdf?["maxPages"].int, m > 0 { i.pdfMaxPages = m }
         i.pdfPresets = (pdf?["presets"].arr ?? []).map { (title: $0["title"].str, prompt: $0["prompt"].str) }.filter { !$0.title.isEmpty && !$0.prompt.isEmpty }
+        let search = tools.first(where: { $0["id"].str == "search" })
+        i.searchEnabled = search?["enabled"].bool ?? false
+        if let m = search?["maxChars"].int, m > 0 { i.searchMax = m }
         i.perCredit = max(1, j["perCredit"].int)
         i.runsLeft = j["runsLeft"].int
         i.credits = j["credits"].int
@@ -392,6 +397,31 @@ final class Api {
         let (data, http) = try await perform(req)
         if !(200..<300).contains(http.statusCode) { throw ApiError(message: "دریافت فایل صدا ناموفق بود؛ دوباره امتحان کن.", status: http.statusCode) }
         return TtsResult(data: data, name: f["name"].str.isEmpty ? "speech.mp3" : f["name"].str, mime: f["mime"].str, seconds: f["seconds"].int, note: f["note"].str)
+    }
+
+    struct SearchSource { var title = ""; var url = ""; var domain = "" }
+    /// یک پرسش و پاسخ موتور جستجو؛ sources = منابع وب
+    struct SearchImage { var thumb = ""; var page = ""; var title = "" }
+    struct SearchResult: Identifiable { var id = UUID(); var question = ""; var answer = ""; var sources: [SearchSource] = []; var note = ""; var images: [SearchImage] = [] }
+
+    /// موتور جستجوی هوشمند. follow = پرسش بعدی همان گفتگو. سرور در پس‌زمینه کار می‌کند؛ اینجا پیگیری می‌شود.
+    func searchRun(_ question: String, follow: Bool) async throws -> SearchResult {
+        let j = try await call("POST", "/api/tools/search", ["q": question.trimmingCharacters(in: .whitespacesAndNewlines), "follow": follow])
+        let id = j["jobId"].str
+        if id.isEmpty { throw ApiError(message: "جستجو انجام نشد.") }
+        let t0 = Date()
+        for _ in 0..<120 {
+            try await Task.sleep(nanoseconds: Poll.delayNs(elapsed: Date().timeIntervalSince(t0)))
+            let s = try await call("GET", "/api/tools/job/\(enc(id))")
+            if s["state"].str == "done" {
+                return SearchResult(question: s["question"].str, answer: s["answer"].str,
+                                    sources: s["sources"].arr.map { SearchSource(title: $0["title"].str, url: $0["url"].str, domain: $0["domain"].str) },
+                                    note: s["note"].str,
+                                    images: s["images"].arr.map { SearchImage(thumb: $0["thumb"].str, page: $0["page"].str, title: $0["title"].str) })
+            }
+            if s["state"].str == "error" { throw ApiError(message: s["message"].str.isEmpty ? "جستجو انجام نشد." : s["message"].str) }
+        }
+        throw ApiError(message: "جستجو بیش از حد طول کشید. اگر نتیجه‌ای نرسید، اعتبارت برمی‌گردد؛ دوباره تلاش کن.")
     }
 
     /// یک پرسش و پاسخ از PDF؛ pages = شماره‌ی صفحه‌های مرتبط، turn = شماره‌ی پرسش در نشست

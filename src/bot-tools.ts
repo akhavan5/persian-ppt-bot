@@ -17,6 +17,7 @@ import { TG_MAX_FILE, type TgFileRef } from "./tg-file";
 import { PDF_DEFAULT_Q, PDF_MAX_BYTES, PDF_Q_MAX, normPdfQuestion, normPdfUrl, PDF_PRESETS, pdfEnabled, pdfEndSession, pdfHasSession, STT_LANGS, TOOL_PRICE_NOTE, audioExtOf, chargeToolRun, isSttKind, normSttLang, normTerms, refundToolRun, toolStateKey, toolStatus, TTS_MAX_CHARS, TTS_PACES, TTS_STYLES, TTS_VOICES, normTtsOpts, EDIT_PRESETS, IMG_ASPECTS, IMG_PROMPT_MAX, IMG_STYLES, imgEditEnabled, imgEnabled, imgPosterEnabled, isEditPreset, normImgOpts, type ImgOpts, OCR_MODES, OCR_IMAGE_MAX, ocrEnabled, isOcrMode, normOcrOpts, type OcrMode, type OcrOpts, type SttKind, type ToolOpts, type TtsOpts } from "./tools";
 import { toFa } from "./util";
 import type { Uid } from "./settings";
+import { searchEndSession, searchToolEnabled, SEARCH_Q_MAX } from "./search";
 
 type Btn = { text: string; callback_data?: string; url?: string };
 const kb = (rows: Btn[][]) => ({ reply_markup: { inline_keyboard: rows } });
@@ -35,10 +36,10 @@ const KIND_TITLE: Record<SttKind, string> = { stt: "🎙 صدا به متن", me
 export const clearToolState = (env: Env, userId: number) => env.KV.delete(toolStateKey(userId)).catch(() => {});
 
 /** حالت ابزارِ فعال کاربر (یا null)؛ هر بار استفاده تمدید می‌شود */
-export type ToolState = SttKind | "tts" | "img" | "pdf" | `ocr:${OcrMode}` | `imgedit:${string}` | `poster:${string}`;
+export type ToolState = SttKind | "tts" | "img" | "pdf" | "search" | `ocr:${OcrMode}` | `imgedit:${string}` | `poster:${string}`;
 export async function activeToolKind(env: Env, userId: number): Promise<ToolState | null> {
   const v = await env.KV.get(toolStateKey(userId));
-  return isSttKind(v) || v === "tts" || v === "img" || v === "pdf" || (typeof v === "string" && ((v.startsWith("ocr:") && isOcrMode(v.slice(4))) || (v.startsWith("imgedit:") && isEditPreset(v.slice(8))) || (v.startsWith("poster:") && isPosterTpl(v.slice(7))))) ? (v as ToolState) : null;
+  return isSttKind(v) || v === "tts" || v === "img" || v === "pdf" || v === "search" || (typeof v === "string" && ((v.startsWith("ocr:") && isOcrMode(v.slice(4))) || (v.startsWith("imgedit:") && isEditPreset(v.slice(8))) || (v.startsWith("poster:") && isPosterTpl(v.slice(7))))) ? (v as ToolState) : null;
 }
 
 // ---- متن به صدا: گزینه‌های ذخیره‌شده‌ی کاربر (صدا، سبک، سرعت، زبان)
@@ -116,6 +117,7 @@ async function menuText(env: Env, uid: Uid, lang: string, so: SavedOpts = {}): P
     : `💳 اعتبار: <b>${toFa(String(st.credits))}</b>`;
   return "🛠 <b>ابزارها</b>\n" +
     `💡 <b>${TOOL_PRICE_NOTE}</b> (پردازش ناموفق حساب نمی‌شود)\n\n` +
+    "🔎 <b>موتور جستجوی هوشمند</b>\nپرسش خود را بنویس؛ وب جستجو می‌شود و پاسخ جمع‌بندی‌شده را با منابع می‌گیری.\n\n" +
     "🎙 <b>صدا به متن</b>\nویس یا فایل صوتی بفرست؛ متنش را تحویل بگیر.\n\n" +
     "👥 <b>پیاده‌سازی جلسه</b>\nفایل ضبط جلسه را بفرست؛ متن را با تفکیک گوینده‌ها و زمان‌بندی بگیر.\n\n" +
     "↪️ ویس کسی را برایم <b>فوروارد</b> کنی هم می‌پرسم تبدیل به متن شود یا نه.\n\n" +
@@ -133,6 +135,7 @@ async function menuText(env: Env, uid: Uid, lang: string, so: SavedOpts = {}): P
 
 function menuKb(env: Env, lang: string, so: SavedOpts = {}) {
   return kb([
+    [{ text: "🔎 موتور جستجو", callback_data: "tl:s:search" }],
     [{ text: KIND_TITLE.stt, callback_data: "tl:s:stt" }, { text: KIND_TITLE.meeting, callback_data: "tl:s:meeting" }],
     [{ text: "🗣 متن به صدا", callback_data: "tl:s:tts" }, { text: "📷 عکس به متن (OCR)", callback_data: "tl:ocr" }],
     [{ text: "🎨 تولید عکس", callback_data: "tl:s:img" }, { text: "📄 چت با PDF", callback_data: "tl:s:pdf" }],
@@ -176,6 +179,17 @@ export async function handleToolsCallback(env: Env, cq: any, uid: Uid, userId: n
     return await sendMessage(env, chatId, "📚 نام‌ها و واژه‌های تخصصی صدایت را بفرست (با کاما یا هر کدام در یک خط؛ حداکثر ۲۰ مورد).\nمثلاً: نام اشخاص، برند، اصطلاح‌های درس یا شرکت.\nبرای پاک‌کردن، بنویس: <b>پاک</b>", kb([[{ text: "انصراف", callback_data: "tl:termsx" }]]));
   }
   if (a === "termsx") { await env.KV.delete(termsAwaitKey(userId)).catch(() => {}); return await ack("انصراف داده شد"); }
+  if (a === "s" && b === "search") { // موتور جستجو: پیام متنیِ بعدی پرسش است
+    if (!searchToolEnabled(env)) { await ack("این ابزار فعلاً فعال نیست"); return; }
+    await searchEndSession(env, uid).catch(() => {}); // گفتگوی تازه
+    await env.KV.put(toolStateKey(userId), "search", { expirationTtl: STATE_TTL });
+    await ack();
+    return await sendMessage(env, chatId, "🔎 <b>موتور جستجوی هوشمند</b>\n" +
+      `پرسش خود را بنویس (حداکثر ${toFa(String(SEARCH_Q_MAX))} نویسه)؛ مثلاً «آخرین قیمت دلار» یا «بهترین روش یادگیری زبان».\n` +
+      "پرسش‌های بعدی در ادامه‌ی همین گفتگو فهمیده می‌شوند.\n\n" +
+      `💡 ${TOOL_PRICE_NOTE}؛ پردازش ناموفق حساب نمی‌شود. پاسخ را هوش مصنوعی از منابع وب می‌نویسد؛ نکته‌های مهم را از خود منبع بررسی کن.`,
+      kb([[{ text: "⏹ خروج از ابزار", callback_data: "tl:off" }]]));
+  }
   if (a === "s" && b === "img") { // تولید عکس: پیام متنیِ بعدی توصیف عکس است
     if (!imgEnabled(env)) { await ack("این ابزار فعلاً فعال نیست"); return; }
     await env.KV.put(toolStateKey(userId), "img", { expirationTtl: STATE_TTL });
@@ -279,6 +293,7 @@ export async function handleToolsCallback(env: Env, cq: any, uid: Uid, userId: n
   }
   if (a === "off") {
     await clearToolState(env, userId);
+    await searchEndSession(env, uid).catch(() => {});
     await pdfEndSession(env, uid).catch((e) => console.error("pdf end", e)); // نشست «چت با PDF» با خروج از ابزار بسته می‌شود
     await ack("خارج شدی");
     return await sendMessage(env, chatId, "✅ از حالت ابزار خارج شدی. هر وقت خواستی موضوع ارائه‌ات را بفرست.", kb([[{ text: "🛠 ابزارها", callback_data: "h:tools" }, { text: "🏠 منوی اصلی", callback_data: "h:menu" }]]));
@@ -417,6 +432,27 @@ async function startPdfUrlFromBot(env: Env, chatId: number, uid: Uid, userId: nu
 }
 
 /** پرسش بعدی روی PDFِ نشست: بدون آپلود دوباره (فقط یک پیام از سهمیه‌ی سرویس)؛ هنوز ۱ پردازش کسر می‌شود */
+/** پرسش متنی در حالت «موتور جستجو» */
+export async function startSearchFromBot(env: Env, chatId: number, uid: Uid, userId: number, text: string) {
+  if (!env.TOOLS_WORKFLOW || !searchToolEnabled(env)) return await sendMessage(env, chatId, "⚠️ موتور جستجو فعلاً فعال نیست.");
+  const q = text.trim().slice(0, SEARCH_Q_MAX);
+  const jobId = `tool-${chatId}-${Date.now()}`;
+  const c = await chargeToolRun(env, uid, "search");
+  if (!c.ok) {
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    return await sendMessage(env, chatId, `⚠️ ${esc(c.error)}`);
+  }
+  await env.KV.put(toolStateKey(userId), "search", { expirationTtl: STATE_TTL }).catch(() => {}); // حالت ابزار تمدید می‌شود
+  const wait: any = await sendMessage(env, chatId, "🔎 در حال جستجو… (تا یک دقیقه)").catch(() => null);
+  try {
+    await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "search", src: "bot", uid, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, chatId, waitId: wait?.message_id, search: { q, follow: true } } });
+  } catch (e) {
+    console.error("search workflow create", e);
+    await refundToolRun(env, uid, c).catch((er) => console.error("refund tool", er));
+    return await sendMessage(env, chatId, "⚠️ شروع جستجو ناموفق بود؛ دوباره امتحان کن. پردازشی از اعتبارت کم نشد.");
+  }
+}
+
 async function startPdfFollowFromBot(env: Env, chatId: number, uid: Uid, userId: number, text: string) {
   if (!env.TOOLS_WORKFLOW || !pdfEnabled(env)) return await sendMessage(env, chatId, "⚠️ این ابزار فعلاً فعال نیست.");
   const q = normPdfQuestion(text);

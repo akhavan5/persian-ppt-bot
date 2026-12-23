@@ -12,6 +12,8 @@
  *
  * ابزار پنجم: چت با PDF (pdfchat.ts با کلید چرخشی) — PDF + یک پرسش ← پاسخ با ارجاع به شماره‌ی صفحه‌ها. هر «پرسش» یک پردازش است (همان شمارنده‌ی مشترک).
  *
+ * ابزار ششم: موتور جستجوی هوشمند (search.ts با Exa) — پرسش ← پاسخ فارسی با منابع. هر «پرسش» یک پردازش است (همان شمارنده‌ی مشترک).
+ *
  * ابزار چهارم: تولید عکس با هوش مصنوعی (images.ts؛ همان API و چرخش حساب تصویر اسلایدها). پرامپت فارسی با LLM به پرامپت انگلیسی بهتر تبدیل و هم‌زمان غربال می‌شود.
  *
  * ابزار سوم: OCR با مدل‌های vision (vision-ocr.ts) — عکس/جزوه/دست‌نوشته/PDF اسکن به متن و عکس جدول به Excel (xlsx.ts). همان شمارنده‌ی مشترک.
@@ -32,6 +34,7 @@ import { mp3Enabled, wavsToMp3 } from "./mp3";
 import { prepareSpeech, splitSpeech } from "./tts-text";
 import { audioSeconds } from "./wav";
 import { parseAccounts } from "./accounts";
+import { SEARCH_DAILY_MAX, searchToolEnabled } from "./search";
 import { pdfchatEnabled, pdfchatEnd, pdfchatFollow, pdfchatStart, type PdfSession } from "./pdfchat";
 import { editSupported, generateArt, nearestAspect, type Aspect } from "./images";
 import { POSTERS, isPosterTpl, posterBgPrompt, posterEnabled, posterValues, renderPoster } from "./poster";
@@ -82,11 +85,11 @@ export async function toolRunsLeft(env: Env, uid: Uid): Promise<number> {
   return FREE_PER_CYCLE - used;
 }
 
-export interface ToolStatus { enabled: boolean; ttsEnabled: boolean; ocrEnabled: boolean; imgEnabled: boolean; pdfEnabled: boolean; perCredit: number; runsLeft: number; unlimited: boolean; credits: number }
+export interface ToolStatus { enabled: boolean; ttsEnabled: boolean; ocrEnabled: boolean; imgEnabled: boolean; pdfEnabled: boolean; searchEnabled: boolean; perCredit: number; runsLeft: number; unlimited: boolean; credits: number }
 
 export async function toolStatus(env: Env, uid: Uid): Promise<ToolStatus> {
   const [c, runs] = await Promise.all([getCredit(env, uid), toolRunsLeft(env, uid)]);
-  return { enabled: deepgramEnabled(env), ttsEnabled: ttsEnabled(env), ocrEnabled: ocrEnabled(env), imgEnabled: imgEnabled(env), pdfEnabled: pdfEnabled(env), perCredit: TOOL_RUNS_PER_CREDIT, runsLeft: c.unlimited ? 0 : runs, unlimited: c.unlimited, credits: c.unlimited ? 0 : c.total };
+  return { enabled: deepgramEnabled(env), ttsEnabled: ttsEnabled(env), ocrEnabled: ocrEnabled(env), imgEnabled: imgEnabled(env), pdfEnabled: pdfEnabled(env), searchEnabled: searchToolEnabled(env), perCredit: TOOL_RUNS_PER_CREDIT, runsLeft: c.unlimited ? 0 : runs, unlimited: c.unlimited, credits: c.unlimited ? 0 : c.total };
 }
 
 export type Charge =
@@ -97,7 +100,7 @@ export type Charge =
 export const ocrEnabled = (env: Env): boolean => parseAccounts(env).length > 0;
 export const imgEnabled = (env: Env): boolean => parseAccounts(env).length > 0;
 export const pdfEnabled = (env: Env): boolean => pdfchatEnabled(env);
-export const toolEnabled = (env: Env, tool: "stt" | "tts" | "ocr" | "img" | "pdf"): boolean => tool === "tts" ? ttsEnabled(env) : tool === "ocr" ? ocrEnabled(env) : tool === "img" ? imgEnabled(env) : tool === "pdf" ? pdfEnabled(env) : deepgramEnabled(env);
+export const toolEnabled = (env: Env, tool: ToolStatTool): boolean => tool === "search" ? searchToolEnabled(env) : tool === "tts" ? ttsEnabled(env) : tool === "ocr" ? ocrEnabled(env) : tool === "img" ? imgEnabled(env) : tool === "pdf" ? pdfEnabled(env) : deepgramEnabled(env);
 
 export async function chargeToolRun(env: Env, uid: Uid, tool: ToolStatTool = "stt"): Promise<Charge> {
   const c = await chargeToolCore(env, uid, tool);
@@ -118,6 +121,9 @@ async function chargeToolCore(env: Env, uid: Uid, tool: ToolStatTool): Promise<O
   // چت با PDF هم از سهمیه‌ی ماهانه‌ی کلیدهای سرویس مصرف می‌کند: سقف روزانه‌ی جدا (شامل مدیرها)
   if (tool === "pdf" && (await hitLimit(env, `toolpdf:${uid}:${today()}`, PDF_DAILY_MAX, 172_800))) {
     return { ok: false, error: `سقف پرسش از PDF امروزت (${PDF_DAILY_MAX.toLocaleString("fa-IR")} پرسش) تمام شد؛ فردا دوباره امتحان کن.`, status: 429 };
+  }
+  if (tool === "search" && (await hitLimit(env, `toolsearch:${uid}:${today()}`, SEARCH_DAILY_MAX, 172_800))) {
+    return { ok: false, error: `سقف جستجوی امروزت (${SEARCH_DAILY_MAX.toLocaleString("fa-IR")} جستجو) تمام شد؛ فردا دوباره امتحان کن.`, status: 429 };
   }
   if (await isUnlimited(env, uid)) return { ok: true, unlimited: true, creditSpent: false, runsLeft: 0 };
   const db = await rawDb(env);
