@@ -48,7 +48,7 @@ object FileCache {
     fun save(ctx: Context, list: List<FileItem>) {
         val a = JSONArray()
         list.forEach {
-            a.put(JSONObject().put("id", it.id).put("title", it.title).put("slides", it.slides).put("t", it.t).put("poster", it.poster).put("handout", it.handout).put("audio", it.audio).put("extras", JSONArray(it.extras)).put("sample", it.sample).put("pdf", it.pdf).put("label", it.label))
+            a.put(JSONObject().put("id", it.id).put("title", it.title).put("slides", it.slides).put("t", it.t).put("poster", it.poster).put("handout", it.handout).put("audio", it.audio).put("extras", JSONArray(it.extras)).put("sample", it.sample).put("pdf", it.pdf).put("label", it.label).put("gamma", it.gamma))
         }
         p(ctx).edit().putString("files", a.toString()).apply()
     }
@@ -61,7 +61,7 @@ object FileCache {
                 FileItem(
                     it.optString("id"), it.optString("title"), it.optInt("slides"), it.optLong("t"), it.optBoolean("poster"), it.optBoolean("handout"), it.optString("audio"),
                     it.optJSONArray("extras")?.let { a -> (0 until a.length()).map { i -> a.optString(i) }.filter { k -> k in EXTRA_KINDS } } ?: emptyList(),
-                    it.optBoolean("sample"), it.optBoolean("pdf"), it.optString("label"),
+                    it.optBoolean("sample"), it.optBoolean("pdf"), it.optString("label"), it.optBoolean("gamma"),
                 )
             }
             .filter {

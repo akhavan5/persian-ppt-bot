@@ -245,7 +245,7 @@ struct FileDetailSheet: View {
                 guard !didAuto, let a = autoAction else { return }
                 didAuto = true
                 if a == "download" { Task { await open() } }
-                else if a == "preview" && isDeck { showPreview = true }
+                else if a == "preview" && isDeck && !item.gamma { showPreview = true }
             }
         }
         .presentationDetents(m.isDemo ? [.large] : [.medium, .large])
@@ -308,7 +308,7 @@ struct FileDetailSheet: View {
 
     private var actions: some View {
         VStack(spacing: 10) {
-            if isDeck {
+            if isDeck && !item.gamma {
                 Button {
                     showPreview = true
                 } label: {
@@ -325,7 +325,7 @@ struct FileDetailSheet: View {
             .buttonStyle(PrimaryButtonStyle())
             .disabled(busyDownload)
 
-            if isDeck && m.cfg.pdf {
+            if isDeck && !item.gamma && m.cfg.pdf {
                 Button {
                     Task {
                         busyPdf = true

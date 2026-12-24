@@ -687,6 +687,7 @@ address{font-style:normal}
         <a class="pt-card" href="/image-to-text"><div class="pi">📝</div><h3>عکس و دست‌نوشته به متن</h3><p>عکس جزوه، دست‌نوشته یا PDF اسکن‌شده را به متن بده و عکس جدول را به Excel تبدیل کن.</p></a>
         <a class="pt-card" href="/chat-with-pdf"><div class="pi">📄</div><h3>چت با PDF</h3><p>PDF را آپلود کن و از آن بپرس؛ پاسخ را با شماره‌ی صفحه‌های مرتبط می‌گیری.</p></a>
         <a class="pt-card" href="/ai-image-generator"><div class="pi">🎨</div><h3>ساخت و ویرایش عکس، پوستر</h3><p>از توضیح فارسی عکس بساز، عکس را ویرایش کن یا پوستر با متن فارسی خوانا بگیر.</p></a>
+        <a class="pt-card" href="/gamma-powerpoint"><div class="pi">📊</div><h3>پاورپوینت گاما</h3><p>موضوع را بنویس و فایل PPTX طراحی‌شده با Gamma بگیر؛ تا ۳ صفحه برای همه، تا ۱۰ صفحه با پلن.</p></a>
       </div>
       <div class="pt-foot">
         <span class="pt-price">🇮🇷 ساخته‌شده برای فارسی؛ از ویس و دست‌نوشته تا پوستر راست‌به‌چپ</span>
@@ -1835,7 +1836,7 @@ async function buyPlan(id, btn) {
 // ورود خودکار از دکمه‌های ربات تلگرام: ‎/?buy=1 بعد از ورود، پنجره‌ی پلن‌ها را باز می‌کند
 let pendingFile = null; // شناسه‌ی فایلی که باید بعد از بارگذاری فهرست به آن اسکرول شود
 // ابزارهای رایگان (/tools/*): مهمان با /?login=tool&next=/tools/x می‌آید؛ مقصد (فقط مسیر داخل /tools) تا بعد از ورود (OTP یا برگشت از گوگل) در localStorage می‌ماند.
-const TOOL_NEXT = /^(?:\/tools(?:\/[a-z0-9-]{1,60}){0,2}|\/(?:smart-search|speech-to-text|text-to-speech|image-to-text|chat-with-pdf|ai-image-generator)(?:\?mode=[a-z]{3,12})?)$/; // /tools، /tools/x، /tools/pdf/x و صفحه‌ی چهار ابزار پولی (با ?mode=)
+const TOOL_NEXT = /^(?:\/tools(?:\/[a-z0-9-]{1,60}){0,2}|\/(?:smart-search|speech-to-text|text-to-speech|image-to-text|chat-with-pdf|ai-image-generator|gamma-powerpoint)(?:\?mode=[a-z]{3,12})?)$/; // /tools، /tools/x، /tools/pdf/x و صفحه‌ی چهار ابزار پولی (با ?mode=)
 function toolNextGo() {
   let v = null;
   try { v = JSON.parse(localStorage.getItem("toolNext") || "null"); localStorage.removeItem("toolNext"); } catch {}
@@ -2566,9 +2567,9 @@ async function loadFiles() {
       slot.append(podcastPlayer(f.id, f.title, true)); ev.currentTarget.textContent = "✕ بستن پلیر";
     } }, "▶ پخش") : null;
     return h("div", { class: "file", "data-fid": f.id },
-      h("div", {}, h("strong", {}, f.title), h("span", { class: "muted" }, f.sample ? `${f.label} · ` : `${f.poster ? "پوستر" : f.theory ? "ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)" : f.review ? "پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)" : f.handout ? "جزوه (Word)" : f.doc === "text" ? "متن (txt)" : f.doc === "table" ? "جدول (اکسل)" : f.speech ? "صدای متن به صدا" : f.audio === "podcast" ? "پادکست" : f.audio === "slides" ? (f.slides ? "اسلاید صوتی · " + fa(f.slides) + " اسلاید" : "صدای یک اسلاید") : fa(f.slides) + " اسلاید"} · تا ${fa(hrs)} ساعت دیگر`, f.sample ? h("span", { class: "sample-badge" }, "نمونه") : null)),
+      h("div", {}, h("strong", {}, f.title), h("span", { class: "muted" }, f.sample ? `${f.label} · ` : `${f.poster ? "پوستر" : f.theory ? "ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)" : f.review ? "پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)" : f.handout ? "جزوه (Word)" : f.doc === "text" ? "متن (txt)" : f.doc === "table" ? "جدول (اکسل)" : f.gamma ? "پاورپوینت گاما" : f.speech ? "صدای متن به صدا" : f.audio === "podcast" ? "پادکست" : f.audio === "slides" ? (f.slides ? "اسلاید صوتی · " + fa(f.slides) + " اسلاید" : "صدای یک اسلاید") : fa(f.slides) + " اسلاید"} · تا ${fa(hrs)} ساعت دیگر`, f.sample ? h("span", { class: "sample-badge" }, "نمونه") : null)),
       h("div", { class: "fa" },
-        f.handout || f.audio || f.doc || (f.sample && !f.poster && !f.pdf) ? null : f.poster || f.pdf
+        f.handout || f.audio || f.doc || f.gamma || (f.sample && !f.poster && !f.pdf) ? null : f.poster || f.pdf
           ? h("a", { class: "btn ghost sm", href: "/api/files/" + encodeURIComponent(f.id) + "?inline=1", target: "_blank", rel: "noopener" }, "👁 نمایش")
           : h("a", { class: "btn ghost sm", href: previewUrl(f.id), target: "_blank", rel: "noopener" }, "👁 پیش‌نمایش / PDF"),
         playBtn,

@@ -85,7 +85,6 @@ export { WebOcrWorkflow } from "./web-ocr-workflow";
 export { AudioWorkflow } from "./audio-workflow";
 export { ToolsWorkflow } from "./tools-workflow";
 export { ExtraWorkflow } from "./extra-workflow";
-export { GammaWorkflow } from "./gamma-workflow";
 
 function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
@@ -142,7 +141,7 @@ function memo(key: string, build: () => string): string {
 const TOOL_SLUGS = ["persian-text-fixer", "persian-digits-converter", "slide-count-calculator", "speech-time-calculator", "powerpoint-topic-generator", "pdf", "pdf/merge-pdf", "pdf/split-pdf", "pdf/extract-pdf-pages", "pdf/rotate-sort-pdf-pages", "pdf/image-to-pdf", "pdf/pdf-to-image", "pdf/extract-pdf-text", "pdf/add-pdf-page-numbers", "pdf/pdf-watermark", "pdf/compress-scanned-pdf", "image", "image/compress-image", "image/resize-image", "image/convert-image", "image/crop-image", "image/round-image-corners", "image/remove-image-metadata", "image/qr-code-generator", "image/image-color-palette", "image/favicon-generator", "image/photo-collage-maker", "office", "office/extract-pptx-text", "office/extract-office-images", "office/pptx-word-count", "office/remove-pptx-metadata", "office/compress-pptx", "office/xlsx-csv-to-text-table", "persian", "persian/shamsi-miladi-date-converter", "persian/number-to-persian-words", "persian/word-character-counter", "persian/find-and-replace-text", "persian/remove-duplicate-lines", "persian/sort-lines", "persian/markdown-to-plain-text", "persian/csv-to-markdown-table", "presenter", "presenter/presentation-timer", "presenter/text-background-contrast-checker", "presenter/color-palette-gradient-generator", "presenter/slide-size-calculator", "presenter/apa-reference-generator", "presenter/timeline-text-generator", "audio", "audio/voice-recorder", "audio/wav-to-mp3", "audio/audio-trimmer", "audio/audio-speed-changer", "audio/merge-audio-files"];
 // محصولات پولی (ابزارهای هوشمند): هرکدام یک صفحه‌ی کار دارد که خودِ ابزار داخلش اجرا می‌شود (public/speech-to-text.html و ...؛ تولید با scripts/gen-paid-products.py)
 // و نباید دوباره زیر /tools (ابزارهای رایگان) برگردند
-const PRODUCT_SLUGS = ["smart-search", "speech-to-text", "text-to-speech", "image-to-text", "chat-with-pdf", "ai-image-generator"];
+const PRODUCT_SLUGS = ["smart-search", "speech-to-text", "text-to-speech", "image-to-text", "chat-with-pdf", "ai-image-generator", "gamma-powerpoint"];
 // صفحه‌های سئوی همان چهار ابزار (ابزار را اجرا نمی‌کنند و به صفحه‌ی ابزار لینک می‌دهند)
 const PRODUCT_SEO_SLUGS = ["telegram-voice-to-text", "meeting-transcription", "handwriting-to-text", "table-image-to-excel", "ai-photo-editor", "persian-poster-maker", "iranian-search-engine"];
 function toolsSitemapEntries(site: string): string {
@@ -151,7 +150,7 @@ function toolsSitemapEntries(site: string): string {
 }
 
 // تاریخ آخرین تغییر محتوای صفحه‌ی اصلی؛ با هر تغییر مهم محتوا به‌روز شود (YYYY-MM-DD)
-const SITEMAP_LASTMOD = "2026-12-23";
+const SITEMAP_LASTMOD = "2026-12-24";
 
 export default {
   // پاکسازی روزانه‌ی ردیف‌های منقضی‌شده‌ی D1 (cron در wrangler.jsonc)

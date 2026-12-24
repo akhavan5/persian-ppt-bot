@@ -193,11 +193,11 @@ async function platformReport(env: Env, days: number, st: Record<string, Record<
   return lines.join("\n") + (rest > 0 ? "\n<i>ℹ️ بخشی از این بازه مربوط به پیش از ثبت پلتفرم است و فقط در جمع کل می‌آید.</i>" : "");
 }
 
-/** یک خط گزارش هفتگی برای ۶ ابزار پولی (tts / stt / ocr / img / pdf / search) در بازه‌ی days روز اخیر؛ شمارنده‌ها را bumpToolStat (settings.ts) در tst:<ابزار>:<نام>:<روز> می‌نویسد.
+/** یک خط گزارش هفتگی برای ۷ ابزار پولی (tts / stt / ocr / img / pdf / search / gamma) در بازه‌ی days روز اخیر؛ شمارنده‌ها را bumpToolStat (settings.ts) در tst:<ابزار>:<نام>:<روز> می‌نویسد.
  *  موفق = شروع‌شده − ناموفق (هر شکستِ ثبت‌شده یک refund دارد). */
-const TOOL_LABEL: Record<ToolStatTool, string> = { tts: "🔊 TTS", stt: "🎙 STT", ocr: "📝 OCR", img: "🖼 IMG", pdf: "📄 PDF", search: "🔎 SEARCH" };
+const TOOL_LABEL: Record<ToolStatTool, string> = { tts: "🔊 TTS", stt: "🎙 STT", ocr: "📝 OCR", img: "🖼 IMG", pdf: "📄 PDF", search: "🔎 SEARCH", gamma: "📊 GAMMA" };
 async function toolsReport(env: Env, days: number): Promise<string> {
-  const c: Record<ToolStatTool, { started: number; fail: number }> = { tts: { started: 0, fail: 0 }, stt: { started: 0, fail: 0 }, ocr: { started: 0, fail: 0 }, img: { started: 0, fail: 0 }, pdf: { started: 0, fail: 0 }, search: { started: 0, fail: 0 } };
+  const c: Record<ToolStatTool, { started: number; fail: number }> = { tts: { started: 0, fail: 0 }, stt: { started: 0, fail: 0 }, ocr: { started: 0, fail: 0 }, img: { started: 0, fail: 0 }, pdf: { started: 0, fail: 0 }, search: { started: 0, fail: 0 }, gamma: { started: 0, fail: 0 } };
   for (const r of await rows(env,
     "SELECT k, v FROM kv WHERE k >= ?1 AND k < ?2 AND substr(k, -10) >= ?3 AND substr(k, -10) <= ?4 AND (exp IS NULL OR exp > ?5)",
     "tst:", "tst:" + MAXC, dayStr(days - 1), dayStr(0), nowSec())) {
@@ -1815,7 +1815,7 @@ export async function handleAdminFileCallback(env: Env, cq: any) {
   const userId: Uid = WEB_ID.test(uid ?? "") ? uid : Number(uid);
   const f = (typeof userId === "string" || Number.isSafeInteger(userId)) && fid ? await loadFile(env, userId, fid) : null;
   if (!f) return await sendMessage(env, chatId, "⌛️ این فایل دیگر در دسترس نیست (فایل‌ها ۲۴ ساعت و حداکثر ۹ فایل آخر هر کاربر (پلاس ۱۸، پرو ۳۰) نگه داشته می‌شوند).");
-  const isDeckFile = !/-(poster|handout|review|theory|audio(-s\d+)?|podcast(-\d+)?)$/.test(fid);
+  const isDeckFile = !/-(poster|handout|review|theory|gamma|audio(-s\d+)?|podcast(-\d+)?)$/.test(fid);
   const pdfThere = isDeckFile && (await cachedPdf(env, userId, fid).catch(() => null)) != null; // دکمه‌ی نمونه‌ی PDF فقط اگر PDF این ارائه ساخته شده
   const head = `✅ <b>${esc(f.entry.title)}</b>\n👤 <code>${userId}</code>`;
   if (isAudioName(f.entry.name)) { // پادکست/صدا: با پخش‌کننده‌ی صوتی تلگرام (کنترل سرعت)
@@ -1824,7 +1824,7 @@ export async function handleAdminFileCallback(env: Env, cq: any) {
   } else await sendDocument(env, chatId, new Uint8Array(f.data), f.entry.name, head, { reply_markup: sampleKb(userId, fid, pdfThere) });
   // اگر برای همین ارائه همراه‌ها هم ساخته شده (و هنوز نگه داشته می‌شوند)، همراهش فرستاده می‌شوند: پوستر، جزوه، اسلاید صوتی، صدای اسلایدهای جاماندنی و پادکست
   // (اسلاید صوتی و پادکست فقط برای کاربران وب ذخیره می‌شوند؛ در تلگرام مستقیم به چت خودِ کاربر رفته‌اند)
-  if (/-(poster|handout|review|theory|audio(-s\d+)?|podcast(-\d+)?)$/.test(fid)) return;
+  if (/-(poster|handout|review|theory|gamma|audio(-s\d+)?|podcast(-\d+)?)$/.test(fid)) return;
   const kinds: { re: RegExp; label: string }[] = [
     { re: /^poster$/, label: "🖼 پوستر" },
     { re: /^handout$/, label: "📘 جزوه" },

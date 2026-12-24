@@ -167,6 +167,7 @@ struct CachedFile: Codable {
     var sample: Bool
     var pdf: Bool
     var label: String
+    var gamma: Bool? = nil
 }
 
 enum FileCache {
@@ -175,7 +176,7 @@ enum FileCache {
     static func save(_ files: [FileItem]) {
         let list = files.filter { !$0.sample }.map {
             CachedFile(id: $0.id, title: $0.title, slides: $0.slides, t: $0.t, poster: $0.poster, handout: $0.handout,
-                       audio: $0.audio, extras: $0.extras, sample: false, pdf: $0.pdf, label: $0.label)
+                       audio: $0.audio, extras: $0.extras, sample: false, pdf: $0.pdf, label: $0.label, gamma: $0.gamma)
         }
         if let d = try? JSONEncoder().encode(list) { UserDefaults.standard.set(d, forKey: key) }
     }
@@ -187,7 +188,7 @@ enum FileCache {
         let now = Date().timeIntervalSince1970 * 1000
         return list.filter { $0.t <= 0 || now - $0.t < 86_400_000 }.map {
             FileItem(id: $0.id, title: $0.title, slides: $0.slides, t: $0.t, poster: $0.poster, handout: $0.handout,
-                     audio: $0.audio, extras: $0.extras, sample: $0.sample, pdf: $0.pdf, label: $0.label)
+                     audio: $0.audio, extras: $0.extras, sample: $0.sample, pdf: $0.pdf, label: $0.label, gamma: $0.gamma ?? false)
         }
     }
 

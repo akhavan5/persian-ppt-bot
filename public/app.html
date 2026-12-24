@@ -353,7 +353,7 @@ table.plans tr.cur td{font-weight:700;color:var(--btn)}
       </div>
     </section>
 
-    <!-- ابزارها (پولی؛ هر ۲ پردازش = ۱ اعتبار): رابط مشترک public/tools-ui.js -->
+    <!-- ابزارها (پولی؛ هر ۲ پردازش = ۱ اعتبار؛ پاورپوینت گامای بیش از ۳ صفحه: هر ساخت ۱ اعتبار): رابط مشترک public/tools-ui.js -->
     <section id="t-tools" role="tabpanel" aria-labelledby="tb-tools" hidden>
       <div class="scrH"><h1>ابزارها</h1><p>موتور جستجو، صدا به متن و ابزارهای هوشمند دیگر</p></div>
       <div id="toolsRoot"></div>
@@ -1891,7 +1891,7 @@ async function loadFiles() {
   if (!list.length) { box.replaceChildren(h("span", { class: "muted" }, "فایلی نداری. فایل هر ارائه تا ۲۴ ساعت اینجا می‌ماند.")); return; }
   box.replaceChildren(...list.map((f) => {
     const hrs = Math.max(1, Math.ceil((f.t + 86400000 - Date.now()) / 3600000));
-    const kind = f.sample ? f.label : f.poster ? "🖼 پوستر" : f.theory ? "📚 ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)" : f.review ? "🔬 پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)" : f.handout ? "📝 جزوه (Word)" : f.doc === "text" ? "📝 متن (txt)" : f.doc === "table" ? "📊 جدول (اکسل)" : f.speech ? "🗣 صدای متن به صدا" : f.audio === "podcast" ? "🎙 پادکست" : f.audio === "slides" ? (f.slides ? `🔊 اسلاید صوتی · ${fa(f.slides)} اسلاید` : "🔊 صدای یک اسلاید") : `📊 ${fa(f.slides)} اسلاید`;
+    const kind = f.sample ? f.label : f.poster ? "🖼 پوستر" : f.theory ? "📚 ادبیات تحقیق – فصل ۲ پایان‌نامه (Word)" : f.review ? "🔬 پیشینه پژوهش – فصل ۳ پایان‌نامه (Word)" : f.gamma ? "📊 پاورپوینت گاما" : f.handout ? "📝 جزوه (Word)" : f.doc === "text" ? "📝 متن (txt)" : f.doc === "table" ? "📊 جدول (اکسل)" : f.speech ? "🗣 صدای متن به صدا" : f.audio === "podcast" ? "🎙 پادکست" : f.audio === "slides" ? (f.slides ? `🔊 اسلاید صوتی · ${fa(f.slides)} اسلاید` : "🔊 صدای یک اسلاید") : `📊 ${fa(f.slides)} اسلاید`;
     const slot = f.audio === "podcast" ? h("div", { class: "pp-slot" }) : null;
     const playBtn = slot ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => {
       if (slot.firstChild) { slot.firstChild.dispose && slot.firstChild.dispose(); slot.replaceChildren(); e.currentTarget.textContent = "▶ پخش"; return; }
@@ -1903,8 +1903,8 @@ async function loadFiles() {
         playBtn,
         h("button", { class: "btn ghost sm", type: "button", onclick: (e) => sendToChat(f.id, e.currentTarget) }, "📥 ارسال به چت"),
         TG.canDownload ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => dlFile(f.id, e.currentTarget) }, "⬇️ دانلود") : null,
-        !f.sample && !f.poster && !f.handout && !f.audio && !f.doc && cfg.poster ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => sendToChat(f.id, e.currentTarget, "pdf") }, "📄 PDF") : null,
-        IS_EITAA && !f.sample && !f.poster && !f.handout && !f.audio && !f.doc && cfg.poster ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => viewPdf(f.id, e.currentTarget) }, "👁 مشاهده PDF") : null,
+        !f.sample && !f.poster && !f.handout && !f.audio && !f.doc && !f.gamma && cfg.poster ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => sendToChat(f.id, e.currentTarget, "pdf") }, "📄 PDF") : null,
+        IS_EITAA && !f.sample && !f.poster && !f.handout && !f.audio && !f.doc && !f.gamma && cfg.poster ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => viewPdf(f.id, e.currentTarget) }, "👁 مشاهده PDF") : null,
         !f.sample ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => openOnSite(f.id, e.currentTarget) }, "🌐 مشاهده در سایت") : null,
         cfg.googleClientId && !f.sample && !f.poster && !f.handout && !f.audio && !f.doc ? h("button", { class: "btn ghost sm", type: "button", onclick: (e) => openOnSite(f.id, e.currentTarget, null, GS_NOTE) }, "📑 Google Slides") : null),
       f.extras && f.extras.length

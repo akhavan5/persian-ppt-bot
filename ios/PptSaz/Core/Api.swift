@@ -287,6 +287,12 @@ final class Api {
         var pdfPresets: [(title: String, prompt: String)] = []
         var searchEnabled = false
         var searchMax = 400
+        var gammaEnabled = false
+        var gammaMax = 3000
+        var gammaFreePages = 3
+        var gammaMaxPages = 10
+        var gammaHasPlan = false
+        var gammaNote = ""
     }
     struct PosterField { var key: String; var label: String; var def: String }
     struct Poster { var id: String; var title: String; var w: Int; var h: Int; var fields: [PosterField] }
@@ -336,6 +342,13 @@ final class Api {
         let search = tools.first(where: { $0["id"].str == "search" })
         i.searchEnabled = search?["enabled"].bool ?? false
         if let m = search?["maxChars"].int, m > 0 { i.searchMax = m }
+        let gamma = tools.first(where: { $0["id"].str == "gamma" })
+        i.gammaEnabled = gamma?["enabled"].bool ?? false
+        if let m = gamma?["maxChars"].int, m > 0 { i.gammaMax = m }
+        if let m = gamma?["freePages"].int, m > 0 { i.gammaFreePages = m }
+        if let m = gamma?["maxPages"].int, m > 0 { i.gammaMaxPages = m }
+        i.gammaHasPlan = gamma?["hasPlan"].bool ?? false
+        i.gammaNote = gamma?["priceNote"].str ?? ""
         i.perCredit = max(1, j["perCredit"].int)
         i.runsLeft = j["runsLeft"].int
         i.credits = j["credits"].int
@@ -397,6 +410,27 @@ final class Api {
         let (data, http) = try await perform(req)
         if !(200..<300).contains(http.statusCode) { throw ApiError(message: "دریافت فایل صدا ناموفق بود؛ دوباره امتحان کن.", status: http.statusCode) }
         return TtsResult(data: data, name: f["name"].str.isEmpty ? "speech.mp3" : f["name"].str, mime: f["mime"].str, seconds: f["seconds"].int, note: f["note"].str)
+    }
+
+    struct GammaResult { var title = ""; var pages = 0; var name = ""; var data = Data() }
+
+    /// پاورپوینت گاما: تا freePages صفحه برای همه، بیشتر فقط با پلن (سرور needPlan برمی‌گرداند). کار در پس‌زمینه‌ی سرور است.
+    func gammaRun(_ topic: String, pages: Int, lang: String) async throws -> GammaResult {
+        let j = try await call("POST", "/api/tools/gamma", ["topic": topic.trimmingCharacters(in: .whitespacesAndNewlines), "pages": pages, "lang": lang])
+        let id = j["jobId"].str
+        if id.isEmpty { throw ApiError(message: "ساخت پاورپوینت انجام نشد.") }
+        let t0 = Date()
+        for _ in 0..<200 {
+            try await Task.sleep(nanoseconds: Poll.delayNs(elapsed: Date().timeIntervalSince(t0)))
+            let s = try await call("GET", "/api/tools/job/\(enc(id))")
+            if s["state"].str == "error" { throw ApiError(message: s["message"].str.isEmpty ? "ساخت پاورپوینت انجام نشد." : s["message"].str) }
+            if s["state"].str != "done" { continue }
+            let req = try makeRequest("GET", s["fileUrl"].str, body: nil)
+            let (data, http) = try await perform(req)
+            if !(200..<300).contains(http.statusCode) { throw ApiError(message: "دریافت فایل ناموفق بود؛ فایل در «فایل‌ها» می‌ماند.", status: http.statusCode) }
+            return GammaResult(title: s["title"].str, pages: s["pages"].int, name: s["name"].str.isEmpty ? "presentation.pptx" : s["name"].str, data: data)
+        }
+        throw ApiError(message: "ساخت بیش از حد طول کشید. اگر آماده شود در «فایل‌ها» می‌آید و اگر ناموفق باشد اعتبارت برمی‌گردد.")
     }
 
     struct SearchSource { var title = ""; var url = ""; var domain = "" }

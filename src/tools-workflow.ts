@@ -4,6 +4,7 @@
  *   tool="tts": متن به صدا (Gemini)    — ورودی: متن؛ خروجی: فایل MP3/WAV در FILES
  *   tool="pdf": چت با PDF (با کلید چرخشی) — ورودی: PDF + پرسش؛ خروجی: پاسخ متنی با ارجاع به صفحه‌ها
  *   tool="search": موتور جستجو (Exa) — ورودی: پرسش؛ خروجی: پاسخ متنی با منابع
+ *   tool="gamma": پاورپوینت گاما — ورودی: موضوع و تعداد صفحه؛ خروجی: فایل PPTX (گام‌های جدا با sleep؛ چند دقیقه)
  * هم سایت/اپ/Mini App (src="web": نتیجه با GET /api/tools/job/<id> خوانده می‌شود)
  * و هم ربات‌ها (src="bot": نتیجه در همان چت فرستاده می‌شود) از همین کلاس استفاده می‌کنند.
  *
@@ -14,11 +15,15 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 import type { Env } from "./env";
 import { alertToolError } from "./admin-alert";
 import { editMessage, envFor, esc, sendAudio, sendDocument, sendMessage, sendPhoto } from "./telegram";
+import { NonRetryableError } from "cloudflare:workflows";
+import { GammaError, PPTX_MIME, createGammaDeck, downloadExport, exportGamma, getExport, getGeneration } from "./gamma";
+import { notifyPlanCreditsOut } from "./plan-notify";
 import { downloadWithRetry, type TgFileRef } from "./tg-file";
 import { withStore } from "./store";
 import { saveFile } from "./files";
 import { fileNameWithSite } from "./deck-service";
 import { OCR_MODES, XLSX_MIME, refundToolRun, runEdit, runImg, PDF_PRESETS, runOcr, runPdfChat, runPoster, runStt, runTts, runsNote, toolAudioKey, toolBlobKey, toolFileKey, type ImgOpts, type OcrMode, type OcrOpts, type Segment, type SttKind, type ToolOpts, type TtsOpts } from "./tools";
+import type { CreditSource } from "./settings";
 import { botPlatform, type Platform, type Uid } from "./settings";
 import { runSearch, searchAsText, type SearchImage, type SearchSource } from "./search";
 import { sendWebPush } from "./webpush";
@@ -26,7 +31,7 @@ import { notifyOtherChannels } from "./notify-done";
 
 export interface ToolsParams {
   /** پیش‌فرض stt (برای کارهای قدیمی) */
-  tool?: "stt" | "tts" | "ocr" | "img" | "pdf" | "search";
+  tool?: "stt" | "tts" | "ocr" | "img" | "pdf" | "search" | "gamma";
   src: "web" | "bot";
   uid: Uid;
   jobId: string;
@@ -35,6 +40,10 @@ export interface ToolsParams {
   /** این پردازش پولی بود (برای برگشت درست بعد از شکست) */
   creditSpent: boolean;
   runsLeft: number;
+  // gamma
+  gamma?: { text: string; pages: number; lang: "fa" | "en" };
+  /** فقط gamma: اعتباری که کم شده تا در شکست برگردد */
+  credit?: { source: CreditSource; day: string };
   // stt
   kind?: SttKind;
   lang?: string;
@@ -75,6 +84,7 @@ export type ToolsOut =
   | { ok: true; tool: "pdf"; question: string; answer: string; pages: number[]; turn: number; runsLeft: number; unlimited: boolean }
   | { ok: true; tool: "img"; prompt: string; file: { name: string; mime: string; bytes: number }; runsLeft: number; unlimited: boolean }
   | { ok: true; tool: "search"; question: string; answer: string; sources: SearchSource[]; images: SearchImage[]; turn: number; runsLeft: number; unlimited: boolean }
+  | { ok: true; tool: "gamma"; title: string; pages: number; file: { name: string; mime: string; bytes: number }; runsLeft: number; unlimited: boolean }
   | { ok: false; error: string; blocked?: boolean };
 
 /** متنی که در یک پیام جا می‌شود (سقف پیام تلگرام ۴۰۹۶ نویسه؛ HTML-escape هم کمی بزرگ‌ترش می‌کند) */
@@ -94,6 +104,17 @@ function durationFa(sec: number): string {
   const m = Math.floor(sec / 60), s = sec % 60;
   return m ? `${fa(m)} دقیقه${s ? ` و ${fa(s)} ثانیه` : ""}` : `${fa(s)} ثانیه`;
 }
+
+const gammaTitle = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, 60) || "پاورپوینت گاما";
+const gammaErr = (e: unknown): string => {
+  if (e instanceof GammaError) {
+    if (e.status === 401) return "کلید Gamma نامعتبر است (۴۰۱).";
+    if (e.noCredits) return "کردیت Gamma کافی نیست.";
+    if (e.status === 429) return "سقف هم‌زمانی Gamma (۴۲۹).";
+    return e.message;
+  }
+  return String(e instanceof Error ? e.message : e);
+};
 
 /** تا ۳ عکس مرتبط با جستجو در چت (بهترین تلاش: عکس خراب/بزرگ رد می‌شود و پاسخ متنی سر جایش است) */
 async function sendSearchImages(env: Env, chatId: number, images: SearchImage[]): Promise<void> {
@@ -124,7 +145,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     let out: ToolsOut;
     let alerted = false; // خطای پرتاب‌شده همان‌جا اعلام شده؛ شکستِ برگشتی ({ok:false}) در بلوک بعد
     try {
-      out = await step.do("run", { retries: { limit: 0, delay: "1 second" }, timeout: "12 minutes" }, async (): Promise<ToolsOut> => {
+      out = tool === "gamma" ? await this.runGammaJob(p, step) : await step.do("run", { retries: { limit: 0, delay: "1 second" }, timeout: "12 minutes" }, async (): Promise<ToolsOut> => {
         if (tool === "tts") return await this.runTtsJob(p);
         if (tool === "search") return await this.runSearchJob(p);
         if (tool === "img" && p.img?.kind !== "edit") return await this.runImgJob(p);
@@ -147,7 +168,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
       });
     } catch (e) {
       console.error("tools workflow", e instanceof Error ? e.message.slice(0, 300) : e);
-      out = { ok: false, error: GENERIC };
+      out = { ok: false, error: tool === "gamma" ? "ساخت پاورپوینت ناموفق بود؛ چند لحظه بعد دوباره امتحان کن." : GENERIC };
       alerted = true;
       await step.do("alert-admin", () => alertToolError(this.env, tool, { user: String(p.uid), detail: `${tool} ${p.kind ?? p.ocr?.mode ?? p.img?.kind ?? ""} ${p.ext ?? p.ocr?.mime ?? ""}`, reason: e })).catch(() => {});
     }
@@ -155,8 +176,9 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     if (!out.ok) {
       if (!alerted && !out.blocked) { const failed = out; await step.do("alert-fail", () => alertToolError(this.env, tool, { user: String(p.uid), detail: `${tool} ${p.kind ?? p.ocr?.mode ?? p.img?.kind ?? ""} ${p.ext ?? p.ocr?.mime ?? ""}`, reason: failed.error })).catch(() => {}); }
       // پردازش برمی‌گردد (گام جدا ⇒ در بازپخش Workflow دوباره اجرا نمی‌شود)
-      await step.do("refund", async () => { await refundToolRun(this.env, p.uid, { unlimited: p.unlimited, creditSpent: p.creditSpent, tool }); return true; }).catch((e) => { console.error("refund tool", e); return alertToolError(this.env, tool, { user: String(p.uid), detail: "refund", reason: e }); });
-      if (!out.error.includes(NOT_CHARGED)) out = { ok: false, error: `${out.error} ${NOT_CHARGED}.` };
+      await step.do("refund", async () => { await refundToolRun(this.env, p.uid, { unlimited: p.unlimited, creditSpent: p.creditSpent, tool, ...(p.credit ? { credit: p.credit } : {}) }); return true; }).catch((e) => { console.error("refund tool", e); return alertToolError(this.env, tool, { user: String(p.uid), detail: "refund", reason: e }); });
+      const back = p.credit ? "اعتبارت برگشت" : NOT_CHARGED; // گامای ۴+ صفحه اعتبار مستقیم دارد؛ بقیه پردازشی
+      if (!out.error.includes(back)) out = { ok: false, error: `${out.error} ${back}.` };
     }
 
     // خروجی همه‌ی ابزارهای پولی (متن، صدا، عکس، جدول) در «فایل‌ها» هم ذخیره می‌شود (۲۴ ساعت)؛ قبل از تحویل چون تحویل ربات فایل موقت را پاک می‌کند
@@ -168,6 +190,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     }
 
     if (p.src === "bot" && p.chatId) await step.do("deliver", { retries: { limit: 1, delay: "3 seconds" }, timeout: "3 minutes" }, async () => { await this.deliver(env, p, out); return true; }).catch((e) => { console.error("tool deliver", e); return alertToolError(this.env, tool, { user: String(p.uid), detail: "deliver", reason: e }); });
+    if (out.ok && p.credit?.source === "plan") await step.do("plan-credits-out", () => notifyPlanCreditsOut(this.env, p.uid)).catch((e) => console.error("plan-credits-out", String(e).slice(0, 200)));
     // اعلان «آماده شد» به همه‌ی کانال‌های کاربر (مثل ارائه و همراه‌ها)؛ بعد از تحویل، بدون تلاش مجدد و بی‌اثر روی اعتبار و نتیجه
     if (out.ok) {
       const done = out;
@@ -211,6 +234,11 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     };
     const txt = (s: string) => new TextEncoder().encode("\uFEFF" + s); // BOM: ویندوز/نوت‌پد فارسی را درست بخواند
 
+    if (out.tool === "gamma") {
+      const bytes = (await this.env.FILES.get(toolFileKey(String(p.uid), p.jobId), "arrayBuffer")) as ArrayBuffer | null;
+      // پسوند شناسه «-gamma»: ارائه‌ی اصلی نیست، ولی .pptx است و در «فایل‌ها» مثل بقیه دانلود می‌شود
+      return bytes ? await put("gamma", new Uint8Array(bytes), "pptx", "گاما", out.title) : null;
+    }
     if (out.tool === "tts") {
       const bytes = (await this.env.FILES.get(toolAudioKey(String(p.uid), p.jobId), "arrayBuffer")) as ArrayBuffer | null;
       if (!bytes) return null;
@@ -242,12 +270,61 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
 
   /** برچسب خروجی برای اعلان «آماده شد» */
   private doneLabel(p: ToolsParams, out: Extract<ToolsOut, { ok: true }>): string {
+    if (out.tool === "gamma") return "📊 پاورپوینت گاما";
     if (out.tool === "tts") return "🗣 صدا";
     if (out.tool === "img") return p.img?.kind === "poster" ? "🖼 پوستر" : p.img?.kind === "edit" ? "✏️ ویرایش عکس" : "🎨 عکس";
     if (out.tool === "pdf") return "📄 پاسخ PDF";
     if (out.tool === "search") return "🔎 نتیجه‌ی جستجو";
     if (out.tool === "ocr") return out.table ? "📊 جدول اکسل" : "📷 متن عکس";
     return p.kind === "meeting" ? "👥 پیاده‌سازی جلسه" : "🎙 متن صدا";
+  }
+
+  /** موضوع ← PPTX با Gamma. ساخت در گام بدون تکرار است (تکرار = کردیت Gamma دوباره)؛ انتظار با step.sleep. */
+  private async runGammaJob(p: ToolsParams, step: WorkflowStep): Promise<ToolsOut> {
+    if (!p.gamma) return { ok: false, error: GENERIC };
+    const g = p.gamma;
+    const once = { retries: { limit: 0, delay: "1 second" }, timeout: "1 minute" } as const;
+    const poll = { retries: { limit: 2, delay: "5 seconds" }, timeout: "30 seconds" } as const;
+    const fatal = (e: unknown): never => { if (e instanceof GammaError && e.retryable) throw e; throw new NonRetryableError(gammaErr(e)); };
+    const gen = await step.do("gamma-create", once, async () => {
+      try { const c = await createGammaDeck(this.env, g); return { id: c.generationId, key: c.key }; }
+      catch (e) { throw new NonRetryableError(gammaErr(e)); }
+    });
+    let gammaId: string | undefined, exportUrl: string | undefined, done = false;
+    for (let i = 0; i < 80 && !done; i++) { // ≈ ۱۱ دقیقه
+      await step.sleep(`gamma-wait-${i}`, "8 seconds");
+      const st = await step.do(`gamma-poll-${i}`, poll, async () => {
+        try { const s = await getGeneration(this.env, gen.key, gen.id); return { state: s.state, gammaId: s.gammaId ?? "", exportUrl: s.exportUrl ?? "", error: s.error ?? "" }; }
+        catch (e) { return fatal(e); }
+      });
+      if (st.state === "failed") throw new NonRetryableError(`Gamma: ${st.error}`);
+      done = st.state === "completed";
+      gammaId = st.gammaId || undefined;
+      exportUrl = st.exportUrl || undefined;
+    }
+    if (!done) return { ok: false, error: "ساخت بیش از حد طول کشید؛ دوباره امتحان کن." };
+    if (!exportUrl && gammaId) {
+      const ex = await step.do("gamma-export", once, async () => {
+        try { const r = await exportGamma(this.env, gen.key, gammaId!, "pptx"); return { id: r.exportId ?? "", url: r.exportUrl ?? "" }; }
+        catch (e) { throw new NonRetryableError(gammaErr(e)); }
+      });
+      exportUrl = ex.url || undefined;
+      for (let i = 0; i < 15 && !exportUrl && ex.id; i++) {
+        await step.sleep(`gamma-ex-wait-${i}`, "5 seconds");
+        const r = await step.do(`gamma-ex-poll-${i}`, poll, async () => { const x = await getExport(this.env, gen.key, ex.id); return { state: x.state, url: x.exportUrl ?? "" }; });
+        if (r.state === "failed") break;
+        exportUrl = r.url || undefined;
+      }
+    }
+    if (!exportUrl) return { ok: false, error: "فایل PowerPoint آماده نشد؛ دوباره امتحان کن." };
+    const url = exportUrl;
+    const bytes = await step.do("gamma-download", { retries: { limit: 1, delay: "5 seconds" }, timeout: "3 minutes" }, async () => {
+      const data = await downloadExport(url);
+      if (!(data[0] === 0x50 && data[1] === 0x4b)) throw new NonRetryableError("قالب فایل خروجی Gamma ناشناخته است");
+      await this.env.FILES.put(toolFileKey(String(p.uid), p.jobId), data, { expirationTtl: 3600 });
+      return data.byteLength;
+    });
+    return { ok: true, tool: "gamma", title: gammaTitle(g.text), pages: g.pages, file: { name: "presentation.pptx", mime: PPTX_MIME, bytes }, runsLeft: p.runsLeft, unlimited: p.unlimited };
   }
 
   /** متن ← صدا؛ فایل در FILES می‌ماند (وب: GET /api/tools/audio/<id>؛ ربات: در گام تحویل خوانده و فرستاده می‌شود) */
@@ -314,6 +391,21 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     const edit = (text: string) => p.waitId ? editMessage(env, chatId, p.waitId, text, markup).catch(() => sendMessage(env, chatId, text, markup)) : sendMessage(env, chatId, text, markup);
     if (!out.ok) { await edit(`⚠️ ${esc(out.error)}`); return; }
     const note = runsNote(out);
+
+    if (out.tool === "gamma") {
+      const key = toolFileKey(String(p.uid), p.jobId);
+      const bytes = (await this.env.FILES.get(key, "arrayBuffer")) as ArrayBuffer | null;
+      if (!bytes) { await edit("⚠️ فایل ارائه پیدا نشد؛ از تب «فایل‌ها» در اپ یا سایت بردار."); return; }
+      try {
+        await sendDocument(env, chatId, new Uint8Array(bytes), out.file.name, `📊 <b>${esc(out.title)}</b>\nپاورپوینت گاما${p.credit ? "" : `\n${note}`}`, { mime: out.file.mime, reply_markup: markup.reply_markup });
+        await edit("✅ پاورپوینت آماده شد و بالا فرستاده شد.");
+      } catch (e) {
+        console.error("gamma send", e instanceof Error ? e.message.slice(0, 200) : e);
+        await edit("⚠️ ارسال فایل در این پیام‌رسان ممکن نشد؛ آن را از تب «فایل‌ها» در اپ یا سایت دانلود کن.");
+      }
+      await this.env.FILES.delete(key).catch(() => {});
+      return;
+    }
 
     if (out.tool === "tts") {
       const key = toolAudioKey(String(p.uid), p.jobId);

@@ -3,6 +3,7 @@
  *   GET  /api/tools                     کاتالوگ ابزارها + اعتبار + پردازش‌های رایگانِ باقی‌مانده تا پردازش پولی بعدی
  *   POST /api/tools/stt?kind=&lang=     بدنه = بایت‌های خام فایل صوتی (Content-Type = نوع صدا) ← { jobId }
  *   POST /api/tools/search              بدنه‌ی JSON: { q, follow? } ← { jobId }  (موتور جستجو)
+ *   POST /api/tools/gamma               بدنه‌ی JSON: { topic, pages, lang? } ← { jobId }  (پاورپوینت گاما)
  *   GET  /api/tools/job/<jobId>         وضعیت ← { state: running|done|error, ... }
  */
 import type { Env } from "./env";
@@ -14,6 +15,8 @@ import { isEitaaId } from "./eitaa-format";
 import { SEARCH_Q_MAX, normSearchQuery, searchEndSession, searchToolEnabled, type SearchImage, type SearchSource } from "./search";
 import { esc, sendAudio, sendDocument } from "./telegram";
 import { deepgramEnabled } from "./deepgram";
+import { GAMMA_FREE_PAGES, GAMMA_MAX_PAGES, GAMMA_PROMPT_MAX, PPTX_MIME, gammaEnabled } from "./gamma";
+import { BLOCKED_MSG, checkPlatformPolicy, notifyBlockedTopic } from "./platform-policy";
 import { ttsEnabled } from "./gemini-tts";
 import { POSTERS, POSTER_TEXT_MAX, isPosterTpl, posterCatalog } from "./poster";
 import {
@@ -22,6 +25,7 @@ import {
   OCR_IMAGE_MAX, OCR_MIMES, OCR_MODES, XLSX_MIME, isOcrMode, ocrEnabled, parseOcrOpts, runOcr, toolFileKey,
   PDF_DEFAULT_Q, PDF_MAX_BYTES, PDF_MAX_PAGES, PDF_PRESETS, PDF_Q_MAX, normPdfQuestion, normPdfUrl, pdfEnabled, pdfEndSession, pdfHasSession,
   EDIT_PRESETS, IMG_ASPECTS, IMG_PROMPT_MAX, IMG_STYLES, imgEditEnabled, imgEnabled, imgPosterEnabled, isEditPreset, normImgOpts, runImg,
+  GAMMA_PRICE_NOTE, chargeGammaRun, normGammaPages,
   normSttLang, parseToolOpts, refundToolRun, runStt, runsNote, toolBlobKey, toolStatus,
 } from "./tools";
 
@@ -33,7 +37,7 @@ const GENERIC = "تبدیل صدا به متن ناموفق بود؛ چند لح
 
 /** user=null: مهمان. کاتالوگ عمومی است (صفحه‌ی هر ابزار پولی آن را قبل از ورود نشان می‌دهد؛ ورود فقط هنگام زدن دکمه‌ی اجرا خواسته می‌شود). */
 export async function toolsInfo(env: Env, user: WebUser | null): Promise<Response> {
-  const st = user ? await toolStatus(env, user.id) : { runsLeft: 1, unlimited: false, credits: 0 };
+  const st = user ? await toolStatus(env, user.id) : { runsLeft: 1, unlimited: false, credits: 0, hasPlan: false };
   return json({
     guest: !user,
     perCredit: TOOL_RUNS_PER_CREDIT,
@@ -111,6 +115,18 @@ export async function toolsInfo(env: Env, user: WebUser | null): Promise<Respons
         posterTextMax: POSTER_TEXT_MAX,
         posters: posterCatalog(),
       },
+      {
+        id: "gamma",
+        title: "پاورپوینت گاما",
+        desc: "موضوع را بنویس تا با Gamma یک ارائه‌ی طراحی‌شده (فایل PPTX) بسازد.",
+        enabled: gammaEnabled(env),
+        maxChars: GAMMA_PROMPT_MAX,
+        freePages: GAMMA_FREE_PAGES,
+        maxPages: GAMMA_MAX_PAGES,
+        priceNote: GAMMA_PRICE_NOTE,
+        hasPlan: st.hasPlan,
+        langs: [{ id: "fa", title: "فارسی" }, { id: "en", title: "English" }],
+      },
     ],
   });
 }
@@ -180,6 +196,11 @@ export async function toolsJob(env: Env, user: WebUser, id: string): Promise<Res
       const x = o as { question?: string; answer?: string; sources?: SearchSource[]; images?: SearchImage[]; turn?: number };
       return json({ state: "done", tool: "search", question: x.question ?? "", answer: x.answer ?? "", sources: x.sources ?? [], images: x.images ?? [], turn: x.turn ?? 1, runsLeft: cur.runsLeft, unlimited: cur.unlimited, note: runsNote(cur) });
     }
+    if (o?.ok && o.tool === "gamma") {
+      const cur = await toolStatus(env, user.id);
+      const x = o as { title?: string; pages?: number; file?: { name: string; mime: string; bytes: number } };
+      return json({ state: "done", tool: "gamma", title: x.title ?? "", pages: x.pages ?? 0, fileUrl: `/api/tools/file/${id}`, name: x.file?.name ?? "presentation.pptx", mime: x.file?.mime ?? PPTX_MIME, bytes: x.file?.bytes ?? 0, runsLeft: cur.runsLeft, unlimited: cur.unlimited, note: runsNote(cur) });
+    }
     if (o?.ok && o.tool === "ocr") {
       const cur = await toolStatus(env, user.id);
       const tb = (o as { table?: { headers: string[]; rows: string[][]; count: number; name: string; mime: string; bytes: number } }).table;
@@ -231,6 +252,40 @@ export async function toolsSearchStart(req: Request, env: Env, user: WebUser, pl
   } else await alertToolError(env, "search", { user: user.id, detail: "search", reason: "TOOLS_WORKFLOW binding missing" });
   await refundToolRun(env, user.id, c).catch((e) => console.error("refund tool", e));
   return err("این ابزار فعلاً در دسترس نیست؛ چند لحظه بعد دوباره امتحان کن. پردازشی از اعتبارت کم نشد.", 503);
+}
+
+// ---------- پاورپوینت گاما ----------
+/** POST /api/tools/gamma  بدنه‌ی JSON: { topic, pages, lang? } ← { jobId }. تا ۳ صفحه مثل بقیه‌ی ابزارها (پردازشی)، ۴ تا ۱۰ صفحه با پلن (۱ اعتبار). */
+export async function toolsGammaStart(req: Request, env: Env, user: WebUser, plat?: Platform): Promise<Response> {
+  if (!isAllowed(env, user.id)) return err("این سرویس خصوصی است و دسترسی نداری.", 403);
+  if (await isBanned(env, user.id)) return err("دسترسی شما مسدود شده است.", 403);
+  if (!gammaEnabled(env)) return err("این ابزار فعلاً فعال نیست.", 404);
+  let b: { topic?: unknown; pages?: unknown; lang?: unknown };
+  try { b = (await req.json()) as typeof b; } catch { return err("درخواست نامعتبر است.", 400); }
+  const text = typeof b?.topic === "string" ? b.topic.trim() : "";
+  if (text.length < 3) return err("موضوع ارائه را بنویس.", 400);
+  if (text.length > GAMMA_PROMPT_MAX) return err(`متن حداکثر ${GAMMA_PROMPT_MAX.toLocaleString("fa-IR")} نویسه می‌تواند باشد.`, 413);
+  const pages = normGammaPages(b.pages);
+  const lang = b.lang === "en" ? "en" : "fa";
+  // Mini App ایتا: سیاست محتوایی همان پلتفرم (مثل ساخت ارائه)
+  if (req.headers.get("x-plat") === "eitaa" || isEitaaId(user.id)) {
+    const pol = await checkPlatformPolicy(env, "eitaa", text);
+    if (pol.blocked) { await notifyBlockedTopic(env, "eitaa", { id: String(user.id) }, text, pol); return err(BLOCKED_MSG, 422); }
+  }
+  if (!env.TOOLS_WORKFLOW) { await alertToolError(env, "gamma", { user: user.id, reason: "TOOLS_WORKFLOW binding missing" }); return err("این ابزار فعلاً در دسترس نیست.", 503); }
+
+  const c = await chargeGammaRun(env, user.id, pages);
+  if (!c.ok) return err(c.error, c.status, { ...(c.noCredit ? { noCredit: true } : {}), ...(c.needPlan ? { needPlan: true } : {}) });
+  const jobId = `${user.id}-tool-${randomToken(8).replace(/[^A-Za-z0-9]/g, "x")}`;
+  try {
+    await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "gamma", src: "web", ...(plat ? { plat } : {}), uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, credit: c.credit, gamma: { text, pages, lang } } });
+  } catch (e) {
+    console.error("tools gamma workflow create", e instanceof Error ? e.message : e);
+    await alertToolError(env, "gamma", { user: user.id, detail: "workflow create", reason: e });
+    await refundToolRun(env, user.id, c).catch((er) => console.error("refund tool", er));
+    return err("شروع ساخت ناموفق بود؛ چند لحظه بعد دوباره امتحان کن. اعتبارت برگشت.", 503);
+  }
+  return json({ jobId, creditSpent: c.creditSpent });
 }
 
 // ---------- متن به صدا ----------
@@ -286,6 +341,9 @@ export async function toolsAudio(env: Env, user: WebUser, id: string, url: URL):
 // پس مالکیت فایل همین‌جا بررسی و در توکن تصادفی ۵ دقیقه‌ای ذخیره می‌شود.
 const TDL_TEXT_MAX = 1_000_000; // سقف نویسه‌ی متنِ txt/SRT/VTT
 const TDL_TEXT_MIMES: Record<string, string> = { txt: "text/plain", srt: "application/x-subrip", vtt: "text/vtt", csv: "text/csv" };
+/** xlsx و pptx هر دو zip‌اند؛ pptx از نام فایل داخلی‌اش شناخته می‌شود */
+const isPptx = (buf: ArrayBuffer): boolean => Buffer.from(buf).includes("ppt/presentation.xml");
+
 const safeDlName = (n: unknown, fallback: string) => {
   const s = String(typeof n === "string" ? n : "").replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_").trim().slice(0, 100);
   return s || fallback;
@@ -331,7 +389,7 @@ async function loadToolBytes(env: Env, uid: string, kind: "file" | "audio", id: 
   const h = new Uint8Array(buf, 0, Math.min(12, buf.byteLength));
   const mime = kind === "audio"
     ? (h[0] === 0x52 && h[1] === 0x49 && h[2] === 0x46 && h[3] === 0x46 ? "audio/wav" : "audio/mpeg")
-    : h[0] === 0x89 && h[1] === 0x50 ? "image/png" : h[0] === 0xff && h[1] === 0xd8 ? "image/jpeg" : h[0] === 0x52 && h[1] === 0x49 && h[8] === 0x57 ? "image/webp" : XLSX_MIME;
+    : h[0] === 0x89 && h[1] === 0x50 ? "image/png" : h[0] === 0xff && h[1] === 0xd8 ? "image/jpeg" : h[0] === 0x52 && h[1] === 0x49 && h[8] === 0x57 ? "image/webp" : isPptx(buf) ? PPTX_MIME : XLSX_MIME;
   return { data: buf, mime };
 }
 
@@ -384,7 +442,7 @@ export async function toolsSend(env: Env, user: WebUser, body: Record<string, un
     const f = await loadToolBytes(env, String(user.id), kind, typeof body?.id === "string" ? body.id : "");
     if (!f) return err("فایل منقضی شد؛ دوباره بساز.", 404);
     data = new Uint8Array(f.data); mime = f.mime;
-    const ext = f.mime === "audio/wav" ? "wav" : f.mime === "audio/mpeg" ? "mp3" : f.mime === "image/png" ? "png" : f.mime === "image/jpeg" ? "jpg" : f.mime === "image/webp" ? "webp" : "xlsx";
+    const ext = f.mime === "audio/wav" ? "wav" : f.mime === "audio/mpeg" ? "mp3" : f.mime === "image/png" ? "png" : f.mime === "image/jpeg" ? "jpg" : f.mime === "image/webp" ? "webp" : f.mime === PPTX_MIME ? "pptx" : "xlsx";
     name = safeDlName(body?.name, `file.${ext}`).replace(/\.[^.]*$/, "") + "." + ext; // پسوند همان نوعِ واقعیِ فایل
   }
   try {
@@ -493,6 +551,7 @@ export async function toolsFile(env: Env, user: WebUser, id: string, url: URL): 
   const [mime, name] = h[0] === 0x89 && h[1] === 0x50 ? ["image/png", "image.png"]
     : h[0] === 0xff && h[1] === 0xd8 ? ["image/jpeg", "image.jpg"]
     : h[0] === 0x52 && h[1] === 0x49 && h[8] === 0x57 ? ["image/webp", "image.webp"]
+    : isPptx(buf) ? [PPTX_MIME, "presentation.pptx"]
     : [XLSX_MIME, "table.xlsx"];
   return new Response(buf, { headers: {
     "content-type": mime,

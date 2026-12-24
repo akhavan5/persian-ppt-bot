@@ -154,6 +154,8 @@ struct FileItem: Identifiable, Hashable {
     var sample: Bool
     var pdf: Bool
     var label: String
+    /// پاورپوینت گاما (ابزار پولی): فایل PPTX بدون پیش‌نمایش، PDF و ساخت جداگانه
+    var gamma: Bool = false
 }
 
 enum FileKind {
@@ -367,7 +369,7 @@ func parseFiles(_ j: J) -> [FileItem] {
             id: $0["id"].str, title: $0["title"].str, slides: $0["slides"].int, t: $0["t"].double,
             poster: $0["poster"].bool, handout: $0["handout"].bool, audio: $0["audio"].str,
             extras: $0["extras"].arr.map { $0.str }.filter { extraKinds.contains($0) },
-            sample: $0["sample"].bool, pdf: $0["pdf"].bool, label: $0["label"].str
+            sample: $0["sample"].bool, pdf: $0["pdf"].bool, label: $0["label"].str, gamma: $0["gamma"].bool
         )
     }.filter { !$0.id.isEmpty }
 }

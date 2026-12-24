@@ -14,6 +14,8 @@
  *
  * ابزار ششم: موتور جستجوی هوشمند (search.ts با Exa) — پرسش ← پاسخ فارسی با منابع. هر «پرسش» یک پردازش است (همان شمارنده‌ی مشترک).
  *
+ * ابزار هفتم: پاورپوینت گاما (gamma.ts) — موضوع ← فایل PPTX. قیمت جدا از شمارنده‌ی مشترک: هر ساخت ۱ اعتبار؛ تا ۳ صفحه برای همه، ۴ تا ۱۰ صفحه فقط با پلن فعال.
+ *
  * ابزار چهارم: تولید عکس با هوش مصنوعی (images.ts؛ همان API و چرخش حساب تصویر اسلایدها). پرامپت فارسی با LLM به پرامپت انگلیسی بهتر تبدیل و هم‌زمان غربال می‌شود.
  *
  * ابزار سوم: OCR با مدل‌های vision (vision-ocr.ts) — عکس/جزوه/دست‌نوشته/PDF اسکن به متن و عکس جدول به Excel (xlsx.ts). همان شمارنده‌ی مشترک.
@@ -35,12 +37,13 @@ import { prepareSpeech, splitSpeech } from "./tts-text";
 import { audioSeconds } from "./wav";
 import { parseAccounts } from "./accounts";
 import { SEARCH_DAILY_MAX, searchToolEnabled } from "./search";
+import { GAMMA_DAILY_MAX, GAMMA_FREE_PAGES, GAMMA_MAX_PAGES, gammaEnabled } from "./gamma";
 import { pdfchatEnabled, pdfchatEnd, pdfchatFollow, pdfchatStart, type PdfSession } from "./pdfchat";
 import { editSupported, generateArt, nearestAspect, type Aspect } from "./images";
 import { POSTERS, isPosterTpl, posterBgPrompt, posterEnabled, posterValues, renderPoster } from "./poster";
 import { OCR_PAGE_SEP, ocrSmart } from "./vision-ocr";
 import { XLSX_MIME, buildXlsx, type XCell } from "./xlsx";
-import { bumpToolStat, getCredit, spendCredit, today, type ToolStatTool, type Uid } from "./settings";
+import { bumpToolStat, getCredit, refundCredit, spendCredit, today, type CreditSource, type ToolStatTool, type Uid } from "./settings";
 
 export const TOOL_RUNS_PER_CREDIT = 2;
 /** سقف پردازش روزانه‌ی هر کاربر (ضدسوءاستفاده؛ هزینه‌ی Deepgram به ازای دقیقه است نه به ازای پردازش) */
@@ -85,22 +88,22 @@ export async function toolRunsLeft(env: Env, uid: Uid): Promise<number> {
   return FREE_PER_CYCLE - used;
 }
 
-export interface ToolStatus { enabled: boolean; ttsEnabled: boolean; ocrEnabled: boolean; imgEnabled: boolean; pdfEnabled: boolean; searchEnabled: boolean; perCredit: number; runsLeft: number; unlimited: boolean; credits: number }
+export interface ToolStatus { enabled: boolean; ttsEnabled: boolean; ocrEnabled: boolean; imgEnabled: boolean; pdfEnabled: boolean; searchEnabled: boolean; gammaEnabled: boolean; hasPlan: boolean; perCredit: number; runsLeft: number; unlimited: boolean; credits: number }
 
 export async function toolStatus(env: Env, uid: Uid): Promise<ToolStatus> {
   const [c, runs] = await Promise.all([getCredit(env, uid), toolRunsLeft(env, uid)]);
-  return { enabled: deepgramEnabled(env), ttsEnabled: ttsEnabled(env), ocrEnabled: ocrEnabled(env), imgEnabled: imgEnabled(env), pdfEnabled: pdfEnabled(env), searchEnabled: searchToolEnabled(env), perCredit: TOOL_RUNS_PER_CREDIT, runsLeft: c.unlimited ? 0 : runs, unlimited: c.unlimited, credits: c.unlimited ? 0 : c.total };
+  return { enabled: deepgramEnabled(env), ttsEnabled: ttsEnabled(env), ocrEnabled: ocrEnabled(env), imgEnabled: imgEnabled(env), pdfEnabled: pdfEnabled(env), searchEnabled: searchToolEnabled(env), gammaEnabled: gammaEnabled(env), hasPlan: c.unlimited || c.plan > 0, perCredit: TOOL_RUNS_PER_CREDIT, runsLeft: c.unlimited ? 0 : runs, unlimited: c.unlimited, credits: c.unlimited ? 0 : c.total };
 }
 
 export type Charge =
-  | { ok: true; unlimited: boolean; /** این پردازش پولی بود (۱ اعتبار کم شد یا پردازش پولیِ برگشتی مصرف شد) */ creditSpent: boolean; /** پردازش رایگان تا پردازش پولیِ بعدی */ runsLeft: number; /** ابزاری که شارژ شد (برای آمار شکست در refundToolRun) */ tool: ToolStatTool }
-  | { ok: false; error: string; status: number; noCredit?: boolean };
+  | { ok: true; unlimited: boolean; /** این پردازش پولی بود (۱ اعتبار کم شد یا پردازش پولیِ برگشتی مصرف شد) */ creditSpent: boolean; /** پردازش رایگان تا پردازش پولیِ بعدی */ runsLeft: number; /** ابزاری که شارژ شد (برای آمار شکست در refundToolRun) */ tool: ToolStatTool; /** پاورپوینت گاما: اعتبار مستقیم کم شده (نه شمارنده‌ی مشترک) */ credit?: { source: CreditSource; day: string } }
+  | { ok: false; error: string; status: number; noCredit?: boolean; needPlan?: boolean };
 
 /** پیش‌شرط‌ها + کسر یک پردازش. بعد از موفقیت، اگر کار شکست خورد حتماً refundToolRun صدا زده شود. */
 export const ocrEnabled = (env: Env): boolean => parseAccounts(env).length > 0;
 export const imgEnabled = (env: Env): boolean => parseAccounts(env).length > 0;
 export const pdfEnabled = (env: Env): boolean => pdfchatEnabled(env);
-export const toolEnabled = (env: Env, tool: ToolStatTool): boolean => tool === "search" ? searchToolEnabled(env) : tool === "tts" ? ttsEnabled(env) : tool === "ocr" ? ocrEnabled(env) : tool === "img" ? imgEnabled(env) : tool === "pdf" ? pdfEnabled(env) : deepgramEnabled(env);
+export const toolEnabled = (env: Env, tool: ToolStatTool): boolean => tool === "gamma" ? gammaEnabled(env) : tool === "search" ? searchToolEnabled(env) : tool === "tts" ? ttsEnabled(env) : tool === "ocr" ? ocrEnabled(env) : tool === "img" ? imgEnabled(env) : tool === "pdf" ? pdfEnabled(env) : deepgramEnabled(env);
 
 export async function chargeToolRun(env: Env, uid: Uid, tool: ToolStatTool = "stt"): Promise<Charge> {
   const c = await chargeToolCore(env, uid, tool);
@@ -144,10 +147,41 @@ async function chargeToolCore(env: Env, uid: Uid, tool: ToolStatTool): Promise<O
   return { ok: true, unlimited: false, creditSpent: true, runsLeft: FREE_PER_CYCLE };
 }
 
+export const GAMMA_PLAN_MSG = `ساخت بیش از ${GAMMA_FREE_PAGES.toLocaleString("fa-IR")} صفحه (تا ${GAMMA_MAX_PAGES.toLocaleString("fa-IR")} صفحه) مخصوص کاربران دارای پلن است.`;
+export const GAMMA_PRICE_NOTE = `تا ${GAMMA_FREE_PAGES.toLocaleString("fa-IR")} صفحه مثل بقیه‌ی ابزارها (${TOOL_PRICE_NOTE})؛ ${(GAMMA_FREE_PAGES + 1).toLocaleString("fa-IR")} تا ${GAMMA_MAX_PAGES.toLocaleString("fa-IR")} صفحه فقط با پلن، هر ساخت ۱ اعتبار`;
+
+/** تعداد صفحه‌ی معتبر (۱ تا ۱۰) */
+export const normGammaPages = (x: unknown): number => {
+  const n = Math.floor(Number(x));
+  return Number.isFinite(n) ? Math.min(GAMMA_MAX_PAGES, Math.max(1, n)) : GAMMA_FREE_PAGES;
+};
+
+/** کسر هزینه‌ی «پاورپوینت گاما». تا ۳ صفحه: یک «پردازش» از شمارنده‌ی مشترک (مثل بقیه‌ی ابزارها). بیش از ۳ صفحه: فقط با پلن، ۱ اعتبار کامل پلن. */
+export async function chargeGammaRun(env: Env, uid: Uid, pages: number): Promise<Charge> {
+  if (!gammaEnabled(env)) return { ok: false, error: "این ابزار فعلاً فعال نیست.", status: 404 };
+  const c = await getCredit(env, uid);
+  const big = pages > GAMMA_FREE_PAGES; // تا ۳ صفحه پایین‌تر از همان مسیر بقیه‌ی ابزارها می‌رود
+  if (big && !c.unlimited && c.plan <= 0) return { ok: false, error: GAMMA_PLAN_MSG, status: 402, noCredit: true, needPlan: true };
+  if (await hitLimit(env, `toolgamma:${uid}:${today()}`, GAMMA_DAILY_MAX, 172_800)) {
+    return { ok: false, error: `سقف ساخت امروزت با گاما (${GAMMA_DAILY_MAX.toLocaleString("fa-IR")} ارائه) تمام شد؛ فردا دوباره امتحان کن.`, status: 429 };
+  }
+  if (!big) return await chargeToolRun(env, uid, "gamma");
+  const q = await spendCredit(env, uid);
+  if (!q.ok) return { ok: false, error: "اعتبارت تمام شده است.", status: 402, noCredit: true };
+  // اعتبار پلن هم‌زمان تمام شده باشد و از اعتبار هدیه کم شده باشد ⇒ برگردان
+  if (big && !q.unlimited && q.source !== "plan") {
+    await refundCredit(env, uid, q.source, q.day);
+    return { ok: false, error: GAMMA_PLAN_MSG, status: 402, noCredit: true, needPlan: true };
+  }
+  await bumpToolStat(env, "gamma", "started").catch((e) => console.error("tool stat", e));
+  return { ok: true, unlimited: q.unlimited, creditSpent: !q.unlimited, runsLeft: 0, tool: "gamma", credit: { source: q.source, day: q.day } };
+}
+
 /** برگرداندن یک پردازش بعد از شکست (اتمی). برای مدیر (نامحدود) بی‌اثر است. */
-export async function refundToolRun(env: Env, uid: Uid, charge: { unlimited: boolean; creditSpent?: boolean; tool?: ToolStatTool }): Promise<void> {
+export async function refundToolRun(env: Env, uid: Uid, charge: { unlimited: boolean; creditSpent?: boolean; tool?: ToolStatTool; credit?: { source: CreditSource; day: string } }): Promise<void> {
   if (charge.tool) await bumpToolStat(env, charge.tool, "fail").catch((e) => console.error("tool stat", e)); // هر شکست = یک refund (مدیر نامحدود هم شمرده می‌شود)
   if (charge.unlimited) return;
+  if (charge.credit) return await refundCredit(env, uid, charge.credit.source, charge.credit.day);
   const db = await rawDb(env);
   if (charge.creditSpent) {
     await db.prepare("INSERT INTO kv (k, v, exp) VALUES (?1, '1', NULL) ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT), exp = NULL").bind(paidKey(uid)).run();

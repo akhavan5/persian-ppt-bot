@@ -1,83 +1,32 @@
 /**
- * کلاینت API رسمی Gamma (https://developers.gamma.app) — فقط fetch، بدون وابستگی.
+ * ابزار پولی «پاورپوینت گاما»: ساخت ارائه با API رسمی Gamma (https://developers.gamma.app) — فقط fetch، بدون وابستگی.
  *
- * - احراز هویت: هدر X-API-KEY (کلید از Gamma ← Settings ← API Keys؛ به‌صورت secret: wrangler secret put GAMMA_API_KEY).
- *   هزینه از کردیت صاحب کلید کم می‌شود. بدون GAMMA_API_KEY همه‌ی قابلیت‌ها خاموش است (gammaEnabled).
- * - دو خانواده‌ی ساخت:
- *   Classic: POST /generations (+ from-template) ← GET /generations/{id}. کنترل کامل: ابعاد کارت، زبان، تصویر، قالب.
- *   Agent (Gamma 5): POST /agent/generations ← GET /agent/generations/{id}. ورودی ساده‌تر (prompt)، بدون textOptions/cardOptions/imageOptions.
- * - export: خودِ ساخت با exportAs یا بعداً با POST /gammas/{id}/export ← GET /exports/{id} (pdf | pptx | png؛ PNG چندکارتی = zip).
- * - کاربرد فعلی پروژه: ۸ خروجی «همراه ارائه» فقط برای مدیر در تلگرام (GAMMA_SPECS پایین فایل؛ دکمه‌های زیر ارائه، extras.ts)؛ دستور /gamma حذف شده است.
- * - فهرست‌ها: /me (کردیت)، /themes، /folders، /templates/search، /gammas/search؛ آپلود: POST /uploads.
- *
- * شکل پاسخ‌های /me، /themes، /folders، /exports و جستجوها در مستندات کامل نبود؛ پس پاسخ‌ها عمداً سست‌تایپ (any) و با چند نام فیلد جایگزین خوانده می‌شوند.
- * خطاها همیشه GammaError با status و کد مشخص‌اند (۴۰۱ کلید نامعتبر، ۴۰۲/۴۰۳ نبودن کردیت، ۴۲۹ سقف نرخ/هم‌زمانی با retryAfter).
+ * - احراز هویت: هدر X-API-KEY (secret: wrangler secret put GAMMA_API_KEY). هزینه از کردیت صاحب کلید کم می‌شود؛ بدون آن ابزار خاموش است.
+ * - چند کلید (با کاما، «;»، فاصله یا خط جدید): اگر کلیدی نامعتبر، بی‌کردیت یا محدود بود کلید بعدی امتحان می‌شود و آن کلید مدتی کنار می‌ماند.
+ *   هر ساخت تا آخر با همان کلیدی که شروع شده دنبال می‌شود (اثر انگشت کلید، نه خود کلید، در وضعیت Workflow می‌ماند).
+ * - مسیر: POST /generations (format=presentation) ← GET /generations/{id} ← فایل PPTX (exportAs یا POST /gammas/{id}/export).
+ * - قیمت برای کاربر: ۱ اعتبار؛ تا GAMMA_FREE_PAGES صفحه برای همه، بیشتر (تا GAMMA_MAX_PAGES) فقط با پلن فعال (tools.ts).
+ * - لینک صفحه‌ی Gamma به کاربر داده نمی‌شود (روی حساب صاحب کلید است)؛ فقط فایل PPTX تحویل می‌شود.
  */
 import type { Env } from "./env";
 
 const DEFAULT_BASE = "https://public-api.gamma.app/v1.0";
 const TIMEOUT_MS = 30_000;
 
-export type GammaFormat = "presentation" | "document" | "social" | "webpage";
-export type GammaExport = "pdf" | "pptx" | "png";
-/** مقادیر مستندشده‌ی sizePreset در POST /images */
-export type GammaImageSize = "banner" | "slide" | "social-portrait" | "social-square" | "story";
-/** مقادیر مستندشده‌ی cardOptions.dimensions (Classic). برای کاروسل اینستاگرام: 4x5 یا 1x1 یا 9x16 */
-export type GammaDimensions = "16x9" | "1x1" | "4x3" | "4x5" | "9x16" | "a4" | "fluid" | "letter" | "pageless";
-
-export interface GammaTextOptions { tone?: string; audience?: string; language?: string; amount?: "brief" | "medium" | "detailed" | "extensive" | string }
-export interface GammaImageOptions { source?: string; model?: string; style?: string }
-export interface GammaCardOptions { dimensions?: GammaDimensions; headerFooter?: unknown }
-
-export interface GammaGenerateInput {
-  inputText?: string;
-  pages?: unknown[];
-  textMode?: "generate" | "condense" | "preserve";
-  format?: GammaFormat;
-  numCards?: number;
-  cardSplit?: string;
-  themeId?: string;
-  title?: string;
-  exportAs?: GammaExport;
-  folderId?: string;
-  sharingOptions?: Record<string, unknown>;
-  textOptions?: GammaTextOptions;
-  imageOptions?: GammaImageOptions;
-  cardOptions?: GammaCardOptions;
-  /** راهنمای کلی ظاهر و زبان (حداکثر ۵۰۰۰ نویسه) */
-  additionalInstructions?: string;
-}
-
-export interface GammaAgentInput {
-  prompt: string;
-  format?: Exclude<GammaFormat, "webpage">;
-  numCards?: number;
-  quality?: "lite" | "standard" | "max";
-  themeId?: string;
-  templateId?: string;
-  sourceUrls?: string[];
-  files?: string[];
-  additionalInstructions?: string;
-  exportAs?: GammaExport;
-  sharingOptions?: Record<string, unknown>;
-  folderId?: string;
-  disableConnectors?: boolean;
-  pace?: string;
-}
+export const GAMMA_FREE_PAGES = 3; // تا این تعداد: ۱ اعتبار معمولی (هر کاربر)
+export const GAMMA_MAX_PAGES = 10; // بیشتر از GAMMA_FREE_PAGES: فقط پلن‌دار
+export const GAMMA_PROMPT_MAX = 3000;
+export const GAMMA_DAILY_MAX = 10; // سقف روزانه‌ی هر کاربر (محافظ کردیت Gamma؛ مدیرها هم)
+export const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+/** ارزان‌ترین مدل تصویر (هزینه‌ی هر تصویر در حساب Gamma) */
+const IMAGE_MODEL = "flux-1-quick";
 
 export interface GammaStatus {
   id: string;
-  /** pending = در حال ساخت؛ completed؛ failed */
   state: "pending" | "completed" | "failed";
-  raw: any;
   gammaId?: string;
-  gammaUrl?: string;
   exportUrl?: string;
-  creditsDeducted?: number;
-  creditsRemaining?: number;
-  percent?: number;
   error?: string;
-  warnings?: unknown[];
 }
 
 export class GammaError extends Error {
@@ -90,13 +39,33 @@ export class GammaError extends Error {
   get noCredits() { return this.status === 402 || this.status === 403 || this.code === "insufficient_credits"; }
 }
 
-export const gammaEnabled = (env: Env) => !!env.GAMMA_API_KEY?.trim();
+const MAX_KEYS = 20;
+const CD_PREFIX = "gammacd:";
+/** کولدان (ثانیه): محدودیت نرخ یک دقیقه، تمام شدن کردیت ۶ ساعت، دسترسی ۵ دقیقه، کلید نامعتبر یک ساعت */
+const cooldownFor = (e: GammaError) => (e.status === 429 ? 60 : e.status === 402 || e.code === "insufficient_credits" ? 6 * 3600 : e.status === 403 ? 300 : 3600);
+/** فقط خطاهایی که مطمئنیم چیزی ساخته نشده (تا کردیت دو بار خرج نشود): کلید، کردیت، محدودیت نرخ. خطای شبکه و ۵xx نه. */
+const failover = (e: unknown): e is GammaError => e instanceof GammaError && (e.status === 401 || e.status === 429 || e.noCredits);
+
+export function gammaKeys(env: Env): string[] {
+  const raw = String(env.GAMMA_API_KEY ?? "").replace(/#[^\n]*/g, " ");
+  return [...new Set(raw.split(/[\s;,]+/).filter(Boolean))].slice(0, MAX_KEYS);
+}
+export const gammaEnabled = (env: Env) => gammaKeys(env).length > 0;
+
+async function fingerprint(key: string): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)));
+  return [...d.subarray(0, 6)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+/** کلیدِ همان اثر انگشت؛ اگر از تنظیمات حذف شده باشد خطا (کلید دیگر آن ساخت را نمی‌بیند) */
+async function keyOf(env: Env, print: string): Promise<string> {
+  for (const k of gammaKeys(env)) if ((await fingerprint(k)) === print) return k;
+  throw new GammaError("کلید Gamma این ساخت دیگر تنظیم نیست", 0, "no_key");
+}
 const base = (env: Env) => (env.GAMMA_API_BASE?.trim() || DEFAULT_BASE).replace(/\/+$/, "");
 
 type Query = Record<string, string | number | boolean | undefined>;
 
-async function call<T = any>(env: Env, method: "GET" | "POST" | "DELETE", path: string, opts: { body?: unknown; query?: Query; raw?: BodyInit; headers?: Record<string, string> } = {}): Promise<T> {
-  const key = env.GAMMA_API_KEY?.trim();
+async function call<T = any>(env: Env, key: string, method: "GET" | "POST" | "DELETE", path: string, opts: { body?: unknown; query?: Query; raw?: BodyInit; headers?: Record<string, string> } = {}): Promise<T> {
   if (!key) throw new GammaError("GAMMA_API_KEY تنظیم نشده است", 0, "no_key");
   const url = new URL(base(env) + path);
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
@@ -122,63 +91,68 @@ async function call<T = any>(env: Env, method: "GET" | "POST" | "DELETE", path: 
 }
 
 // ---------- ساخت ----------
-/** Classic: POST /generations */
-export async function createGeneration(env: Env, input: GammaGenerateInput): Promise<{ generationId: string; warnings?: unknown[] }> {
-  const r = await call<any>(env, "POST", "/generations", { body: input });
+/** موضوع یا متن کاربر ← ارائه‌ی ۱۶:۹ با تعداد صفحه‌ی مشخص و خروجی PPTX */
+export async function createGammaDeck(env: Env, input: { text: string; pages: number; lang: "fa" | "en" }): Promise<{ generationId: string; key: string }> {
+  const keys = gammaKeys(env);
+  if (!keys.length) throw new GammaError("GAMMA_API_KEY تنظیم نشده است", 0, "no_key");
+  const prints = await Promise.all(keys.map(fingerprint));
+  const cooled = await Promise.all(prints.map(async (p) => (await env.KV.get(CD_PREFIX + p).catch(() => null)) !== null));
+  const idx = keys.map((_, i) => i);
+  const order = [...idx.filter((i) => !cooled[i]), ...idx.filter((i) => cooled[i])]; // کنارگذاشته‌ها آخرین فرصت
+  const request = {
+    body: {
+      inputText: input.text.trim().slice(0, GAMMA_PROMPT_MAX),
+      textMode: "generate",
+      format: "presentation",
+      numCards: input.pages,
+      cardSplit: "auto",
+      exportAs: "pptx",
+      cardOptions: { dimensions: "16x9" },
+      textOptions: { language: input.lang },
+      imageOptions: { source: "aiGenerated", model: IMAGE_MODEL },
+      additionalInstructions: (input.lang === "en" ? "Write all text in English. " : "Write all text in Persian (Farsi), right-to-left. ") + "Do not invent statistics, names or quotes.",
+    },
+  };
+  let r: any, print = "", last: GammaError | undefined;
+  for (const i of order) {
+    try {
+      r = await call<any>(env, keys[i], "POST", "/generations", request);
+      print = prints[i];
+      if (cooled[i]) await env.KV.delete(CD_PREFIX + print).catch(() => {});
+      break;
+    } catch (e) {
+      if (!failover(e)) throw e;
+      console.error("gamma key skipped", `#${i + 1}/${keys.length}`, e.status, e.message);
+      await env.KV.put(CD_PREFIX + prints[i], String(e.status), { expirationTtl: cooldownFor(e) }).catch(() => {});
+      last = e;
+    }
+  }
+  if (!print) throw last!;
   const id = r?.generationId ?? r?.id;
   if (!id) throw new GammaError("پاسخ Gamma شناسه‌ی ساخت ندارد", 502, "bad_response", undefined, r);
-  return { generationId: String(id), warnings: r?.warnings };
-}
-/** Classic از روی قالب: POST /generations/from-template (gammaId = قالب) */
-export async function createFromTemplate(env: Env, input: { gammaId: string; prompt: string; themeId?: string; folderId?: string; exportAs?: GammaExport; imageOptions?: GammaImageOptions; sharingOptions?: Record<string, unknown> }): Promise<{ generationId: string; warnings?: unknown[] }> {
-  const r = await call<any>(env, "POST", "/generations/from-template", { body: input });
-  const id = r?.generationId ?? r?.id;
-  if (!id) throw new GammaError("پاسخ Gamma شناسه‌ی ساخت ندارد", 502, "bad_response", undefined, r);
-  return { generationId: String(id), warnings: r?.warnings };
-}
-/** Gamma 5 agent: POST /agent/generations */
-export async function createAgentGeneration(env: Env, input: GammaAgentInput): Promise<{ generationId: string; warnings?: unknown[] }> {
-  const r = await call<any>(env, "POST", "/agent/generations", { body: input });
-  const id = r?.generationId ?? r?.id;
-  if (!id) throw new GammaError("پاسخ Gamma شناسه‌ی ساخت ندارد", 502, "bad_response", undefined, r);
-  return { generationId: String(id), warnings: r?.warnings };
+  return { generationId: String(id), key: print };
 }
 
 // ---------- وضعیت ----------
 function normalize(id: string, r: any): GammaStatus {
   const s = String(r?.status ?? "").toLowerCase();
   const state: GammaStatus["state"] = s === "completed" || s === "complete" || s === "done" || s === "succeeded" ? "completed" : s === "failed" || s === "error" ? "failed" : "pending";
-  const credits = r?.credits ?? {};
   const errMsg = r?.error ? [r.error.reason, r.error.message].filter(Boolean).join(": ") || String(r.error) : undefined;
-  return {
-    id, state, raw: r,
-    gammaId: r?.gamma?.gammaId ?? r?.gammaId,
-    gammaUrl: r?.gamma?.gammaUrl ?? r?.gammaUrl,
-    exportUrl: r?.exportUrl ?? r?.gamma?.exportUrl,
-    creditsDeducted: typeof credits.deducted === "number" ? credits.deducted : undefined,
-    creditsRemaining: typeof credits.remaining === "number" ? credits.remaining : undefined,
-    percent: typeof r?.progress?.percent === "number" ? r.progress.percent : undefined,
-    error: state === "failed" ? (errMsg ?? "ساخت ناموفق بود") : undefined,
-    warnings: r?.warnings,
-  };
+  return { id, state, gammaId: r?.gamma?.gammaId ?? r?.gammaId, exportUrl: r?.exportUrl ?? r?.gamma?.exportUrl, error: state === "failed" ? (errMsg ?? "ساخت ناموفق بود") : undefined };
 }
-export async function getGeneration(env: Env, id: string): Promise<GammaStatus> {
-  return normalize(id, await call(env, "GET", `/generations/${encodeURIComponent(id)}`));
+export async function getGeneration(env: Env, key: string, id: string): Promise<GammaStatus> {
+  return normalize(id, await call(env, await keyOf(env, key), "GET", `/generations/${encodeURIComponent(id)}`));
 }
-export async function getAgentGeneration(env: Env, id: string): Promise<GammaStatus> {
-  return normalize(id, await call(env, "GET", `/agent/generations/${encodeURIComponent(id)}`));
-}
-
 // ---------- export ----------
 /** درخواست export بعد از ساخت (وقتی exportAs در ساخت نبوده). سپس getExport را poll کنید. */
-export async function exportGamma(env: Env, gammaId: string, exportAs: GammaExport): Promise<{ exportId?: string; exportUrl?: string; raw: any }> {
-  const r = await call<any>(env, "POST", `/gammas/${encodeURIComponent(gammaId)}/export`, { body: { exportAs } });
-  return { exportId: r?.exportId ?? r?.id, exportUrl: r?.exportUrl ?? r?.url, raw: r };
+export async function exportGamma(env: Env, key: string, gammaId: string, exportAs: "pptx"): Promise<{ exportId?: string; exportUrl?: string }> {
+  const r = await call<any>(env, await keyOf(env, key), "POST", `/gammas/${encodeURIComponent(gammaId)}/export`, { body: { exportAs } });
+  return { exportId: r?.exportId ?? r?.id, exportUrl: r?.exportUrl ?? r?.url };
 }
-export async function getExport(env: Env, exportId: string): Promise<{ state: GammaStatus["state"]; exportUrl?: string; error?: string; raw: any }> {
-  const r = await call<any>(env, "GET", `/exports/${encodeURIComponent(exportId)}`);
+export async function getExport(env: Env, key: string, exportId: string): Promise<{ state: GammaStatus["state"]; exportUrl?: string; error?: string }> {
+  const r = await call<any>(env, await keyOf(env, key), "GET", `/exports/${encodeURIComponent(exportId)}`);
   const n = normalize(exportId, r);
-  return { state: n.state, exportUrl: n.exportUrl ?? r?.url, error: n.error, raw: r };
+  return { state: n.state, exportUrl: n.exportUrl ?? r?.url, error: n.error };
 }
 /** دانلود فایل export (لینک حدود یک هفته معتبر است؛ بدون هدر کلید) */
 export async function downloadExport(url: string, maxBytes = 40 * 1024 * 1024): Promise<Uint8Array> {
@@ -187,194 +161,4 @@ export async function downloadExport(url: string, maxBytes = 40 * 1024 * 1024): 
   const buf = new Uint8Array(await res.arrayBuffer());
   if (buf.byteLength > maxBytes) throw new GammaError("فایل Gamma از سقف حجم بزرگ‌تر است", 413, "too_large");
   return buf;
-}
-
-// ---------- حساب و فهرست‌ها ----------
-export const getMe = (env: Env) => call<any>(env, "GET", "/me");
-export const listThemes = (env: Env, query: Query = {}) => call<any>(env, "GET", "/themes", { query });
-export const listFolders = (env: Env, query: Query = {}) => call<any>(env, "GET", "/folders", { query });
-export const searchTemplates = (env: Env, query: Query) => call<any>(env, "GET", "/templates/search", { query });
-export const searchGammas = (env: Env, query: Query) => call<any>(env, "GET", "/gammas/search", { query });
-
-// ---------- آپلود (ورودی فایل برای agent) ----------
-/** POST /uploads: بدنه‌ی octet-stream؛ mimeType در query، نام فایل (percent-encoded) در هدر x-harness-upload-name. سقف مستندشده: ۲۵۰ مگابایت */
-export async function uploadFile(env: Env, data: Uint8Array, filename: string, mimeType: string): Promise<{ uploadId: string; filename?: string; name?: string; mimeType?: string; size?: number }> {
-  const r = await call<any>(env, "POST", "/uploads", {
-    query: { mimeType },
-    headers: { "Content-Type": "application/octet-stream", "x-harness-upload-name": encodeURIComponent(filename), "Content-Length": String(data.byteLength) },
-    raw: data as unknown as BodyInit,
-  });
-  if (!r?.uploadId) throw new GammaError("پاسخ آپلود Gamma شناسه ندارد", 502, "bad_response", undefined, r);
-  return r;
-}
-
-// ---------- خروجی‌های Gamma زیر ارائه (کاروسل، پست، استوری، بنر، تصویر بازاریابی، اینفوگرافیک، اسلاید تک‌کارتی، سند) ----------
-/** شناسه‌ی هر خروجی؛ هم نوع «همراه» (extras.ts) و هم بخش پایانی شناسه‌ی کار است */
-export type GammaKind = "gpost" | "gcarousel" | "gstory" | "gbanner" | "gimage" | "ginfo" | "gslide" | "gdoc" | "gchart" | "gdiagram" | "gtrans" | "gpicture" | "gweb" | "gtimeline" | "gtable";
-
-/** قیمت هر خروجی برای کاربر: ۱ اعتبار (مثل جزوه و پادکست) */
-export const GAMMA_CREDIT_COST = 1;
-
-/**
- * کمترین هزینه‌ی ممکن در Gamma (Classic: هزینه = تعداد کارت × ۱ تا ۳ + تعداد تصویر × قیمت مدل تصویر):
- *  • مدل تصویر ارزان‌ترین مدل (۲ کردیت برای هر تصویر)، نه انتخاب خودکار Gamma که ممکن است مدل گران بردارد؛
- *  • هیچ مدل هوش مصنوعی دیگری در کار نیست: فقط «متن منبع» (محتوای ارائه) و دستور طراحی به Gamma داده می‌شود
- *    و نوشتن متن و طراحی کامل با خودِ Gamma است (textMode=generate)؛
- *  • تعداد کارت با numCards ثابت می‌شود و برای همه‌ی خروجی‌ها کوچک‌ترین تعداد، یعنی ۱ کارت است.
- */
-/** مدل تصویر ارزان برای همه‌ی خروجی‌های کارتی؛ فقط «تصویر هنری» (POST /images) مدل و سبک را خودِ Gamma انتخاب می‌کند */
-export const GAMMA_CHEAPEST_IMAGE_MODEL = "flux-1-quick";
-
-export interface GammaKindSpec {
-  kind: GammaKind;
-  /** کد کوتاه دکمه‌ی تلگرام: ex:<کد>:<شناسه‌ی ارائه> (همه با «g» شروع می‌شوند تا از کدهای قدیمی جدا بمانند) */
-  code: string;
-  /** نام فارسی (در پیام‌ها) و متن دکمه */
-  name: string;
-  button: string;
-  format: GammaFormat;
-  /** باید با format سازگار باشد: social ← 1x1 | 4x5 | 9x16، presentation ← 16x9، document ← a4 | pageless */
-  dimensions: GammaDimensions;
-  /** تعداد کارت‌هایی که Gamma می‌سازد (min…max)؛ مقدار max به‌عنوان numCards فرستاده می‌شود و هزینه‌ی کارت‌ها را تعیین می‌کند */
-  cards: { min: number; max: number };
-  exportAs: GammaExport;
-  /** شرح خروجی برای Gamma (additionalInstructions؛ انگلیسی، خروجی فارسی است) */
-  brief: string;
-  /** دستور کوتاه اختیاری برای Gamma (additionalInstructions)؛ نبودنش یعنی طراحی کامل با خلاقیت خودِ Gamma */
-  instructions?: string;
-  /** زبان خروجی (پیش‌فرض fa) */
-  language?: string;
-  /** فقط لینک: format=webpage خروجی فایل ندارد (exportAs و dimensions برای وب‌پیج پذیرفته نمی‌شود) و لینک عمومی (view) تحویل داده می‌شود */
-  linkOnly?: boolean;
-  /** "image" = تصویر تکی از POST /images (نه /generations): createImage ← getImage */
-  engine?: "image";
-  /** اندازه‌ی تصویر وقتی engine="image" */
-  imageSize?: GammaImageSize;
-  /** پسوند و نوع فایل تحویلی وقتی خروجی یک فایل است (pptx/pdf) */
-  file?: { ext: "pptx" | "pdf"; mime: string };
-}
-
-const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
-
-export const GAMMA_SPECS: GammaKindSpec[] = [
-  {
-    kind: "gpost", code: "gp", name: "پست", button: "📸 پست", format: "social", dimensions: "1x1", cards: { min: 1, max: 1 }, exportAs: "png",
-    brief: "ONE square Instagram post card: a short bold headline (max 8 words), one supporting line (max 18 words) and one tiny call-to-action line. Scroll-stopping, minimal, lots of white space.",
-  },
-  {
-    kind: "gcarousel", code: "gc", name: "کاروسل", button: "🎠 کاروسل", format: "social", dimensions: "4x5", cards: { min: 1, max: 1 }, exportAs: "png",
-    brief: "ONE single Instagram carousel card (4:5) that summarises the whole topic: a hooking title (max 8 words), then 3 short key points (max 8 words each) and a tiny call-to-action line (save, share, follow).",
-  },
-  {
-    kind: "gstory", code: "gs", name: "استوری", button: "📱 استوری", format: "social", dimensions: "9x16", cards: { min: 1, max: 1 }, exportAs: "png",
-    brief: "ONE single vertical Instagram STORY frame (9:16): a hook question or bold claim, the key answer or fact with one number or keyword highlighted, and a tiny call to action. Very little text (max 20 words in total), big type.",
-  },
-  {
-    kind: "gbanner", code: "gb", name: "بنر", button: "🏷 بنر", format: "presentation", dimensions: "16x9", cards: { min: 1, max: 1 }, exportAs: "png",
-    brief: "ONE wide web BANNER (16:9): a strong headline (max 7 words), a one-line subheadline (max 12 words) and a short button-style call to action (2-3 words). Nothing else.",
-  },
-  {
-    kind: "gimage", code: "gm", name: "تصویر بازاریابی", button: "🎯 تصویر بازاریابی", format: "social", dimensions: "1x1", cards: { min: 1, max: 1 }, exportAs: "png",
-    brief: "ONE square MARKETING image (ad creative): the single most persuasive benefit as a big headline (max 6 words), a one-line proof or hook (max 12 words) and a call to action (2-3 words). Visual-first: describe in the headline's neighbourhood a strong, concrete product/scene feel; promotional tone, no clutter.",
-  },
-  {
-    kind: "ginfo", code: "gn", name: "اینفوگرافیک", button: "📊 اینفوگرافیک", format: "document", dimensions: "pageless", cards: { min: 1, max: 1 }, exportAs: "png",
-    brief: "ONE tall single-page INFOGRAPHIC: a title, then 4-6 compact sections in a logical flow (what it is → how it works → key numbers → tips/mistakes → quick summary). Use short phrases, numbered steps, comparisons or key figures; only real figures that appear in the source.",
-  },
-  {
-    kind: "gslide", code: "gl", name: "اسلاید تک‌کارتی", button: "🖥 اسلاید تکی", format: "presentation", dimensions: "16x9", cards: { min: 1, max: 1 }, exportAs: "pptx",
-    brief: "ONE single presentation slide (16:9) that summarises the whole topic: a clear title, then 3-4 short key points (max 10 words each) or a small 3-step process.",
-    file: { ext: "pptx", mime: PPTX_MIME },
-  },
-  {
-    kind: "gdoc", code: "gd", name: "سند", button: "📄 سند", format: "document", dimensions: "a4", cards: { min: 1, max: 1 }, exportAs: "pdf",
-    brief: "ONE single A4 page DOCUMENT (one card): a title, a two-line summary, then 3-4 short headed sections with concise paragraphs or bullets (about 120-160 Persian words in total) and a one-line takeaway.",
-    file: { ext: "pdf", mime: "application/pdf" },
-  },
-];
-GAMMA_SPECS.push(
-  // Smart Charts / Smart Diagrams: در API پارامتر اختصاصی ندارند؛ فقط با دستور متنی (additionalInstructions) هدایت می‌شوند
-  {
-    kind: "gchart", code: "gt", name: "نمودار هوشمند", button: "📈 نمودار هوشمند", format: "presentation", dimensions: "16x9", cards: { min: 1, max: 1 }, exportAs: "png",
-    brief: "ONE card built around a chart.",
-    instructions: "Turn the key numbers in the source into one clear chart (bar for comparisons, line for trends, pie for proportions). Use only numbers that appear in the source; if it has no real numbers, make a simple visual overview instead of inventing data.",
-  },
-  {
-    kind: "gdiagram", code: "gr", name: "دیاگرام هوشمند", button: "🧩 دیاگرام هوشمند", format: "presentation", dimensions: "16x9", cards: { min: 1, max: 1 }, exportAs: "png",
-    brief: "ONE card built around a diagram.",
-    instructions: "Turn the source into one clear diagram (process flow, timeline, cycle, hierarchy or comparison, whichever fits best) with short labels.",
-  },
-  // ترجمه: API endpoint ترجمه‌ی جدا ندارد؛ زبان خروجی با textOptions.language تعیین می‌شود (متن یک‌صفحه‌ای به انگلیسی)
-  {
-    kind: "gtrans", code: "gx", name: "نسخه‌ی انگلیسی", button: "🌐 نسخه‌ی انگلیسی", format: "document", dimensions: "a4", cards: { min: 1, max: 1 }, exportAs: "pdf", language: "en",
-    brief: "ONE A4 page in English.",
-    instructions: "Write this content in clear, natural English, staying faithful to the source meaning.",
-    file: { ext: "pdf", mime: "application/pdf" },
-  },
-  // وب‌پیج: لینک Gamma (بدون فایل)
-  {
-    kind: "gweb", code: "gw", name: "صفحه‌ی وب", button: "🌍 صفحه‌ی وب", format: "webpage", dimensions: "fluid", cards: { min: 1, max: 1 }, exportAs: "pdf", linkOnly: true,
-    brief: "ONE web page.",
-  },
-  // تایم‌لاین و جدول: مثل نمودار فقط با دستور متنی (پارامتر اختصاصی ندارند)
-  {
-    kind: "gtimeline", code: "gk", name: "تایم‌لاین", button: "🕒 تایم‌لاین", format: "presentation", dimensions: "16x9", cards: { min: 1, max: 1 }, exportAs: "png",
-    brief: "ONE card built around a timeline.",
-    instructions: "Present the source as one clear timeline or step-by-step sequence with short labels.",
-  },
-  {
-    kind: "gtable", code: "gj", name: "جدول مقایسه", button: "📋 جدول مقایسه", format: "presentation", dimensions: "16x9", cards: { min: 1, max: 1 }, exportAs: "png",
-    brief: "ONE card built around a table.",
-    instructions: "Present the source as one clear comparison table (rows and columns) with concise cells.",
-  },
-  // تصویر تکی: POST /images (مستقل از ارائه/کارت)
-  {
-    kind: "gpicture", code: "gi", name: "تصویر هنری", button: "🎨 تصویر هنری", format: "social", dimensions: "1x1", cards: { min: 1, max: 1 }, exportAs: "png",
-    brief: "ONE standalone image.", engine: "image", imageSize: "social-square",
-  },
-);
-export const GAMMA_KINDS: GammaKind[] = GAMMA_SPECS.map((s) => s.kind);
-export const gammaSpec = (kind: string): GammaKindSpec | undefined => GAMMA_SPECS.find((s) => s.kind === kind);
-export const isGammaKind = (k: unknown): k is GammaKind => GAMMA_SPECS.some((s) => s.kind === k);
-
-/** تنها یک محافظ: وفاداری به واقعیت‌های منبع؛ بقیه‌ی طراحی و نوشتن (از جمله متن داخل تصویر) با خلاقیت خودِ Gamma است */
-const GUARD_RULES = "Use only facts from the source; do not invent statistics, names or quotes.";
-
-/**
- * ساخت یک خروجی Gamma با ارزان‌ترین تنظیمات (Classic).
- * source = متن منبع (محتوای ارائه) که همین‌طور به Gamma داده می‌شود؛ هیچ مدل دیگری بین راه نیست.
- */
-export async function createGammaExtra(env: Env, spec: GammaKindSpec, source: string, title?: string, lang?: "fa" | "en"): Promise<{ generationId: string; warnings?: unknown[] }> {
-  const input: GammaGenerateInput = {
-    inputText: source.trim().slice(0, 4000),
-    textMode: "generate",
-    format: spec.format,
-    numCards: spec.cards.max,
-    ...(spec.linkOnly ? {} : { cardOptions: { dimensions: spec.dimensions } }),
-    textOptions: { language: spec.language ?? (lang === "en" ? "en" : "fa") }, // نسخه‌ی انگلیسی همیشه en؛ بقیه به زبان خروجی کاربر
-    imageOptions: { source: "aiGenerated", model: GAMMA_CHEAPEST_IMAGE_MODEL },
-    ...(spec.linkOnly ? { sharingOptions: { externalAccess: "view" } } : { exportAs: spec.exportAs }),
-    additionalInstructions: [spec.instructions, lang === "en" && !spec.language ? "Write all text in English (left-to-right)." : "", GUARD_RULES].filter(Boolean).join(" "),
-    ...(title ? { title: title.slice(0, 200) } : {}),
-  };
-  return createGeneration(env, input);
-}
-
-// ---------- تصویر تکی (POST /images) ----------
-/** ساخت یک تصویر مستقل؛ prompt حداکثر ۵۰۰۰ نویسه. type: abstract | illustration | photo | scene */
-export async function createImage(env: Env, prompt: string, sizePreset: GammaImageSize = "social-square", type?: "abstract" | "illustration" | "photo" | "scene"): Promise<{ imageGenerationId: string }> {
-  const r = await call<any>(env, "POST", "/images", { body: { prompt: prompt.slice(0, 5000), sizePreset, ...(type ? { type } : {}) } });
-  const id = r?.imageGenerationId ?? r?.id;
-  if (!id) throw new GammaError("پاسخ ساخت تصویر Gamma شناسه ندارد", 502, "bad_response", undefined, r);
-  return { imageGenerationId: String(id) };
-}
-/** وضعیت تصویر: pending | completed | failed؛ url و mimeType وقتی تمام شد */
-export async function getImage(env: Env, id: string): Promise<{ state: GammaStatus["state"]; url?: string; mimeType?: string; credits?: number; error?: string }> {
-  const r = await call<any>(env, "GET", `/images/${encodeURIComponent(id)}`);
-  const state = r?.status === "completed" ? "completed" : r?.status === "failed" ? "failed" : "pending";
-  return {
-    state, url: r?.image?.url, mimeType: r?.image?.mimeType,
-    credits: typeof r?.credits?.deducted === "number" ? r.credits.deducted : undefined,
-    error: state === "failed" ? (r?.error?.message ?? "ساخت تصویر ناموفق بود") : undefined,
-  };
 }

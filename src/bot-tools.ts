@@ -16,7 +16,10 @@ import { POSTERS, isPosterTpl, posterCatalog } from "./poster";
 import { TG_MAX_FILE, type TgFileRef } from "./tg-file";
 import { PDF_DEFAULT_Q, PDF_MAX_BYTES, PDF_Q_MAX, normPdfQuestion, normPdfUrl, PDF_PRESETS, pdfEnabled, pdfEndSession, pdfHasSession, STT_LANGS, TOOL_PRICE_NOTE, audioExtOf, chargeToolRun, isSttKind, normSttLang, normTerms, refundToolRun, toolStateKey, toolStatus, TTS_MAX_CHARS, TTS_PACES, TTS_STYLES, TTS_VOICES, normTtsOpts, EDIT_PRESETS, IMG_ASPECTS, IMG_PROMPT_MAX, IMG_STYLES, imgEditEnabled, imgEnabled, imgPosterEnabled, isEditPreset, normImgOpts, type ImgOpts, OCR_MODES, OCR_IMAGE_MAX, ocrEnabled, isOcrMode, normOcrOpts, type OcrMode, type OcrOpts, type SttKind, type ToolOpts, type TtsOpts } from "./tools";
 import { toFa } from "./util";
-import type { Uid } from "./settings";
+import { botPlatform, type Uid } from "./settings";
+import { BLOCKED_MSG, checkPlatformPolicy, notifyBlockedTopic } from "./platform-policy";
+import { GAMMA_FREE_PAGES, GAMMA_MAX_PAGES, GAMMA_PROMPT_MAX, gammaEnabled } from "./gamma";
+import { chargeGammaRun, normGammaPages, GAMMA_PRICE_NOTE } from "./tools";
 import { searchEndSession, searchToolEnabled, SEARCH_Q_MAX } from "./search";
 
 type Btn = { text: string; callback_data?: string; url?: string };
@@ -36,10 +39,10 @@ const KIND_TITLE: Record<SttKind, string> = { stt: "🎙 صدا به متن", me
 export const clearToolState = (env: Env, userId: number) => env.KV.delete(toolStateKey(userId)).catch(() => {});
 
 /** حالت ابزارِ فعال کاربر (یا null)؛ هر بار استفاده تمدید می‌شود */
-export type ToolState = SttKind | "tts" | "img" | "pdf" | "search" | `ocr:${OcrMode}` | `imgedit:${string}` | `poster:${string}`;
+export type ToolState = SttKind | "tts" | "img" | "pdf" | "search" | "gamma" | `ocr:${OcrMode}` | `imgedit:${string}` | `poster:${string}`;
 export async function activeToolKind(env: Env, userId: number): Promise<ToolState | null> {
   const v = await env.KV.get(toolStateKey(userId));
-  return isSttKind(v) || v === "tts" || v === "img" || v === "pdf" || v === "search" || (typeof v === "string" && ((v.startsWith("ocr:") && isOcrMode(v.slice(4))) || (v.startsWith("imgedit:") && isEditPreset(v.slice(8))) || (v.startsWith("poster:") && isPosterTpl(v.slice(7))))) ? (v as ToolState) : null;
+  return isSttKind(v) || v === "tts" || v === "img" || v === "pdf" || v === "search" || v === "gamma" || (typeof v === "string" && ((v.startsWith("ocr:") && isOcrMode(v.slice(4))) || (v.startsWith("imgedit:") && isEditPreset(v.slice(8))) || (v.startsWith("poster:") && isPosterTpl(v.slice(7))))) ? (v as ToolState) : null;
 }
 
 // ---- متن به صدا: گزینه‌های ذخیره‌شده‌ی کاربر (صدا، سبک، سرعت، زبان)
@@ -109,6 +112,26 @@ const ocrKb = (mode?: OcrMode) => kb([
   [{ text: "⏹ خروج از ابزار", callback_data: "tl:off" }],
 ]);
 
+// ---- پاورپوینت گاما: تعداد صفحه و زبان انتخابی کاربر
+interface SavedGamma { n?: number; l?: "fa" | "en" }
+const gammaKey = (userId: number) => `gammaopts:${userId}`;
+const getGamma = async (env: Env, userId: number): Promise<{ n: number; l: "fa" | "en" }> => {
+  const s = ((await env.KV.get(gammaKey(userId), "json")) as SavedGamma | null) ?? {};
+  return { n: normGammaPages(s.n ?? GAMMA_FREE_PAGES), l: s.l === "en" ? "en" : "fa" };
+};
+const gammaText = (o: { n: number; l: "fa" | "en" }) =>
+  "📊 <b>پاورپوینت گاما</b>\n" +
+  `موضوع ارائه (یا متن آن) را بنویس تا فایل PowerPoint با طراحی Gamma ساخته شود (حداکثر ${toFa(String(GAMMA_PROMPT_MAX))} نویسه).\n\n` +
+  `📄 تعداد صفحه: <b>${toFa(String(o.n))}</b>${o.n > GAMMA_FREE_PAGES ? " (مخصوص پلن‌دارها)" : ""}\n🌐 زبان: <b>${o.l === "en" ? "English" : "فارسی"}</b>\n\n` +
+  `💡 ${GAMMA_PRICE_NOTE}؛ ساخت ناموفق حساب نمی‌شود. 🔒 = فقط با پلن. تا ۱۰ دقیقه هر متنی بفرستی ارائه می‌شود.`;
+const gammaKb = (o: { n: number; l: "fa" | "en" }) => {
+  const nums = Array.from({ length: GAMMA_MAX_PAGES }, (_, i) => i + 1)
+    .map((n): Btn => ({ text: `${n === o.n ? "✅ " : n > GAMMA_FREE_PAGES ? "🔒 " : ""}${toFa(String(n))}`, callback_data: `tl:gn:${n}` }));
+  const rows: Btn[][] = [];
+  for (let i = 0; i < nums.length; i += 5) rows.push(nums.slice(i, i + 5));
+  return kb([...rows, [{ text: "🌐 زبان ⟳", callback_data: "tl:gl" }], [{ text: "⏹ خروج از ابزار", callback_data: "tl:off" }]]);
+};
+
 const getLang = async (env: Env, userId: number) => normSttLang(await env.KV.get(langKey(userId)));
 
 async function menuText(env: Env, uid: Uid, lang: string, so: SavedOpts = {}): Promise<string> {
@@ -125,6 +148,7 @@ async function menuText(env: Env, uid: Uid, lang: string, so: SavedOpts = {}): P
     "🎨 <b>تولید عکس</b>\nتصویر دلخواهت را توصیف کن؛ عکس با سبک و نسبت دلخواه ساخته می‌شود.\n\n" +
     "📷 <b>عکس به متن (OCR)</b>\nعکس، جزوه، دست‌نوشته یا PDF اسکن را به متن فارسی تبدیل کن و عکس جدول را به اکسل بگیر.\n\n" +
     "📄 <b>چت با PDF</b>\nیک PDF بفرست و درباره‌اش بپرس؛ پاسخ را با شماره‌ی صفحه‌های مرتبط می‌گیری.\n\n" +
+    `📊 <b>پاورپوینت گاما</b>\nموضوع را بنویس؛ فایل PowerPoint طراحی‌شده می‌گیری. ${GAMMA_PRICE_NOTE}.\n\n` +
     `🌐 زبان صدا: <b>${STT_LANGS[lang]}</b>\n` +
     `⚙️ زمان‌بندی: <b>${onOff(so.t)}</b> · تفکیک گوینده: <b>${onOff(so.s)}</b> · خلاصه‌ی هوشمند: <b>${onOff(so.m)}</b>` +
     `${so.w?.length ? `\n📚 واژگان تخصصی: ${esc(so.w.slice(0, 8).join("، "))}${so.w.length > 8 ? "…" : ""}` : ""}\n` +
@@ -139,6 +163,7 @@ function menuKb(env: Env, lang: string, so: SavedOpts = {}) {
     [{ text: KIND_TITLE.stt, callback_data: "tl:s:stt" }, { text: KIND_TITLE.meeting, callback_data: "tl:s:meeting" }],
     [{ text: "🗣 متن به صدا", callback_data: "tl:s:tts" }, { text: "📷 عکس به متن (OCR)", callback_data: "tl:ocr" }],
     [{ text: "🎨 تولید عکس", callback_data: "tl:s:img" }, { text: "📄 چت با PDF", callback_data: "tl:s:pdf" }],
+    [{ text: "📊 پاورپوینت گاما", callback_data: "tl:s:gamma" }],
     [{ text: `🌐 زبان: ${STT_LANGS[lang]} ⟳`, callback_data: "tl:lang" }],
     [{ text: `⏱ زمان‌بندی: ${onOff(so.t)}`, callback_data: "tl:o:t" }, { text: `👥 گوینده: ${onOff(so.s)}`, callback_data: "tl:o:s" }],
     [{ text: `🧠 خلاصه‌ی هوشمند: ${onOff(so.m)}`, callback_data: "tl:o:m" }, { text: so.w?.length ? "📚 واژگان تخصصی ✏️" : "📚 واژگان تخصصی", callback_data: "tl:terms" }],
@@ -179,6 +204,17 @@ export async function handleToolsCallback(env: Env, cq: any, uid: Uid, userId: n
     return await sendMessage(env, chatId, "📚 نام‌ها و واژه‌های تخصصی صدایت را بفرست (با کاما یا هر کدام در یک خط؛ حداکثر ۲۰ مورد).\nمثلاً: نام اشخاص، برند، اصطلاح‌های درس یا شرکت.\nبرای پاک‌کردن، بنویس: <b>پاک</b>", kb([[{ text: "انصراف", callback_data: "tl:termsx" }]]));
   }
   if (a === "termsx") { await env.KV.delete(termsAwaitKey(userId)).catch(() => {}); return await ack("انصراف داده شد"); }
+  if ((a === "s" && b === "gamma") || a === "gn" || a === "gl") { // پاورپوینت گاما: تعداد صفحه/زبان؛ پیام متنیِ بعدی موضوع است
+    if (!gammaEnabled(env)) { await ack("این ابزار فعلاً فعال نیست"); return; }
+    const o = await getGamma(env, userId);
+    if (a === "gn") o.n = normGammaPages(b);
+    if (a === "gl") o.l = o.l === "fa" ? "en" : "fa";
+    if (a !== "s") await env.KV.put(gammaKey(userId), JSON.stringify(o), { expirationTtl: 90 * 86_400 });
+    await env.KV.put(toolStateKey(userId), "gamma", { expirationTtl: STATE_TTL });
+    await ack(a === "gn" && o.n > GAMMA_FREE_PAGES ? "بیش از ۳ صفحه مخصوص پلن‌دارهاست" : undefined);
+    if (a === "s") return await sendMessage(env, chatId, gammaText(o), gammaKb(o));
+    return await editMessage(env, chatId, mid, gammaText(o), gammaKb(o)).catch(() => {});
+  }
   if (a === "s" && b === "search") { // موتور جستجو: پیام متنیِ بعدی پرسش است
     if (!searchToolEnabled(env)) { await ack("این ابزار فعلاً فعال نیست"); return; }
     await searchEndSession(env, uid).catch(() => {}); // گفتگوی تازه
@@ -450,6 +486,35 @@ export async function startSearchFromBot(env: Env, chatId: number, uid: Uid, use
     console.error("search workflow create", e);
     await refundToolRun(env, uid, c).catch((er) => console.error("refund tool", er));
     return await sendMessage(env, chatId, "⚠️ شروع جستجو ناموفق بود؛ دوباره امتحان کن. پردازشی از اعتبارت کم نشد.");
+  }
+}
+
+/** پیام متنی در حالت «پاورپوینت گاما» = موضوع ارائه */
+export async function startGammaFromBot(env: Env, chatId: number, uid: Uid, userId: number, text: string) {
+  if (!env.TOOLS_WORKFLOW || !gammaEnabled(env)) return await sendMessage(env, chatId, "⚠️ این ابزار فعلاً فعال نیست.");
+  const t = text.trim();
+  if (t.length < 3) return await sendMessage(env, chatId, "⚠️ موضوع ارائه را کمی کامل‌تر بنویس.");
+  if (t.length > GAMMA_PROMPT_MAX) return await sendMessage(env, chatId, `⚠️ متن حداکثر ${toFa(String(GAMMA_PROMPT_MAX))} نویسه می‌تواند باشد.`);
+  const plat = botPlatform(chatId);
+  if (plat) {
+    const pol = await checkPlatformPolicy(env, plat, t);
+    if (pol.blocked) { await notifyBlockedTopic(env, plat, { id: String(uid) }, t, pol); return await sendMessage(env, chatId, `⚠️ ${BLOCKED_MSG}`); }
+  }
+  const o = await getGamma(env, userId);
+  const c = await chargeGammaRun(env, uid, o.n);
+  if (!c.ok) {
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ ${c.needPlan ? c.error : "اعتبار شما تمام شده است."}\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    return await sendMessage(env, chatId, `⚠️ ${esc(c.error)}`);
+  }
+  await env.KV.put(toolStateKey(userId), "gamma", { expirationTtl: STATE_TTL }).catch(() => {});
+  const wait: any = await sendMessage(env, chatId, "📊 در حال ساخت پاورپوینت با گاما… (معمولاً ۱ تا ۳ دقیقه)").catch(() => null);
+  const jobId = `tool-${chatId}-${Date.now()}`;
+  try {
+    await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "gamma", src: "bot", uid, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, credit: c.credit, chatId, waitId: wait?.message_id, gamma: { text: t, pages: o.n, lang: o.l } } });
+  } catch (e) {
+    console.error("gamma workflow create (bot)", e);
+    await refundToolRun(env, uid, c).catch((er) => console.error("refund tool", er));
+    return await sendMessage(env, chatId, "⚠️ شروع ساخت ناموفق بود؛ دوباره امتحان کن. اعتبارت برگشت.");
   }
 }
 

@@ -297,6 +297,40 @@ private object ToolsModel {
         }
     }
 
+    // ---- پاورپوینت گاما
+    var gammaTopic by mutableStateOf("")
+    var gammaPages by mutableStateOf(3)
+    var gammaLang by mutableStateOf("fa")
+    var gammaBusy by mutableStateOf(false)
+    var gammaResult by mutableStateOf<Api.GammaResult?>(null)
+    var gammaFile by mutableStateOf<File?>(null)
+    var gammaErr by mutableStateOf<String?>(null)
+    var gammaNeedAccount by mutableStateOf(false)
+
+    fun runGamma(ctx: Context, vm: AppViewModel) {
+        val topic = gammaTopic.trim()
+        if (gammaBusy || topic.length < 3) return
+        gammaBusy = true; gammaResult = null; gammaErr = null; gammaNeedAccount = false
+        val pages = gammaPages
+        val lang = gammaLang
+        scope.launch {
+            try {
+                val r = Api.gammaRun(topic, pages, lang)
+                val dir = File(ctx.cacheDir, "share").also { it.mkdirs() }
+                val f = File(dir, "gamma.pptx")
+                withContext(Dispatchers.IO) { f.writeBytes(r.bytes) }
+                gammaFile = f; gammaResult = r
+            } catch (e: ApiException) {
+                gammaErr = e.message; gammaNeedAccount = e.noCredit || e.needPlan
+            } catch (e: Exception) {
+                gammaErr = "خطای ناشناخته؛ دوباره امتحان کن."
+            }
+            gammaBusy = false
+            loadInfo()
+            vm.refresh()
+        }
+    }
+
     var recorder: MediaRecorder? = null
     var recFile: File? = null
 
@@ -377,7 +411,7 @@ suspend fun prefetchToolsInfo() {
 }
 
 /** هنگام خروج از حساب: وضعیت/اعتبارِ حساب قبلی در تب ابزارها نماند. */
-fun clearToolsInfo() { ToolsModel.info = null; ToolsModel.loadErr = null; ToolsModel.searchTurns.clear(); ToolsModel.searchQ = ""; ToolsModel.searchErr = null }
+fun clearToolsInfo() { ToolsModel.info = null; ToolsModel.loadErr = null; ToolsModel.searchTurns.clear(); ToolsModel.searchQ = ""; ToolsModel.searchErr = null; ToolsModel.gammaTopic = ""; ToolsModel.gammaResult = null; ToolsModel.gammaFile = null; ToolsModel.gammaErr = null }
 
 private fun loadPrefs(ctx: Context) {
     if (ToolsModel.loaded) return
@@ -970,6 +1004,59 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
                             OutlinedButton(onClick = { clip.setText(AnnotatedString(r.prompt)); vm.toast("پرامپت کپی شد") }) { Text("📋 کپی پرامپت نهایی") }
                         }
                         if (r.note.isNotBlank()) Text(r.note, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    }
+                    }
+                }
+            }
+            // پاورپوینت گاما: آخرین ابزار پولی
+            if (info?.gammaEnabled == true) SurfaceCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth().clickable { m.open["gamma"] = m.open["gamma"] != true }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        IconTile(AppIcons.Slides, LocalExtra.current.brand, 36.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text("پاورپوینت گاما", style = MaterialTheme.typography.titleMedium)
+                            Text("موضوع را بنویس تا Gamma یک ارائه‌ی طراحی‌شده (PPTX) بسازد.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        }
+                        AppIcon(AppIcons.ChevronDown, modifier = Modifier.rotate(if (m.open["gamma"] == true) 180f else 0f), tint = cs.onSurfaceVariant, size = 24.dp)
+                    }
+                    if (m.open["gamma"] == true) {
+                    val locked = m.gammaPages > info.gammaFreePages && !info.gammaHasPlan
+                    OutlinedTextField(
+                        value = m.gammaTopic, onValueChange = { m.gammaTopic = it.take(info.gammaMax) }, enabled = !m.gammaBusy,
+                        label = { Text("موضوع ارائه") }, placeholder = { Text("مثلاً: انرژی خورشیدی در ایران") },
+                        modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 6,
+                    )
+                    Text("تعداد صفحه", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (1..info.gammaMaxPages).forEach { n ->
+                            FilterChip(selected = m.gammaPages == n, enabled = !m.gammaBusy, onClick = { m.gammaPages = n }, label = { Text(if (n > info.gammaFreePages && !info.gammaHasPlan) "🔒 ${n.fa()}" else n.fa()) })
+                        }
+                    }
+                    Text("زبان", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("fa" to "فارسی", "en" to "English").forEach { (id, title) ->
+                            FilterChip(selected = m.gammaLang == id, enabled = !m.gammaBusy, onClick = { m.gammaLang = id }, label = { Text(title) })
+                        }
+                    }
+                    if (info.gammaNote.isNotBlank()) Text(info.gammaNote, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    if (locked) GradientButton("خرید پلن برای ${m.gammaPages.fa()} صفحه", { vm.setTab(3) }, Modifier.fillMaxWidth())
+                    else GradientButton(if (m.gammaPages > info.gammaFreePages) "ساخت پاورپوینت — ۱ اعتبار" else "ساخت پاورپوینت — ۱/۲ اعتبار", { m.runGamma(ctx, vm) }, Modifier.fillMaxWidth(), enabled = m.gammaTopic.trim().length >= 3 && !m.gammaBusy, loading = m.gammaBusy)
+                    if (m.gammaBusy) Text("در حال ساخت… چند دقیقه طول می‌کشد؛ می‌توانی به تب دیگری بروی.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    m.gammaErr?.let { e ->
+                        Text(e, color = cs.error, style = MaterialTheme.typography.bodyMedium)
+                        if (m.gammaNeedAccount) OutlinedButton(onClick = { vm.setTab(3) }) { Text("رفتن به حساب برای خرید پلن یا اعتبار") }
+                    }
+                    m.gammaResult?.let { r ->
+                        Text("✅ «${r.title}» آماده است", style = MaterialTheme.typography.titleMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { vm.saveBytes(r.name, r.mime, r.bytes) }) { Text("💾 ذخیره‌ی PPTX") }
+                            OutlinedButton(onClick = {
+                                m.gammaFile?.let { f ->
+                                    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
+                                    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = r.mime; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, null))
+                                }
+                            }) { Text("📤 اشتراک‌گذاری") }
+                        }
                     }
                     }
                 }

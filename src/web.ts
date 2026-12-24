@@ -36,7 +36,7 @@ import {
 import { audioEnabled, beginDeck, fileNameWithSite, launchDeck, posterEnabled, reviewEnabled, runningJob, theoryEnabled, siteHost, siteUrl, slidesLimitMsg } from "./deck-service";
 import { OCR_TYPES } from "./extract";
 import { AUDIO_TYPES, deepgramEnabled } from "./deepgram";
-import { toolsAudio, toolsDlGet, toolsDlLink, toolsSend, toolsFile, toolsImgEditStart, toolsImgStart, toolsInfo, toolsJob, toolsOcrStart, toolsPdfEnd, toolsPdfStart, toolsSearchStart, toolsStart, toolsTtsStart } from "./tools-web";
+import { toolsGammaStart, toolsAudio, toolsDlGet, toolsDlLink, toolsSend, toolsFile, toolsImgEditStart, toolsImgStart, toolsInfo, toolsJob, toolsOcrStart, toolsPdfEnd, toolsPdfStart, toolsSearchStart, toolsStart, toolsTtsStart } from "./tools-web";
 import { VISION_MAX_IMAGE_BYTES } from "./vision-ocr";
 import { WEB_MAX_FILE, extractFileBytes } from "./tg-file";
 import { webOcrKey, type WebOcrOut } from "./web-ocr-workflow";
@@ -278,6 +278,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === "/api/tools/pdf" && method === "POST") return toolsPdfStart(req, env, user, url, toolPlat(req));
   if (path === "/api/tools/pdf-end" && method === "POST") return toolsPdfEnd(env, user);
   if (path === "/api/tools/search" && method === "POST") return toolsSearchStart(req, env, user, toolPlat(req));
+  if (path === "/api/tools/gamma" && method === "POST") return toolsGammaStart(req, env, user, toolPlat(req));
   if (path === "/api/tools/img" && method === "POST") return toolsImgStart(req, env, user, toolPlat(req));
   if (path === "/api/tools/img-edit" && method === "POST") return toolsImgEditStart(req, env, user, url, toolPlat(req));
   if (path === "/api/tools/send" && method === "POST") return toolsSend(env, user, await readBody(req, 2_000_000), clientIp(req), req.headers.get("x-plat"));
@@ -298,7 +299,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     const list = await listFiles(env, user.id);
     // زیر هر ارائه (نه پوستر/جزوه/صدا) دکمه‌ی همراه‌هایی که هنوز ساخته نشده‌اند و روی سرویس روشن‌اند: extras = ["audio","podcast","handout","poster"] (زیرمجموعه)
     const extras = await Promise.all(list.map((f) => (!isMainDeck(f.id, f.name) ? Promise.resolve([]) : missingExtras(env, user.id, f.id, list).catch(() => []))));
-    const mine = list.map((f, i) => ({ id: f.id, title: f.title, slides: f.slides, t: f.t, poster: isPosterFile(f.name), handout: isHandoutFile(f.name), ...(f.id.endsWith("-review") ? { review: true } : {}), ...(f.id.endsWith("-theory") ? { theory: true } : {}), ...(toolDocKind(f.name) ? { doc: toolDocKind(f.name) } : {}), ...(audioKind(f.id) === "slides" && !f.slides && /\.(mp3|wav)$/i.test(f.name) && !/-s\d+$/.test(f.id) ? { speech: true } : {}), ...(audioKind(f.id) ? { audio: audioKind(f.id) } : {}), ...(extras[i].length ? { extras: extras[i] } : {}) }));
+    const mine = list.map((f, i) => ({ id: f.id, title: f.title, slides: f.slides, t: f.t, poster: isPosterFile(f.name), handout: isHandoutFile(f.name), ...(f.id.endsWith("-review") ? { review: true } : {}), ...(f.id.endsWith("-gamma") ? { gamma: true } : {}), ...(f.id.endsWith("-theory") ? { theory: true } : {}), ...(toolDocKind(f.name) ? { doc: toolDocKind(f.name) } : {}), ...(audioKind(f.id) === "slides" && !f.slides && /\.(mp3|wav)$/i.test(f.name) && !/-s\d+$/.test(f.id) ? { speech: true } : {}), ...(audioKind(f.id) ? { audio: audioKind(f.id) } : {}), ...(extras[i].length ? { extras: extras[i] } : {}) }));
     // نمونه‌ها دائمی‌اند و همیشه بعد از فایل‌های خود کاربر می‌آیند؛ sample=true ⇒ برچسب «نمونه»، بدون شمارش‌معکوس ۲۴ ساعت و بدون دکمه‌ی ساخت جداگانه
     const samples = (await listSamples(env)).map((s) => ({ id: s.id, title: s.title, slides: s.slides, t: 0, sample: true, label: sampleLabel(s), poster: s.kind === "poster", handout: s.kind === "handout", pdf: s.kind === "pdf",
       ...(s.kind === "podcast" ? { audio: "podcast" } : s.kind === "audio" ? { audio: "slides" } : {}) }));

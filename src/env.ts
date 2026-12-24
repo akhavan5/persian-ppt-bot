@@ -6,7 +6,6 @@ import type { WebOcrParams } from "./web-ocr-workflow";
 import type { AudioParams } from "./audio-workflow";
 import type { ToolsParams } from "./tools-workflow";
 import type { ExtraParams } from "./extra-workflow";
-import type { GammaParams } from "./gamma-workflow";
 
 export interface Env {
   /** پایگاه داده‌ی D1: همه‌ی داده‌های کوچک (کاربران، نشست‌ها، اعتبار، آمار، قفل‌ها) اینجا ذخیره می‌شود */
@@ -48,9 +47,7 @@ export interface Env {
   TOOLS_WORKFLOW?: Workflow<ToolsParams>;
   /** پوستر و جزوه‌ی Word که بعد از ساخت ارائه با دکمه‌ی زیر ارائه خواسته می‌شوند (Workflow «persian-ppt-extra»)؛ بدون آن این دو دکمه نمایش داده نمی‌شوند */
   EXTRA_WORKFLOW?: Workflow<ExtraParams>;
-  /** خروجی‌های Gamma زیر ارائه (پست، کاروسل، استوری، بنر، تصویر بازاریابی، اینفوگرافیک، اسلاید تک‌کارتی، سند؛ فعلاً فقط مدیر در تلگرام؛ Workflow «persian-ppt-gamma»)؛ بدون آن دکمه‌های Gamma نمایش داده نمی‌شوند */
-  GAMMA_WORKFLOW?: Workflow<GammaParams>;
-  /** کلید API رسمی Gamma (Gamma ← Settings ← API Keys)؛ به‌صورت secret بگذارید. کردیت از حساب صاحب کلید کم می‌شود. بدون آن Gamma خاموش است */
+  /** کلید API رسمی Gamma (Gamma ← Settings ← API Keys)؛ به‌صورت secret بگذارید. کردیت از حساب صاحب کلید کم می‌شود. بدون آن ابزار «پاورپوینت گاما» خاموش است */
   GAMMA_API_KEY?: string;
   /** اختیاری: آدرس پایه‌ی API Gamma (پیش‌فرض https://public-api.gamma.app/v1.0) */
   GAMMA_API_BASE?: string;

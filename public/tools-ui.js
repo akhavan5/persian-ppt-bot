@@ -1,5 +1,5 @@
 /*
- * رابط مشترک تب «ابزارها» (ابزارهای پولی؛ هر ۲ پردازش = ۱ اعتبار).
+ * رابط مشترک تب «ابزارها» (ابزارهای پولی؛ هر ۲ پردازش = ۱ اعتبار، به‌جز «پاورپوینت گاما»ی بیش از ۳ صفحه که هر ساخت ۱ اعتبار است).
  * یک‌بار نوشته شده و همه‌جا استفاده می‌شود:
  *   - Mini App تلگرام/بله/ایتا/سروش‌پلاس و PWA: تب «ابزارها» در public/app.html (نشست Bearer)
  *   - سایت: صفحه‌ی /paid-tools.html (نشست کوکی)
@@ -43,30 +43,31 @@
     var req = opts.request;
     var S = { info: null, kind: "stt", lang: "fa", blob: null, name: "", busy: false, recorder: null, url: "", result: null, err: null,
       ts: null, spk: false, sum: false, terms: "", view: "text",
-      open: { search: false, stt: false, tts: false, ocr: false, img: false, pdf: false }, // همه‌ی ابزارها در ابتدا بسته‌اند
+      open: { search: false, stt: false, tts: false, ocr: false, img: false, pdf: false, gamma: false }, // همه‌ی ابزارها در ابتدا بسته‌اند
       i: { mode: "gen", prompt: "", style: "auto", aspect: "1:1", enhance: true, busy: false, result: null, resultMode: "gen", err: null, url: "", file: null, thumb: "", preset: "bg_studio", editPrompt: "", tpl: "", values: {}, extra: "" },
       o: { mode: "text", digits: "keep", reflow: false, numbers: true, blob: null, name: "", thumb: "", busy: false, result: null, err: null },
       t: { text: "", voice: "Kore", style: "natural", pace: "normal", lang: "fa", busy: false, result: null, err: null, url: "" },
       p: { blob: null, name: "", url: "", q: "", busy: false, turns: [], note: "", err: null },
-      s: { q: "", busy: false, turns: [], note: "", err: null } };
+      s: { q: "", busy: false, turns: [], note: "", err: null },
+      g: { topic: "", pages: 3, lang: "fa", busy: false, result: null, err: null } };
     try { var sv = JSON.parse(localStorage.getItem("pt_opts") || "{}"); if (sv.lang) S.lang = sv.lang; S.spk = !!sv.spk; S.sum = !!sv.sum; S.terms = String(sv.terms || "").slice(0, 600); if (typeof sv.ts === "boolean") S.ts = sv.ts; } catch (e) {}
     try { var sv2 = JSON.parse(localStorage.getItem("pt_tts") || "{}"); ["voice", "style", "pace", "lang"].forEach(function (k) { if (sv2[k]) S.t[k] = sv2[k]; }); } catch (e) {}
     try { var sv3 = JSON.parse(localStorage.getItem("pt_ocr") || "{}"); if (sv3.mode) S.o.mode = sv3.mode; if (sv3.digits) S.o.digits = sv3.digits; S.o.reflow = !!sv3.reflow; if (typeof sv3.numbers === "boolean") S.o.numbers = sv3.numbers; } catch (e) {}
     // مهمان (صفحه‌ی اختصاصی هر ابزار): همه‌ی گزینه‌ها دیده می‌شود و فقط با زدن دکمه‌ی اجرا ورود خواسته می‌شود؛ متن‌های نوشته‌شده بعد از ورود برمی‌گردند
     function guestGate() {
       if (!(S.info && S.info.guest)) return false;
-      try { sessionStorage.setItem("ptDraft", JSON.stringify({ t: S.t.text, p: S.i.prompt, e: S.i.editPrompt, x: S.i.extra, q: S.s.q })); } catch (e) {}
+      try { sessionStorage.setItem("ptDraft", JSON.stringify({ t: S.t.text, p: S.i.prompt, e: S.i.editPrompt, x: S.i.extra, q: S.s.q, g: S.g.topic, gn: S.g.pages, gl: S.g.lang })); } catch (e) {}
       if (opts.onNeedLogin) opts.onNeedLogin();
       return true;
     }
     try {
       var dr = JSON.parse(sessionStorage.getItem("ptDraft") || "null"); sessionStorage.removeItem("ptDraft");
-      if (dr) { S.t.text = String(dr.t || "").slice(0, 3000); S.i.prompt = String(dr.p || "").slice(0, 600); S.i.editPrompt = String(dr.e || "").slice(0, 600); S.i.extra = String(dr.x || "").slice(0, 200); S.s.q = String(dr.q || "").slice(0, 400); }
+      if (dr) { S.t.text = String(dr.t || "").slice(0, 3000); S.i.prompt = String(dr.p || "").slice(0, 600); S.i.editPrompt = String(dr.e || "").slice(0, 600); S.i.extra = String(dr.x || "").slice(0, 200); S.s.q = String(dr.q || "").slice(0, 400); S.g.topic = String(dr.g || "").slice(0, 3000); if (dr.gn >= 1 && dr.gn <= 10) S.g.pages = dr.gn | 0; if (dr.gl === "en") S.g.lang = "en"; }
     } catch (e) {}
     // لینک مستقیم از صفحه‌ی هر محصول (/paid-tools.html?tool=stt|tts|ocr|img&mode=…): همان کارت باز شود و حالت درست انتخاب شود
     (function () {
       var ot = opts.tool, om = opts.mode;
-      if (ot === "search" || ot === "stt" || ot === "tts" || ot === "ocr" || ot === "img" || ot === "pdf") S.open[ot] = true;
+      if (ot === "search" || ot === "stt" || ot === "tts" || ot === "ocr" || ot === "img" || ot === "pdf" || ot === "gamma") S.open[ot] = true;
       if (ot === "stt" && om === "meeting") S.kind = "meeting";
       if (ot === "ocr" && /^(text|notes|handwriting|table)$/.test(om || "")) S.o.mode = om;
       if (ot === "img" && /^(gen|edit|poster)$/.test(om || "")) S.i.mode = om;
@@ -83,7 +84,7 @@
     var balance = el("div", "muted");
     if (!opts.only) {
       head.appendChild(el("h2", null, "🛠 ابزارها"));
-      head.appendChild(el("div", "muted", "ابزارهای هوشمند با همان اعتبار ساخت ارائه. هر ۲ پردازش = ۱ اعتبار؛ پردازش ناموفق حساب نمی‌شود."));
+      head.appendChild(el("div", "muted", "ابزارهای هوشمند با همان اعتبار ساخت ارائه. هر ۲ پردازش = ۱ اعتبار (پاورپوینت گامای بیش از ۳ صفحه: هر ساخت ۱ اعتبار)؛ پردازش ناموفق حساب نمی‌شود."));
     }
     head.appendChild(balance);
     root.appendChild(head);
@@ -120,7 +121,7 @@
       }
       (S.info.tools || []).forEach(function (t) {
         if (opts.only && t.id !== opts.only) return; // صفحه‌ی اختصاصی هر ابزار (tool-embed.js): فقط همان یک ابزار
-        var d = t.id === "search" ? searchCard(t) : t.id === "tts" ? ttsCard(t) : t.id === "ocr" ? ocrCard(t) : t.id === "img" ? imgCard(t) : t.id === "pdf" ? pdfCard(t) : sttCard(t);
+        var d = t.id === "search" ? searchCard(t) : t.id === "tts" ? ttsCard(t) : t.id === "ocr" ? ocrCard(t) : t.id === "img" ? imgCard(t) : t.id === "pdf" ? pdfCard(t) : t.id === "gamma" ? gammaCard(t) : sttCard(t);
         d.open = !!S.open[t.id];
         d.addEventListener("toggle", function () { S.open[t.id] = d.open; });
         box.appendChild(d);
@@ -576,6 +577,87 @@
       O.busy = false;
       try { var ri = await req("/api/tools", { headers: { accept: "application/json" } }); if (ri.ok) { S.info = await ri.json(); showBalance(); } } catch (e) {}
       draw();
+    }
+
+    /* ---------- ابزار «پاورپوینت گاما»: موضوع ← فایل PPTX (تا ۳ صفحه همه؛ تا ۱۰ صفحه با پلن) ---------- */
+    async function startGamma() { if (guestGate()) return;
+      var G = S.g; var topic = G.topic.trim(); if (G.busy || topic.length < 3) return;
+      G.busy = true; G.result = null; G.err = null; draw();
+      try {
+        var r = await req("/api/tools/gamma", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ topic: topic, pages: G.pages, lang: G.lang }) });
+        var d = await r.json().catch(function () { return {}; });
+        if (!r.ok) G.err = { m: d.error || "خطایی رخ داد؛ دوباره امتحان کن.", noCredit: !!d.noCredit };
+        else {
+          G.err = { m: "ساخت بیش از حد طول کشید؛ اگر آماده شود در «فایل‌ها» می‌آید و اگر ناموفق باشد اعتبارت برمی‌گردد." };
+          for (var i = 0; i < 200; i++) {
+            await sleep(Math.min(3000 + i * 100, 6000) * (document.hidden ? 2 : 1));
+            var jr = await req("/api/tools/job/" + encodeURIComponent(d.jobId), { headers: { accept: "application/json" } });
+            var j = await jr.json().catch(function () { return {}; });
+            if (!jr.ok) { G.err = { m: j.error || "پیگیری کار ناموفق بود." }; break; }
+            if (j.state === "done") { G.err = null; G.result = j; break; }
+            if (j.state === "error") { G.err = { m: j.message }; break; }
+          }
+        }
+      } catch (e) { G.err = { m: "ارتباط با سرور قطع شد؛ اینترنتت را بررسی کن. اگر ساخت شروع شده باشد، نتیجه در «فایل‌ها» می‌آید." }; }
+      G.busy = false;
+      try { var ri = await req("/api/tools", { headers: { accept: "application/json" } }); if (ri.ok) { S.info = await ri.json(); showBalance(); } } catch (e) {}
+      draw();
+    }
+
+    function gammaCard(t) {
+      var G = S.g, d = el("details");
+      d.appendChild(el("summary", null, "📊 " + t.title));
+      var body = el("div", "body"); d.appendChild(body);
+      body.appendChild(el("div", "muted", t.desc));
+      if (!t.enabled) { body.appendChild(el("div", "err", "این ابزار فعلاً فعال نیست.")); return d; }
+      var guest = S.info.guest, locked = !guest && !t.hasPlan && G.pages > t.freePages;
+
+      body.appendChild(el("div", "lbl", "موضوع یا متن ارائه"));
+      var ta = el("textarea"); ta.value = G.topic; ta.maxLength = t.maxChars; ta.dir = "auto"; ta.disabled = G.busy; ta.style.minHeight = "110px";
+      ta.placeholder = "مثلاً «انرژی خورشیدی و کاربردهای آن در ایران»";
+      body.appendChild(ta);
+
+      body.appendChild(el("div", "lbl", "تعداد صفحه"));
+      var pr = el("div", "row");
+      for (var n = 1; n <= t.maxPages; n++) (function (n) {
+        var need = n > t.freePages && !t.hasPlan;
+        var b = el("button", "chip" + (n === G.pages ? " on" : ""), (need ? "🔒 " : "") + fa(n)); b.type = "button"; b.disabled = G.busy;
+        b.setAttribute("aria-pressed", n === G.pages);
+        b.onclick = function () { G.pages = n; G.err = null; draw(); };
+        pr.appendChild(b);
+      })(n);
+      body.appendChild(pr);
+      body.appendChild(el("div", "muted", "تا " + fa(t.freePages) + " صفحه مثل بقیه‌ی ابزارها پردازشی است (هر ۲ پردازش = ۱ اعتبار)؛ " + fa(t.freePages + 1) + " تا " + fa(t.maxPages) + " صفحه فقط با پلن، هر ساخت ۱ اعتبار."));
+
+      body.appendChild(el("div", "lbl", "زبان"));
+      var lr = el("div", "row");
+      t.langs.forEach(function (l) { var b = el("button", "chip" + (l.id === G.lang ? " on" : ""), l.title); b.type = "button"; b.disabled = G.busy; b.onclick = function () { G.lang = l.id; draw(); }; lr.appendChild(b); });
+      body.appendChild(lr);
+
+      var go = el("button", "btn", locked ? "خرید پلن برای " + fa(G.pages) + " صفحه" : "ساخت پاورپوینت — " + (G.pages > t.freePages ? "۱" : "۱/۲") + " اعتبار"); go.style.marginTop = "14px";
+      function sync() { go.disabled = G.busy || (!locked && G.topic.trim().length < 3); }
+      ta.oninput = function () { G.topic = ta.value; sync(); };
+      go.onclick = function () { if (locked) { if (opts.onNeedCredit) opts.onNeedCredit(); else toast("برای بیش از " + fa(t.freePages) + " صفحه پلن لازم است."); return; } startGamma(); };
+      sync(); body.appendChild(go);
+
+      var out = el("div"); body.appendChild(out);
+      if (G.busy) { out.appendChild(el("div", "spin")); var w = el("div", "muted", "در حال ساخت با گاما… معمولاً ۱ تا ۳ دقیقه. می‌توانی صفحه را باز بگذاری."); w.style.textAlign = "center"; out.appendChild(w); }
+      if (G.err && !G.busy) {
+        out.appendChild(el("div", "err", G.err.m));
+        if (G.err.noCredit && opts.onNeedCredit) { var nb = el("button", "btn ghost sm", "خرید اعتبار / پلن"); nb.onclick = opts.onNeedCredit; out.appendChild(nb); }
+      }
+      if (G.result && !G.busy) {
+        var r = G.result, c = el("div", "card"); c.style.marginTop = "12px";
+        c.appendChild(el("div", "lbl", "✅ " + (r.title || "پاورپوینت آماده شد")));
+        c.appendChild(el("div", "muted", "فایل PowerPoint (" + mb(r.bytes || 0) + " مگابایت). در «فایل‌ها» هم تا ۲۴ ساعت می‌ماند."));
+        var dl = el("button", "btn sm", dlLabel("⬇️ دانلود PPTX"));
+        dl.onclick = function () { saveFile({ kind: "file", id: jobIdOf(r.fileUrl), name: "gamma.pptx" }, async function () {
+          try { var fr = await req(r.fileUrl); if (!fr.ok) throw 0; anchorSave(URL.createObjectURL(await fr.blob()), "gamma.pptx", true); }
+          catch (e) { toast("دانلود ناموفق بود؛ از «فایل‌ها» بردار."); }
+        }); };
+        c.appendChild(dl); if (r.note) c.appendChild(el("div", "muted", r.note)); out.appendChild(c);
+      }
+      return d;
     }
 
     /* ---------- ابزار «موتور جستجوی هوشمند» ---------- */

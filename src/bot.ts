@@ -11,7 +11,7 @@ import {
 import { ADMIN_CMDS, handleAdmin, handleAdminFileCallback, handleAdminSampleCallback, handleAdminInput, handleBroadcastCallback, handlePanelCallback } from "./admin";
 import { listFiles, loadFile } from "./files";
 import { SAMPLE_BADGE, isSampleId, listSamples, sampleById, sampleCaption, sampleLabel, sampleMime } from "./samples";
-import { ALL_EXTRA_KINDS, GAMMA_HEADER, extraButtons, extraOfCode, extrasHint, isButtonOf, isGammaAdmin, isMainDeck, madeExtras, startExtra, BALE_SURVEY_URL, type ExtraKind } from "./extras";
+import { EXTRA_KINDS, extraButtons, extraOfCode, extrasHint, isButtonOf, isMainDeck, madeExtras, startExtra, BALE_SURVEY_URL, type ExtraKind } from "./extras";
 import { buildDeckPdf, cachedPdf } from "./pdf";
 import { googleSlidesEnabled, hitLimit } from "./auth";
 import { appPushCommand } from "./push";
@@ -37,7 +37,7 @@ import { hasBrowser } from "./browser-api";
 import { parseRequest } from "./parse";
 import { deepgramEnabled } from "./deepgram";
 import type { OcrMode } from "./tools";
-import { activeToolKind, clearToolState, handleToolsCallback, maybeSaveTerms, offerForwardedAudio, savePdfQuestion, showTools, startImgEditFromBot, startImgFromBot, startOcrFromBot, startPdfFromBot, startPosterFromBot, startSearchFromBot, startToolFromBot, startTtsFromBot } from "./bot-tools";
+import { activeToolKind, clearToolState, handleToolsCallback, maybeSaveTerms, offerForwardedAudio, savePdfQuestion, showTools, startGammaFromBot, startImgEditFromBot, startImgFromBot, startOcrFromBot, startPdfFromBot, startPosterFromBot, startSearchFromBot, startToolFromBot, startTtsFromBot } from "./bot-tools";
 import { SUPPORTED_NOTE, extractTelegramFile, fileRefOf, type Extracted, type TgFileRef } from "./tg-file";
 import { fetchLinkSource, findLinkInText, linkCapNote, linkEnabled, linkLimitHit } from "./link-source";
 import { savePendingReview } from "./reviews";
@@ -387,7 +387,7 @@ async function startExtraButton(env: Env, cq: any, uid: Uid, tgId: number, chatI
     tg(env, "answerCallbackQuery", { callback_query_id: cq.id, ...(text ? { text: text.slice(0, 200), show_alert: alert } : {}) }).catch(() => {});
   if (!/^[\w-]{1,100}$/.test(id)) return await answer();
   if (!isMainDeck(id, "x.pptx")) return await answer("همراه‌ها فقط از روی خودِ ارائه ساخته می‌شوند.", true);
-  const r = await startExtra(env, uid, id, kind, { channel: "telegram", chatId, layout, admin: isGammaAdmin(env, tgId) }); // خروجی‌های Gamma فقط برای مدیر در تلگرام
+  const r = await startExtra(env, uid, id, kind, { channel: "telegram", chatId, layout });
   if (!r.ok) {
     await answer(r.error, true);
     // اعتبار تمام: دکمه‌های خرید پلن هم نشان داده می‌شود
@@ -398,9 +398,7 @@ async function startExtraButton(env: Env, cq: any, uid: Uid, tgId: number, chatI
   // دکمه‌ی همین همراه (و برای پوستر هر دو چیدمان) از زیر پیام برداشته می‌شود؛ وقتی دکمه‌ای نماند جمله‌ی راهنمای کپشن هم برداشته می‌شود
   let rows = ((cq.message?.reply_markup?.inline_keyboard ?? []) as { text: string; callback_data?: string }[][])
     .map((row) => row.filter((x) => !isButtonOf(x.callback_data, kind))).filter((row) => row.length);
-  // وقتی همه‌ی دکمه‌های Gamma ساخته شدند، عنوان «خروجی‌های Gamma» هم برداشته می‌شود
-  if (!rows.some((row) => row.some((x) => /^ex:g[a-z]:/.test(x.callback_data ?? "")))) rows = rows.filter((row) => !row.some((x) => x.callback_data === GAMMA_HEADER));
-  const left = rows.some((row) => row.some((x) => /^(ex:(?!g[a-z]:)|au:|pc:)/.test(x.callback_data ?? ""))); // فقط دکمه‌های همراه‌های عمومی؛ Gamma جمله‌ی راهنمای کپشن را نگه نمی‌دارد
+  const left = rows.some((row) => row.some((x) => /^(ex:|au:|pc:)/.test(x.callback_data ?? "")));
   const caption: string | undefined = cq.message?.caption;
   const hint = extrasHint([[{ text: "", callback_data: "" }]]).trim();
   if (!left && caption && caption.endsWith(hint)) {
@@ -519,8 +517,7 @@ async function handleCallback(env: Env, cq: any) {
       return await sendAudio(env, chatId, wav, f.entry.name, `${/-podcast(-\d+)?$/.test(a) ? "🎙" : "🔊"} <b>${esc(f.entry.title)}</b>`, { title: f.entry.title, ...(/-podcast(-\d+)?$/.test(a) ? { performer: siteHost(env) } : {}), duration: audioSeconds(wav), reply_markup: siteMarkup(a) });
     }
     const isDeck = isMainDeck(a, f.entry.name); // اسلاید صوتی هم .pptx است ولی ارائه‌ی اصلی نیست: دکمه‌ی همراه نمی‌گیرد
-    const gAdmin = isGammaAdmin(env, userId); // مدیر در تلگرام: دکمه‌های Gamma (ساخته‌نشده‌ها) هم می‌آید
-    const xrows = isDeck ? extraButtons(env, a, await madeExtras(env, uid, a, undefined, gAdmin ? ALL_EXTRA_KINDS : undefined).catch(() => new Set<ExtraKind>(ALL_EXTRA_KINDS)), gAdmin) : [];
+    const xrows = isDeck ? extraButtons(env, a, await madeExtras(env, uid, a).catch(() => new Set<ExtraKind>(EXTRA_KINDS))) : [];
     const krows = [...(isDeck && slidesOnChat(env, chatId) ? [slidesRow(a)] : []), ...(isDeck && siteOnChat(chatId) ? [siteRow(a)] : []), ...xrows]; // Google Slides + مشاهده در سایت + همراه‌های ساخته‌نشده
     return await sendDocument(env, chatId, new Uint8Array(f.data), f.entry.name, `✅ <b>${esc(f.entry.title)}</b>${extrasHint(xrows)}`,
       /\.(png|jpe?g)$/i.test(f.entry.name) ? { mime: /\.png$/i.test(f.entry.name) ? "image/png" : "image/jpeg", reply_markup: siteMarkup(a) }
@@ -783,6 +780,7 @@ export async function handleUpdate(env: Env, update: any): Promise<unknown> {
   if (text && !cmd) { // ابزار «متن به صدا» یا «تولید عکس» فعال است: متن بعدی به آن می‌رود
     const tk = await activeToolKind(env, userId);
     if (tk === "search") return await startSearchFromBot(env, chatId, uid, userId, text);
+    if (tk === "gamma") return await startGammaFromBot(env, chatId, uid, userId, text);
     if (tk === "tts") return await startTtsFromBot(env, chatId, uid, userId, text);
     if (tk === "img") return await startImgFromBot(env, chatId, uid, userId, text);
     if (tk === "pdf") return await savePdfQuestion(env, chatId, uid, userId, text); // پرسش را نگه می‌دارد تا PDF بعدی با آن پرسیده شود
