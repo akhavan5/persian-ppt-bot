@@ -66,14 +66,11 @@ async function keyOf(env: Env, print: string): Promise<string> {
 }
 const base = (env: Env) => (env.GAMMA_API_BASE?.trim() || DEFAULT_BASE).replace(/\/+$/, "");
 
-/**
- * رله‌ی Vercel (همان رله‌ی Exa): اگر GAMMA_API_BASE به ‎/api‎ یا ‎/api/search‎ ختم شود،
- * مسیر Gamma در هدر x-relay-path به ‎…/api/search‎ فرستاده می‌شود (relay/api/search.js).
- */
-function relayUrl(env: Env): string | null {
-  const b = base(env);
-  return /\/api(\/search)?$/.test(b) ? b.replace(/\/search$/, "") + "/search" : null;
-}
+/** رله‌ی Vercel (relay/api/search.js): همان EXA_BASE_URL که Exa استفاده می‌کند (مثل https://<پروژه>.vercel.app/api)؛ مسیر Gamma در هدر x-relay-path فرستاده می‌شود. اگر تنظیم نباشد درخواست مستقیم می‌رود */
+const relayUrl = (env: Env) => {
+  const b = String(env.EXA_BASE_URL ?? "").trim().replace(/\/+$/, "").replace(/\/search$/, "");
+  return b ? `${b}/search` : null;
+};
 const relayToken = (env: Env) => String(env.GAMMA_RELAY_TOKEN || env.EXA_RELAY_TOKEN || "").trim();
 
 type Query = Record<string, string | number | boolean | undefined>;
