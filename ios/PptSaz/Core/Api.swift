@@ -421,8 +421,8 @@ final class Api {
     struct GammaResult { var title = ""; var pages = 0; var name = ""; var data = Data() }
 
     /// پاورپوینت گاما: تا freePages صفحه برای همه، بیشتر فقط با پلن (سرور needPlan برمی‌گرداند). کار در پس‌زمینه‌ی سرور است.
-    func gammaRun(_ topic: String, pages: Int, lang: String, themeId: String = "") async throws -> GammaResult {
-        var body: [String: Any] = ["topic": topic.trimmingCharacters(in: .whitespacesAndNewlines), "pages": pages, "lang": lang]
+    func gammaRun(_ topic: String, pages: Int, lang: String, themeId: String = "", engine: String = "classic") async throws -> GammaResult {
+        var body: [String: Any] = ["topic": topic.trimmingCharacters(in: .whitespacesAndNewlines), "pages": pages, "lang": lang, "engine": engine]
         if !themeId.isEmpty { body["themeId"] = themeId }
         let j = try await call("POST", "/api/tools/gamma", body)
         let id = j["jobId"].str

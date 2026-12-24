@@ -18,7 +18,7 @@ import { PDF_DEFAULT_Q, PDF_MAX_BYTES, PDF_Q_MAX, normPdfQuestion, normPdfUrl, P
 import { toFa } from "./util";
 import { botPlatform, type Uid } from "./settings";
 import { BLOCKED_MSG, checkPlatformPolicy, notifyBlockedTopic } from "./platform-policy";
-import { listGammaThemes, normThemeId, GAMMA_FREE_PAGES, GAMMA_MAX_PAGES, GAMMA_PROMPT_MAX, gammaEnabled } from "./gamma";
+import { normEngine, type GammaEngine, listGammaThemes, normThemeId, GAMMA_FREE_PAGES, GAMMA_MAX_PAGES, GAMMA_PROMPT_MAX, gammaEnabled } from "./gamma";
 import { chargeGammaRun, normGammaPages, GAMMA_PRICE_NOTE } from "./tools";
 import { searchEndSession, searchToolEnabled, SEARCH_Q_MAX } from "./search";
 
@@ -113,17 +113,17 @@ const ocrKb = (mode?: OcrMode) => kb([
 ]);
 
 // ---- پاورپوینت گاما: تعداد صفحه و زبان انتخابی کاربر
-interface GammaPick { n: number; l: "fa" | "en"; m: "auto" | "manual"; themeId?: string; themeName?: string }
+interface GammaPick { n: number; l: "fa" | "en"; m: "auto" | "manual"; themeId?: string; themeName?: string; e: GammaEngine }
 const gammaKey = (userId: number) => `gammaopts:${userId}`;
 const getGamma = async (env: Env, userId: number): Promise<GammaPick> => {
   const s = ((await env.KV.get(gammaKey(userId), "json")) as Partial<GammaPick> | null) ?? {};
-  return { n: normGammaPages(s.n ?? GAMMA_FREE_PAGES), l: s.l === "en" ? "en" : "fa", m: s.m === "manual" ? "manual" : "auto", themeId: normThemeId(s.themeId), themeName: s.themeName };
+  return { n: normGammaPages(s.n ?? GAMMA_FREE_PAGES), l: s.l === "en" ? "en" : "fa", m: s.m === "manual" ? "manual" : "auto", themeId: normThemeId(s.themeId), themeName: s.themeName, e: normEngine(s.e) };
 };
 const gammaText = (o: GammaPick) =>
   "📊 <b>پاورپوینت گاما</b>\n" +
   `موضوع ارائه (یا متن آن) را بنویس تا فایل PowerPoint با طراحی Gamma ساخته شود (حداکثر ${toFa(String(GAMMA_PROMPT_MAX))} نویسه).\n\n` +
   `📄 تعداد صفحه: <b>${toFa(String(o.n))}</b>${o.n > GAMMA_FREE_PAGES ? " (مخصوص پلن‌دارها)" : ""}\n🌐 زبان: <b>${o.l === "en" ? "English" : "فارسی"}</b>\n` +
-  `🎨 تمپلیت: <b>${o.m === "manual" && o.themeId ? esc(o.themeName || o.themeId) : "خودکار (بر اساس موضوع)"}</b>\n\n` +
+  `🎨 تمپلیت: <b>${o.m === "manual" && o.themeId ? esc(o.themeName || o.themeId) : "خودکار (بر اساس موضوع)"}</b>\n⚙️ موتور: <b>${o.e === "g5" ? "Gamma 5 (ممکن است تا ۲۰ دقیقه طول بکشد)" : "Classic"}</b>\n\n` +
   `💡 ${GAMMA_PRICE_NOTE}؛ ساخت ناموفق حساب نمی‌شود. 🔒 = فقط با پلن. تا ۱۰ دقیقه هر متنی بفرستی ارائه می‌شود.`;
 const chunk = (a: Btn[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 const gammaKb = (o: GammaPick) => {
@@ -133,7 +133,11 @@ const gammaKb = (o: GammaPick) => {
     { text: `${o.m === "auto" ? "✅ " : ""}تمپلیت خودکار`, callback_data: "tl:gm:auto" },
     { text: `${o.m === "manual" ? "✅ " : ""}تمپلیت دستی`, callback_data: "tl:gp:0" },
   ];
-  return kb([...chunk(nums, 5), modes, [{ text: "🌐 زبان ⟳", callback_data: "tl:gl" }], [{ text: "⏹ خروج از ابزار", callback_data: "tl:off" }]]);
+  const engines: Btn[] = [
+    { text: `${o.e === "classic" ? "✅ " : ""}Classic`, callback_data: "tl:ge:classic" },
+    { text: `${o.e === "g5" ? "✅ " : ""}Gamma 5`, callback_data: "tl:ge:g5" },
+  ];
+  return kb([...chunk(nums, 5), modes, engines, [{ text: "🌐 زبان ⟳", callback_data: "tl:gl" }], [{ text: "⏹ خروج از ابزار", callback_data: "tl:off" }]]);
 };
 const THEMES_PER_PAGE = 8;
 const gammaThemeKb = (themes: { id: string; name: string }[], page: number, cur?: string) => {
@@ -218,7 +222,7 @@ export async function handleToolsCallback(env: Env, cq: any, uid: Uid, userId: n
     return await sendMessage(env, chatId, "📚 نام‌ها و واژه‌های تخصصی صدایت را بفرست (با کاما یا هر کدام در یک خط؛ حداکثر ۲۰ مورد).\nمثلاً: نام اشخاص، برند، اصطلاح‌های درس یا شرکت.\nبرای پاک‌کردن، بنویس: <b>پاک</b>", kb([[{ text: "انصراف", callback_data: "tl:termsx" }]]));
   }
   if (a === "termsx") { await env.KV.delete(termsAwaitKey(userId)).catch(() => {}); return await ack("انصراف داده شد"); }
-  if ((a === "s" && b === "gamma") || /^g[nlmpbtx]$/.test(a ?? "")) { // پاورپوینت گاما: گزینه‌ها؛ پیام متنیِ بعدی موضوع است
+  if ((a === "s" && b === "gamma") || /^g[nlmpbtxe]$/.test(a ?? "")) { // پاورپوینت گاما: گزینه‌ها؛ پیام متنیِ بعدی موضوع است
     if (!gammaEnabled(env)) { await ack("این ابزار فعلاً فعال نیست"); return; }
     if (a === "gx") return await ack();
     const o = await getGamma(env, userId);
@@ -233,6 +237,7 @@ export async function handleToolsCallback(env: Env, cq: any, uid: Uid, userId: n
     if (a === "gn") o.n = normGammaPages(b);
     if (a === "gl") o.l = o.l === "fa" ? "en" : "fa";
     if (a === "gm") o.m = "auto";
+    if (a === "ge") o.e = normEngine(b);
     if (a === "gt") {
       const t = (await listGammaThemes(env)).find((x) => x.id === b);
       if (t) { o.m = "manual"; o.themeId = t.id; o.themeName = t.name; }
@@ -529,7 +534,7 @@ export async function startGammaFromBot(env: Env, chatId: number, uid: Uid, user
     if (pol.blocked) { await notifyBlockedTopic(env, plat, { id: String(uid) }, t, pol); return await sendMessage(env, chatId, `⚠️ ${BLOCKED_MSG}`); }
   }
   const o = await getGamma(env, userId);
-  const c = await chargeGammaRun(env, uid, o.n);
+  const c = await chargeGammaRun(env, uid, o.n, o.e);
   if (!c.ok) {
     if (c.noCredit) return await sendMessage(env, chatId, `⏳ ${c.needPlan ? c.error : "اعتبار شما تمام شده است."}\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
     return await sendMessage(env, chatId, `⚠️ ${esc(c.error)}`);
@@ -538,7 +543,7 @@ export async function startGammaFromBot(env: Env, chatId: number, uid: Uid, user
   const wait: any = await sendMessage(env, chatId, "📊 در حال ساخت پاورپوینت با گاما… (معمولاً ۱ تا ۳ دقیقه)").catch(() => null);
   const jobId = `tool-${chatId}-${Date.now()}`;
   try {
-    await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "gamma", src: "bot", uid, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, credit: c.credit, chatId, waitId: wait?.message_id, gamma: { text: t, pages: o.n, lang: o.l, themeId: o.m === "manual" ? o.themeId : undefined } } });
+    await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "gamma", src: "bot", uid, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, credit: c.credit, chatId, waitId: wait?.message_id, gamma: { text: t, pages: o.n, lang: o.l, themeId: o.m === "manual" ? o.themeId : undefined, engine: o.e } } });
   } catch (e) {
     console.error("gamma workflow create (bot)", e);
     await refundToolRun(env, uid, c).catch((er) => console.error("refund tool", er));

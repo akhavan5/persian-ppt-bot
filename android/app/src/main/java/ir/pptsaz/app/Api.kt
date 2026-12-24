@@ -384,8 +384,8 @@ object Api {
     class GammaResult(val title: String, val pages: Int, val name: String, val mime: String, val bytes: ByteArray)
 
     /** پاورپوینت گاما: تا freePages صفحه برای همه، بیشتر فقط با پلن (سرور status/needPlan برمی‌گرداند). کار در پس‌زمینه‌ی سرور است. */
-    suspend fun gammaRun(topic: String, pages: Int, lang: String, themeId: String = ""): GammaResult {
-        val body = JSONObject().put("topic", topic.trim()).put("pages", pages).put("lang", lang)
+    suspend fun gammaRun(topic: String, pages: Int, lang: String, themeId: String = "", engine: String = "classic"): GammaResult {
+        val body = JSONObject().put("topic", topic.trim()).put("pages", pages).put("lang", lang).put("engine", engine)
         if (themeId.isNotEmpty()) body.put("themeId", themeId)
         val j = call("POST", "/api/tools/gamma", body)
         val id = j.optString("jobId")

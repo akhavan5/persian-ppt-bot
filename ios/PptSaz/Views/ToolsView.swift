@@ -88,6 +88,7 @@ final class ToolsModel: ObservableObject {
     @Published var gammaError: String?
     @Published var gammaNeedAccount = false
     @Published var gammaManual = false
+    @Published var gammaEngine = "classic"
     @Published var gammaTheme = ""
     @Published var gammaThemes: [(id: String, name: String)] = []
 
@@ -102,9 +103,10 @@ final class ToolsModel: ObservableObject {
         gammaBusy = true; gammaResult = nil; gammaFile = nil; gammaError = nil; gammaNeedAccount = false
         let pages = gammaPages, lang = gammaLang
         let themeId = gammaManual ? gammaTheme : ""
+        let engine = gammaEngine
         Task {
             do {
-                let r = try await Notify.shared.trackTool("gamma") { try await Api.shared.gammaRun(topic, pages: pages, lang: lang, themeId: themeId) }
+                let r = try await Notify.shared.trackTool("gamma") { try await Api.shared.gammaRun(topic, pages: pages, lang: lang, themeId: themeId, engine: engine) }
                 let u = FileManager.default.temporaryDirectory.appendingPathComponent("gamma-presentation.pptx")
                 try? r.data.write(to: u, options: .atomic)
                 gammaFile = u; gammaResult = r
@@ -926,6 +928,12 @@ HStack(spacing: 10) {
                     Chip(text: "فارسی", selected: t.gammaLang == "fa") { if !t.gammaBusy { t.gammaLang = "fa" } }
                     Chip(text: "English", selected: t.gammaLang == "en") { if !t.gammaBusy { t.gammaLang = "en" } }
                 }
+                Text("موتور").font(.subheadline.weight(.semibold))
+                HStack(spacing: 8) {
+                    Chip(text: "Classic", selected: t.gammaEngine == "classic") { if !t.gammaBusy { t.gammaEngine = "classic" } }
+                    Chip(text: "Gamma 5", selected: t.gammaEngine == "g5") { if !t.gammaBusy { t.gammaEngine = "g5" } }
+                }
+                if t.gammaEngine == "g5" { Text("Gamma 5: هر ساخت ۱ اعتبار؛ ممکن است تا ۲۰ دقیقه طول بکشد.").font(.caption).foregroundColor(.secondary) }
                 Text("تمپلیت").font(.subheadline.weight(.semibold))
                 HStack(spacing: 8) {
                     Chip(text: "خودکار", selected: !t.gammaManual) { if !t.gammaBusy { t.gammaManual = false } }
@@ -948,7 +956,7 @@ HStack(spacing: 10) {
                     Button {
                         t.runGamma { await m.refreshMe() }
                     } label: {
-                        if t.gammaBusy { ProgressView().tint(.white) } else { Text(t.gammaPages > free ? "ساخت پاورپوینت — ۱ اعتبار" : "ساخت پاورپوینت — ۱/۲ اعتبار") }
+                        if t.gammaBusy { ProgressView().tint(.white) } else { Text(t.gammaPages > free || t.gammaEngine == "g5" ? "ساخت پاورپوینت — ۱ اعتبار" : "ساخت پاورپوینت — ۱/۲ اعتبار") }
                     }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(t.gammaTopic.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 || t.gammaBusy)

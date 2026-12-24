@@ -163,9 +163,14 @@ export async function listGammaThemes(env: Env): Promise<{ id: string; name: str
   return [];
 }
 
+/** موتور ساخت: classic (پیش‌فرض، /generations) یا g5 (ایجنت Gamma 5، /agent/generations؛ هزینه‌ی کردیت به مقدار کار بستگی دارد) */
+export type GammaEngine = "classic" | "g5";
+export const normEngine = (x: unknown): GammaEngine => (x === "g5" ? "g5" : "classic");
+const genPath = (engine: unknown) => (normEngine(engine) === "g5" ? "/agent/generations" : "/generations");
+
 // ---------- ساخت ----------
 /** موضوع یا متن کاربر ← ارائه‌ی ۱۶:۹ با تعداد صفحه‌ی مشخص و خروجی PPTX */
-export async function createGammaDeck(env: Env, input: { text: string; pages: number; lang: "fa" | "en"; themeId?: string }): Promise<{ generationId: string; key: string }> {
+export async function createGammaDeck(env: Env, input: { text: string; pages: number; lang: "fa" | "en"; themeId?: string; engine?: GammaEngine }): Promise<{ generationId: string; key: string }> {
   const keys = gammaKeys(env);
   if (!keys.length) throw new GammaError("GAMMA_API_KEY تنظیم نشده است", 0, "no_key");
   const prints = await Promise.all(keys.map(fingerprint));
@@ -186,11 +191,22 @@ export async function createGammaDeck(env: Env, input: { text: string; pages: nu
       additionalInstructions: (input.lang === "en" ? "Write all text in English. " : "Write all text in Persian (Farsi), right-to-left. ") + "Do not invent statistics, names or quotes.",
     },
   };
+  if (normEngine(input.engine) === "g5") {
+    // اسکیمای ایجنت جداست: بدون textOptions/imageOptions؛ زبان و تعداد صفحه در دستور. quality ثابت تا پیش‌فرض گران‌تر انتخاب نشود
+    request.body = {
+      prompt: request.body.inputText,
+      format: "presentation",
+      numCards: input.pages,
+      quality: "standard",
+      exportAs: "pptx",
+      additionalInstructions: `${request.body.additionalInstructions} Create exactly ${input.pages} cards in 16:9.`,
+    } as any;
+  }
   let r: any, print = "", last: GammaError | undefined;
   for (const i of order) {
     try {
       const themeId = normThemeId(input.themeId) ?? pickTheme(await themes(env, keys[i]), input.text); // دستی: انتخاب کاربر؛ خودکار: بر اساس موضوع
-      r = await call<any>(env, keys[i], "POST", "/generations", { body: { ...request.body, ...(themeId ? { themeId } : {}) } });
+      r = await call<any>(env, keys[i], "POST", genPath(input.engine), { body: { ...request.body, ...(themeId ? { themeId } : {}) } });
       print = prints[i];
       if (cooled[i]) await env.KV.delete(CD_PREFIX + print).catch(() => {});
       break;
@@ -214,8 +230,8 @@ function normalize(id: string, r: any): GammaStatus {
   const errMsg = r?.error ? [r.error.reason, r.error.message].filter(Boolean).join(": ") || String(r.error) : undefined;
   return { id, state, gammaId: r?.gamma?.gammaId ?? r?.gammaId, exportUrl: r?.exportUrl ?? r?.gamma?.exportUrl, error: state === "failed" ? (errMsg ?? "ساخت ناموفق بود") : undefined };
 }
-export async function getGeneration(env: Env, key: string, id: string): Promise<GammaStatus> {
-  return normalize(id, await call(env, await keyOf(env, key), "GET", `/generations/${encodeURIComponent(id)}`));
+export async function getGeneration(env: Env, key: string, id: string, engine?: GammaEngine): Promise<GammaStatus> {
+  return normalize(id, await call(env, await keyOf(env, key), "GET", `${genPath(engine)}/${encodeURIComponent(id)}`));
 }
 // ---------- export ----------
 /** درخواست export بعد از ساخت (وقتی exportAs در ساخت نبوده). سپس getExport را poll کنید. */
