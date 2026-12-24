@@ -9,6 +9,7 @@
  * - لینک صفحه‌ی Gamma به کاربر داده نمی‌شود (روی حساب صاحب کلید است)؛ فقط فایل PPTX تحویل می‌شود.
  */
 import type { Env } from "./env";
+import { exaErrBrief as htmlBrief } from "./exa"; // خلاصه‌ی صفحه‌ی بلاک کلودفلر (کد خطا و عنوان)
 
 const DEFAULT_BASE = "https://public-api.gamma.app/v1.0";
 const TIMEOUT_MS = 30_000;
@@ -35,10 +36,12 @@ export class GammaError extends Error {
     this.name = "GammaError";
   }
   /** خطاهایی که تکرار همان درخواست شاید جواب بدهد (نه کلید/کردیت/ورودی نامعتبر) */
-  get retryable() { return this.status === 429 || this.status >= 500 || this.status === 0; }
-  get noCredits() { return this.status === 402 || this.status === 403 || this.code === "insufficient_credits"; }
+  get retryable() { return this.status === 429 || this.status >= 500 || this.status === 0 || this.code === "waf_block"; }
+  get noCredits() { return this.code !== "waf_block" && (this.status === 402 || this.status === 403 || this.code === "insufficient_credits"); }
 }
 
+/** user-agent صریح: بعضی فایروال‌ها درخواست بدون آن را با ۴۰۳ HTML رد می‌کنند */
+const UA = "persian-ppt-bot/1.0 (+https://pptsaz.ir)";
 const MAX_KEYS = 20;
 const CD_PREFIX = "gammacd:";
 /** کولدان (ثانیه): محدودیت نرخ یک دقیقه، تمام شدن کردیت ۶ ساعت، دسترسی ۵ دقیقه، کلید نامعتبر یک ساعت */
@@ -69,7 +72,8 @@ async function call<T = any>(env: Env, key: string, method: "GET" | "POST" | "DE
   if (!key) throw new GammaError("GAMMA_API_KEY تنظیم نشده است", 0, "no_key");
   const url = new URL(base(env) + path);
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
-  const headers: Record<string, string> = { "X-API-KEY": key, Accept: "application/json", ...opts.headers };
+  const relay = String(env.GAMMA_RELAY_TOKEN ?? "").trim();
+  const headers: Record<string, string> = { "X-API-KEY": key, Accept: "application/json", "User-Agent": UA, ...(relay ? { "x-relay-token": relay } : {}), ...opts.headers };
   let body: BodyInit | undefined = opts.raw;
   if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(opts.body); }
   let res: Response;
@@ -81,6 +85,10 @@ async function call<T = any>(env: Env, key: string, method: "GET" | "POST" | "DE
   const text = await res.text();
   let json: any = null;
   try { json = text ? JSON.parse(text) : null; } catch { /* پاسخ غیر JSON */ }
+  if (res.status === 403 && /<html|<!doctype/i.test(text)) {
+    // بلاک فایروال، نه مشکل کلید: کلید عوض یا کنار گذاشته نمی‌شود
+    throw new GammaError(`Gamma HTTP 403 ${htmlBrief(text)} ray:${res.headers.get("cf-ray") ?? "-"}`, 403, "waf_block");
+  }
   if (!res.ok) {
     const msg = json?.error?.message ?? json?.message ?? (typeof json?.error === "string" ? json.error : "") ?? "";
     const code = json?.error?.code ?? json?.error?.reason ?? json?.code;
@@ -156,7 +164,7 @@ export async function getExport(env: Env, key: string, exportId: string): Promis
 }
 /** دانلود فایل export (لینک حدود یک هفته معتبر است؛ بدون هدر کلید) */
 export async function downloadExport(url: string, maxBytes = 40 * 1024 * 1024): Promise<Uint8Array> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+  const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(60_000) });
   if (!res.ok) throw new GammaError(`دانلود فایل Gamma ناموفق بود (HTTP ${res.status})`, res.status, "download");
   const buf = new Uint8Array(await res.arrayBuffer());
   if (buf.byteLength > maxBytes) throw new GammaError("فایل Gamma از سقف حجم بزرگ‌تر است", 413, "too_large");

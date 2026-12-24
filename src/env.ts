@@ -51,6 +51,8 @@ export interface Env {
   GAMMA_API_KEY?: string;
   /** اختیاری: آدرس پایه‌ی API Gamma (پیش‌فرض https://public-api.gamma.app/v1.0) */
   GAMMA_API_BASE?: string;
+  /** اختیاری: رمز مشترک با رله‌ی Gamma (هدر x-relay-token)، وقتی فایروال Gamma درخواست مستقیم Worker را بلاک کند و GAMMA_API_BASE آدرس رله باشد */
+  GAMMA_RELAY_TOKEN?: string;
   /** کلیدهای Gemini (هر خط یا «;» یا «,» یک کلید). هر کلید ۳ درخواست می‌گیرد و بعد نوبت کلید بعدی است؛ با هر خطا (۴۲۹، ۴۰۱، ۴۰۳، ۴۰۰، ۵xx، تایم‌اوت) همان درخواست با کلید بعدی تکرار می‌شود. به‌صورت secret بگذارید */
   GEMINI_API_KEYS?: string;
   /** اختیاری: تعداد درخواست پشت‌سرهم هر کلید قبل از رفتن به کلید بعدی (پیش‌فرض ۳) */
