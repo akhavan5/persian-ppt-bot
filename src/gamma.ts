@@ -114,6 +114,44 @@ async function call<T = any>(env: Env, key: string, method: "GET" | "POST" | "DE
   return json as T;
 }
 
+// ---------- تمپلیت: Gamma خودش بر اساس موضوع انتخاب نمی‌کند (بدون themeId تم پیش‌فرض حساب است)، پس ما می‌فرستیم ----------
+interface Theme { id: string; words: string }
+const THEMES_KEY = "gamma:themes:v1";
+/** تم‌های استاندارد Gamma و کلیدواژه‌های رنگ/لحن‌شان؛ ۱۲ ساعت در KV. در خطا فهرست خالی (ساخت متوقف نمی‌شود) */
+async function themes(env: Env, key: string): Promise<Theme[]> {
+  try {
+    const cached = (await env.KV.get(THEMES_KEY, "json")) as Theme[] | null;
+    if (cached?.length) return cached;
+    const r = await call<any>(env, key, "GET", "/themes", { query: { type: "standard", limit: 50 } });
+    const out: Theme[] = (r?.data ?? []).filter((t: any) => typeof t?.id === "string").map((t: any) => ({ id: t.id, words: [...(t.toneKeywords ?? []), ...(t.colorKeywords ?? [])].join(" ").toLowerCase() }));
+    if (out.length) await env.KV.put(THEMES_KEY, JSON.stringify(out), { expirationTtl: 43_200 });
+    return out;
+  } catch (e) {
+    console.error("gamma themes", e instanceof Error ? e.message.slice(0, 200) : e);
+    return [];
+  }
+}
+
+/** موضوع ← کلیدواژه‌های مناسب؛ اولین دسته‌ای که بخورد، وگرنه دسته‌ی آخر (حرفه‌ای) */
+const TOPIC_STYLES: [RegExp, string[]][] = [
+  [/کودک|دبستان|بازی کودک|مهدکودک|kids|children/i, ["playful", "fun", "bright", "colorful"]],
+  [/محیط.?زیست|طبیعت|کشاورز|گیاه|انرژی|environment|nature|energy|agricultur/i, ["green", "natural", "earthy", "organic"]],
+  [/پزشک|سلامت|بیمار|دارو|پرستار|روان.?شناس|سلامت روان|health|medic|psycholog/i, ["clean", "calm", "light", "blue"]],
+  [/هوش مصنوعی|فناوری|برنامه.?نویس|نرم.?افزار|کامپیوتر|رایانه|شبکه|tech|software|\bAI\b|cyber/i, ["tech", "modern", "futuristic", "dark"]],
+  [/هنر|معماری|طراحی|مد و |لباس|عکاسی|\bart\b|design|architect|fashion/i, ["creative", "bold", "stylish", "elegant"]],
+  [/تاریخ|ادبیات|فرهنگ|(^|\s)دین($|\s)|اسلام|قرآن|history|literature|culture/i, ["classic", "elegant", "warm", "traditional"]],
+  [/./, ["professional", "corporate", "minimal", "clean"]],
+];
+
+/** از بین ۵ تم هم‌خوان با موضوع یکی (ثابت برای همان موضوع)؛ بدون تم هم‌خوان undefined = پیش‌فرض Gamma */
+export function pickTheme(list: Theme[], topic: string): string | undefined {
+  const want = TOPIC_STYLES.find(([re]) => re.test(topic))![1];
+  const best = list.map((t) => ({ id: t.id, n: want.filter((w) => t.words.includes(w)).length })).filter((t) => t.n > 0).sort((a, b) => b.n - a.n).slice(0, 5);
+  let h = 0;
+  for (const c of topic) h = (h * 31 + c.codePointAt(0)!) >>> 0;
+  return best.length ? best[h % best.length].id : undefined;
+}
+
 // ---------- ساخت ----------
 /** موضوع یا متن کاربر ← ارائه‌ی ۱۶:۹ با تعداد صفحه‌ی مشخص و خروجی PPTX */
 export async function createGammaDeck(env: Env, input: { text: string; pages: number; lang: "fa" | "en" }): Promise<{ generationId: string; key: string }> {
@@ -140,7 +178,8 @@ export async function createGammaDeck(env: Env, input: { text: string; pages: nu
   let r: any, print = "", last: GammaError | undefined;
   for (const i of order) {
     try {
-      r = await call<any>(env, keys[i], "POST", "/generations", request);
+      const themeId = pickTheme(await themes(env, keys[i]), input.text);
+      r = await call<any>(env, keys[i], "POST", "/generations", { body: { ...request.body, ...(themeId ? { themeId } : {}) } });
       print = prints[i];
       if (cooled[i]) await env.KV.delete(CD_PREFIX + print).catch(() => {});
       break;
