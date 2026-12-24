@@ -49,7 +49,7 @@
       t: { text: "", voice: "Kore", style: "natural", pace: "normal", lang: "fa", busy: false, result: null, err: null, url: "" },
       p: { blob: null, name: "", url: "", q: "", busy: false, turns: [], note: "", err: null },
       s: { q: "", busy: false, turns: [], note: "", err: null },
-      g: { topic: "", pages: 3, lang: "fa", busy: false, result: null, err: null } };
+      g: { topic: "", pages: 3, lang: "fa", mode: "auto", themeId: "", themes: null, themeScroll: 0, busy: false, result: null, err: null } };
     try { var sv = JSON.parse(localStorage.getItem("pt_opts") || "{}"); if (sv.lang) S.lang = sv.lang; S.spk = !!sv.spk; S.sum = !!sv.sum; S.terms = String(sv.terms || "").slice(0, 600); if (typeof sv.ts === "boolean") S.ts = sv.ts; } catch (e) {}
     try { var sv2 = JSON.parse(localStorage.getItem("pt_tts") || "{}"); ["voice", "style", "pace", "lang"].forEach(function (k) { if (sv2[k]) S.t[k] = sv2[k]; }); } catch (e) {}
     try { var sv3 = JSON.parse(localStorage.getItem("pt_ocr") || "{}"); if (sv3.mode) S.o.mode = sv3.mode; if (sv3.digits) S.o.digits = sv3.digits; S.o.reflow = !!sv3.reflow; if (typeof sv3.numbers === "boolean") S.o.numbers = sv3.numbers; } catch (e) {}
@@ -584,7 +584,7 @@
       var G = S.g; var topic = G.topic.trim(); if (G.busy || topic.length < 3) return;
       G.busy = true; G.result = null; G.err = null; draw();
       try {
-        var r = await req("/api/tools/gamma", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ topic: topic, pages: G.pages, lang: G.lang }) });
+        var r = await req("/api/tools/gamma", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ topic: topic, pages: G.pages, lang: G.lang, themeId: G.mode === "manual" && G.themeId ? G.themeId : undefined }) });
         var d = await r.json().catch(function () { return {}; });
         if (!r.ok) G.err = { m: d.error || "خطایی رخ داد؛ دوباره امتحان کن.", noCredit: !!d.noCredit };
         else {
@@ -601,6 +601,13 @@
       } catch (e) { G.err = { m: "ارتباط با سرور قطع شد؛ اینترنتت را بررسی کن. اگر ساخت شروع شده باشد، نتیجه در «فایل‌ها» می‌آید." }; }
       G.busy = false;
       try { var ri = await req("/api/tools", { headers: { accept: "application/json" } }); if (ri.ok) { S.info = await ri.json(); showBalance(); } } catch (e) {}
+      draw();
+    }
+
+    async function loadThemes() {
+      var G = S.g; if (G.themes) return; G.themes = "loading";
+      try { var r = await req("/api/tools/gamma/themes", { headers: { accept: "application/json" } }); var d = await r.json(); G.themes = r.ok && d.themes && d.themes.length ? d.themes : "none"; }
+      catch (e) { G.themes = "none"; }
       draw();
     }
 
@@ -633,6 +640,23 @@
       var lr = el("div", "row");
       t.langs.forEach(function (l) { var b = el("button", "chip" + (l.id === G.lang ? " on" : ""), l.title); b.type = "button"; b.disabled = G.busy; b.onclick = function () { G.lang = l.id; draw(); }; lr.appendChild(b); });
       body.appendChild(lr);
+
+      function chips(label, list, key) {
+        body.appendChild(el("div", "lbl", label));
+        var row = el("div", "row");
+        list.forEach(function (x) { var b = el("button", "chip" + (x.id === G[key] ? " on" : ""), x.title); b.type = "button"; b.disabled = G.busy; b.setAttribute("aria-pressed", x.id === G[key]); b.onclick = function () { G[key] = x.id; draw(); }; row.appendChild(b); });
+        body.appendChild(row);
+        return row;
+      }
+      chips("تمپلیت", [{ id: "auto", title: "خودکار" }, { id: "manual", title: "دستی" }], "mode");
+      if (G.mode === "manual") {
+        if (!guest && !G.themes) loadThemes();
+        if (Array.isArray(G.themes)) {
+          var row = chips("یکی را انتخاب کن", G.themes.map(function (x) { return { id: x.id, title: x.name }; }), "themeId");
+          row.style.maxHeight = "132px"; row.style.overflowY = "auto";
+          row.onscroll = function () { G.themeScroll = row.scrollTop; }; setTimeout(function () { row.scrollTop = G.themeScroll; }, 0); // انتخاب تمپلیت، فهرست را به بالا برنگرداند
+        } else body.appendChild(el("div", "muted", guest ? "فهرست تمپلیت‌ها بعد از ورود نشان داده می‌شود." : G.themes === "none" ? "فهرست تمپلیت‌ها فعلاً در دسترس نیست؛ تمپلیت خودکار انتخاب می‌شود." : "در حال دریافت تمپلیت‌ها…"));
+      }
 
       var go = el("button", "btn", locked ? "خرید پلن برای " + fa(G.pages) + " صفحه" : "ساخت پاورپوینت — " + (G.pages > t.freePages ? "۱" : "۱/۲") + " اعتبار"); go.style.marginTop = "14px";
       function sync() { go.disabled = G.busy || (!locked && G.topic.trim().length < 3); }

@@ -306,6 +306,14 @@ private object ToolsModel {
     var gammaFile by mutableStateOf<File?>(null)
     var gammaErr by mutableStateOf<String?>(null)
     var gammaNeedAccount by mutableStateOf(false)
+    var gammaManual by mutableStateOf(false)
+    var gammaTheme by mutableStateOf("")
+    var gammaThemes by mutableStateOf<List<Pair<String, String>>>(emptyList())
+
+    fun loadGammaThemes() {
+        if (gammaThemes.isNotEmpty()) return
+        scope.launch { try { gammaThemes = Api.gammaThemes() } catch (e: Exception) { /* تمپلیت خودکار */ } }
+    }
 
     fun runGamma(ctx: Context, vm: AppViewModel) {
         val topic = gammaTopic.trim()
@@ -313,9 +321,10 @@ private object ToolsModel {
         gammaBusy = true; gammaResult = null; gammaErr = null; gammaNeedAccount = false
         val pages = gammaPages
         val lang = gammaLang
+        val themeId = if (gammaManual) gammaTheme else ""
         scope.launch {
             try {
-                val r = Api.gammaRun(topic, pages, lang)
+                val r = Api.gammaRun(topic, pages, lang, themeId)
                 val dir = File(ctx.cacheDir, "share").also { it.mkdirs() }
                 val f = File(dir, "gamma.pptx")
                 withContext(Dispatchers.IO) { f.writeBytes(r.bytes) }
@@ -1037,6 +1046,14 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
                         listOf("fa" to "فارسی", "en" to "English").forEach { (id, title) ->
                             FilterChip(selected = m.gammaLang == id, enabled = !m.gammaBusy, onClick = { m.gammaLang = id }, label = { Text(title) })
                         }
+                    }
+                    Text("تمپلیت", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !m.gammaManual, enabled = !m.gammaBusy, onClick = { m.gammaManual = false }, label = { Text("خودکار") })
+                        FilterChip(selected = m.gammaManual, enabled = !m.gammaBusy, onClick = { m.gammaManual = true; m.loadGammaThemes() }, label = { Text("دستی") })
+                    }
+                    if (m.gammaManual) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        m.gammaThemes.forEach { (id, label) -> FilterChip(selected = m.gammaTheme == id, enabled = !m.gammaBusy, onClick = { m.gammaTheme = id }, label = { Text(label) }) }
                     }
                     if (info.gammaNote.isNotBlank()) Text(info.gammaNote, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     if (locked) GradientButton("خرید پلن برای ${m.gammaPages.fa()} صفحه", { vm.setTab(3) }, Modifier.fillMaxWidth())

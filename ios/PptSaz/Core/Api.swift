@@ -412,11 +412,19 @@ final class Api {
         return TtsResult(data: data, name: f["name"].str.isEmpty ? "speech.mp3" : f["name"].str, mime: f["mime"].str, seconds: f["seconds"].int, note: f["note"].str)
     }
 
+    /// تمپلیت‌های گاما
+    func gammaThemes() async throws -> [(id: String, name: String)] {
+        let j = try await call("GET", "/api/tools/gamma/themes")
+        return j["themes"].arr.map { (id: $0["id"].str, name: $0["name"].str) }
+    }
+
     struct GammaResult { var title = ""; var pages = 0; var name = ""; var data = Data() }
 
     /// پاورپوینت گاما: تا freePages صفحه برای همه، بیشتر فقط با پلن (سرور needPlan برمی‌گرداند). کار در پس‌زمینه‌ی سرور است.
-    func gammaRun(_ topic: String, pages: Int, lang: String) async throws -> GammaResult {
-        let j = try await call("POST", "/api/tools/gamma", ["topic": topic.trimmingCharacters(in: .whitespacesAndNewlines), "pages": pages, "lang": lang])
+    func gammaRun(_ topic: String, pages: Int, lang: String, themeId: String = "") async throws -> GammaResult {
+        var body: [String: Any] = ["topic": topic.trimmingCharacters(in: .whitespacesAndNewlines), "pages": pages, "lang": lang]
+        if !themeId.isEmpty { body["themeId"] = themeId }
+        let j = try await call("POST", "/api/tools/gamma", body)
         let id = j["jobId"].str
         if id.isEmpty { throw ApiError(message: "ساخت پاورپوینت انجام نشد.") }
         let t0 = Date()

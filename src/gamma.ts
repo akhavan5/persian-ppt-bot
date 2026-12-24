@@ -115,15 +115,17 @@ async function call<T = any>(env: Env, key: string, method: "GET" | "POST" | "DE
 }
 
 // ---------- تمپلیت: Gamma خودش بر اساس موضوع انتخاب نمی‌کند (بدون themeId تم پیش‌فرض حساب است)، پس ما می‌فرستیم ----------
-interface Theme { id: string; words: string }
-const THEMES_KEY = "gamma:themes:v1";
+export interface Theme { id: string; name: string; words: string }
+/** شناسه‌ی تمِ انتخابی کاربر (حالت دستی)؛ هر چیز نامعتبر = خودکار */
+export const normThemeId = (x: unknown): string | undefined => typeof x === "string" && /^[A-Za-z0-9_-]{1,56}$/.test(x) ? x : undefined;
+const THEMES_KEY = "gamma:themes:v2";
 /** تم‌های استاندارد Gamma و کلیدواژه‌های رنگ/لحن‌شان؛ ۱۲ ساعت در KV. در خطا فهرست خالی (ساخت متوقف نمی‌شود) */
 async function themes(env: Env, key: string): Promise<Theme[]> {
   try {
     const cached = (await env.KV.get(THEMES_KEY, "json")) as Theme[] | null;
     if (cached?.length) return cached;
     const r = await call<any>(env, key, "GET", "/themes", { query: { type: "standard", limit: 50 } });
-    const out: Theme[] = (r?.data ?? []).filter((t: any) => typeof t?.id === "string").map((t: any) => ({ id: t.id, words: [...(t.toneKeywords ?? []), ...(t.colorKeywords ?? [])].join(" ").toLowerCase() }));
+    const out: Theme[] = (r?.data ?? []).filter((t: any) => typeof t?.id === "string").map((t: any) => ({ id: t.id, name: String(t.name ?? t.id).slice(0, 40), words: [...(t.toneKeywords ?? []), ...(t.colorKeywords ?? [])].join(" ").toLowerCase() }));
     if (out.length) await env.KV.put(THEMES_KEY, JSON.stringify(out), { expirationTtl: 43_200 });
     return out;
   } catch (e) {
@@ -152,9 +154,18 @@ export function pickTheme(list: Theme[], topic: string): string | undefined {
   return best.length ? best[h % best.length].id : undefined;
 }
 
+/** فهرست تم‌ها برای انتخاب دستی کاربر */
+export async function listGammaThemes(env: Env): Promise<{ id: string; name: string }[]> {
+  for (const key of gammaKeys(env)) {
+    const list = await themes(env, key);
+    if (list.length) return list.map(({ id, name }) => ({ id, name }));
+  }
+  return [];
+}
+
 // ---------- ساخت ----------
 /** موضوع یا متن کاربر ← ارائه‌ی ۱۶:۹ با تعداد صفحه‌ی مشخص و خروجی PPTX */
-export async function createGammaDeck(env: Env, input: { text: string; pages: number; lang: "fa" | "en" }): Promise<{ generationId: string; key: string }> {
+export async function createGammaDeck(env: Env, input: { text: string; pages: number; lang: "fa" | "en"; themeId?: string }): Promise<{ generationId: string; key: string }> {
   const keys = gammaKeys(env);
   if (!keys.length) throw new GammaError("GAMMA_API_KEY تنظیم نشده است", 0, "no_key");
   const prints = await Promise.all(keys.map(fingerprint));
@@ -178,7 +189,7 @@ export async function createGammaDeck(env: Env, input: { text: string; pages: nu
   let r: any, print = "", last: GammaError | undefined;
   for (const i of order) {
     try {
-      const themeId = pickTheme(await themes(env, keys[i]), input.text);
+      const themeId = normThemeId(input.themeId) ?? pickTheme(await themes(env, keys[i]), input.text); // دستی: انتخاب کاربر؛ خودکار: بر اساس موضوع
       r = await call<any>(env, keys[i], "POST", "/generations", { body: { ...request.body, ...(themeId ? { themeId } : {}) } });
       print = prints[i];
       if (cooled[i]) await env.KV.delete(CD_PREFIX + print).catch(() => {});

@@ -41,7 +41,7 @@ export interface ToolsParams {
   creditSpent: boolean;
   runsLeft: number;
   // gamma
-  gamma?: { text: string; pages: number; lang: "fa" | "en" };
+  gamma?: { text: string; pages: number; lang: "fa" | "en"; themeId?: string };
   /** فقط gamma: اعتباری که کم شده تا در شکست برگردد */
   credit?: { source: CreditSource; day: string };
   // stt
