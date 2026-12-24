@@ -66,16 +66,32 @@ async function keyOf(env: Env, print: string): Promise<string> {
 }
 const base = (env: Env) => (env.GAMMA_API_BASE?.trim() || DEFAULT_BASE).replace(/\/+$/, "");
 
+/**
+ * رله‌ی Vercel (همان رله‌ی Exa): اگر GAMMA_API_BASE به ‎/api‎ یا ‎/api/search‎ ختم شود،
+ * مسیر Gamma در هدر x-relay-path به ‎…/api/search‎ فرستاده می‌شود (relay/api/search.js).
+ */
+function relayUrl(env: Env): string | null {
+  const b = base(env);
+  return /\/api(\/search)?$/.test(b) ? b.replace(/\/search$/, "") + "/search" : null;
+}
+const relayToken = (env: Env) => String(env.GAMMA_RELAY_TOKEN || env.EXA_RELAY_TOKEN || "").trim();
+
 type Query = Record<string, string | number | boolean | undefined>;
 
 async function call<T = any>(env: Env, key: string, method: "GET" | "POST" | "DELETE", path: string, opts: { body?: unknown; query?: Query; raw?: BodyInit; headers?: Record<string, string> } = {}): Promise<T> {
   if (!key) throw new GammaError("GAMMA_API_KEY تنظیم نشده است", 0, "no_key");
-  const url = new URL(base(env) + path);
+  const via = relayUrl(env);
+  let url = new URL((via ? new URL(DEFAULT_BASE).href : base(env)) + path);
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
-  const relay = String(env.GAMMA_RELAY_TOKEN ?? "").trim();
+  const relay = relayToken(env);
   const headers: Record<string, string> = { "X-API-KEY": key, Accept: "application/json", "User-Agent": UA, ...(relay ? { "x-relay-token": relay } : {}), ...opts.headers };
   let body: BodyInit | undefined = opts.raw;
   if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(opts.body); }
+  if (via) {
+    headers["x-relay-target"] = "gamma";
+    headers["x-relay-path"] = url.pathname + url.search;
+    url = new URL(via);
+  }
   let res: Response;
   try {
     res = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -85,6 +101,9 @@ async function call<T = any>(env: Env, key: string, method: "GET" | "POST" | "DE
   const text = await res.text();
   let json: any = null;
   try { json = text ? JSON.parse(text) : null; } catch { /* پاسخ غیر JSON */ }
+  if (via && res.status === 403 && text.trim() === "forbidden") {
+    throw new GammaError("رله رمز را نپذیرفت: RELAY_TOKEN در Vercel باید با EXA_RELAY_TOKEN (یا GAMMA_RELAY_TOKEN) یکی باشد", 0, "relay_auth");
+  }
   if (res.status === 403 && /<html|<!doctype/i.test(text)) {
     // بلاک فایروال، نه مشکل کلید: کلید عوض یا کنار گذاشته نمی‌شود
     throw new GammaError(`Gamma HTTP 403 ${htmlBrief(text)} ray:${res.headers.get("cf-ray") ?? "-"}`, 403, "waf_block");
@@ -163,8 +182,12 @@ export async function getExport(env: Env, key: string, exportId: string): Promis
   return { state: n.state, exportUrl: n.exportUrl ?? r?.url, error: n.error };
 }
 /** دانلود فایل export (لینک حدود یک هفته معتبر است؛ بدون هدر کلید) */
-export async function downloadExport(url: string, maxBytes = 40 * 1024 * 1024): Promise<Uint8Array> {
-  const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(60_000) });
+export async function downloadExport(env: Env, url: string, maxBytes = 40 * 1024 * 1024): Promise<Uint8Array> {
+  let res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(60_000) });
+  const via = relayUrl(env);
+  if (res.status === 403 && via) {
+    res = await fetch(via, { headers: { "User-Agent": UA, "x-relay-token": relayToken(env), "x-relay-target": "gamma-file", "x-relay-url": url }, signal: AbortSignal.timeout(60_000) });
+  }
   if (!res.ok) throw new GammaError(`دانلود فایل Gamma ناموفق بود (HTTP ${res.status})`, res.status, "download");
   const buf = new Uint8Array(await res.arrayBuffer());
   if (buf.byteLength > maxBytes) throw new GammaError("فایل Gamma از سقف حجم بزرگ‌تر است", 413, "too_large");
