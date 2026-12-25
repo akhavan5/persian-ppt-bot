@@ -72,7 +72,12 @@ export interface ModelOption {
   free: boolean;
   /** از CUSTOM_LLM_MODELS آمده است (نه EXTRA_LLM_*) */
   custom?: boolean;
+  /** گیت‌وی‌های پشتیبان به ترتیب؛ اگر اصلی خطا داد، بعدی امتحان می‌شود (فقط CUSTOM_LLM_MODELS) */
+  fallbacks?: Provider[];
+  /** سقف انتظار همین گیت‌وی (میلی‌ثانیه) وقتی گیت‌وی بعدی هم وجود دارد */
+  timeoutMs?: number;
 }
+export interface Provider { base: string; key: string; model: string; timeoutMs?: number }
 /** برند مدل (برای نمایش لوگو در وب)؛ از روی نام مدل تشخیص داده می‌شود. ترتیب مهم است: «deepseek-…-qwen» باید deepseek حساب شود. */
 export function brandOf(id: string): string {
   if (/deepseek/i.test(id)) return "deepseek";
@@ -123,6 +128,18 @@ function parseCustom(raw?: unknown): any[] {
 }
 /** مدل‌های JSON مستقل (CUSTOM_LLM_MODELS) */
 const truthy = (v: unknown) => v === true || v === 1 || /^(true|1|yes)$/i.test(String(v ?? "").trim());
+/** ثانیه (ورودی JSON) ⇒ میلی‌ثانیه؛ نامعتبر ⇒ undefined (پیش‌فرض) */
+const toMs = (v: unknown) => (Number(v) > 0 ? Number(v) * 1000 : undefined);
+/** فیلد fallbacks (یا fallback) یک مدل custom؛ model اختیاری است (پیش‌فرض: همان مدل اصلی) */
+function parseFallbacks(raw: unknown, model: string): Provider[] {
+  const out: Provider[] = [];
+  for (const f of (Array.isArray(raw) ? raw : raw ? [raw] : []) as any[]) {
+    const base = String(f?.base ?? "").trim().replace(/\/+$/, ""), key = String(f?.key ?? "").trim();
+    if (!base || !key) { console.error("CUSTOM_LLM_MODELS: گیت‌وی پشتیبان نادیده گرفته شد (base/key کامل نیست)", model); continue; }
+    out.push({ base, key, model: String(f?.model ?? "").trim() || model, timeoutMs: toMs(f?.timeout) });
+  }
+  return out;
+}
 /**
  * فهرست مدل‌های قابل انتخاب. متغیر OPENAI_MODELS (در کلودفلر) یکی از این دو شکل را می‌پذیرد:
  *   ۱) متن ساده: هر مدل با کاما یا خط جدید جدا شود؛ نام نمایشی اختیاری با «|»:   gpt-4o-mini|سریع, gpt-4o|دقیق
@@ -131,6 +148,7 @@ const truthy = (v: unknown) => v === true || v === 1 || /^(true|1|yes)$/i.test(S
  * مدل‌های CUSTOM_LLM_MODELS (JSON، یک شیء برای هر مدل، هرکدام با آدرس و کلید خودش) بعد از آن‌ها می‌آیند:
  *   CUSTOM_LLM_MODELS=[{"model":"nvidia/nemotron-3-ultra-550b-a55b:free","base":"https://ai.chabokan.net/v1","key":"sk-...","free":true,"name":"Nemotron 3 Ultra"}]
  *   free: true ⇒ برای کاربران رایگان هم باز است (پیش‌فرض false)؛ name اختیاری است؛ شیء بدون model/base/key نادیده گرفته می‌شود.
+ *   گیت‌وی پشتیبان (اختیاری): "fallbacks":[{"base":"https://other/v1","key":"sk-...","model":"نام مدل نزد آن شرکت"}]
  *   مدل پیش‌فرض = اولین مدل custom (defaultModelId)؛ برای کاربر بدون پلن، اولین custom با free:true وگرنه اولین مدل کلودفلر (freeModelId).
  * اگر OPENAI_MODELS خالی باشد، از OPENAI_MODEL (و OPENAI_MODEL_2) استفاده می‌شود؛ اگر هر سه خالی باشند مدلی نشان داده نمی‌شود (بدون مدل پیش‌فرض).
  */
@@ -151,7 +169,7 @@ export function modelList(env: Env): ModelOption[] {
     const m = String(x?.model ?? "").trim(), base = String(x?.base ?? "").trim().replace(/\/+$/, ""), key = String(x?.key ?? "").trim();
     if (!m || !base || !key) { console.error("CUSTOM_LLM_MODELS: مدل نادیده گرفته شد (model/base/key کامل نیست)", m || "?"); continue; }
     if (out.some((o) => o.id === m)) { console.error("CUSTOM_LLM_MODELS: مدل تکراری نادیده گرفته شد", m); continue; }
-    out.push({ id: m, name: String(x?.name ?? "").trim() || shortName(m), model: m, brand: brandOf(m), extra: true, custom: true, base, key, free: truthy(x?.free) });
+    out.push({ id: m, name: String(x?.name ?? "").trim() || shortName(m), model: m, brand: brandOf(m), extra: true, custom: true, base, key, free: truthy(x?.free), fallbacks: parseFallbacks(x?.fallbacks ?? x?.fallback, m), timeoutMs: toMs(x?.timeout) });
   }
   const add = adder(false);
   parseModels(env.OPENAI_MODELS ?? "", add);
@@ -195,22 +213,73 @@ function adaptBody(body: Record<string, unknown>, err: string): boolean {
   return changed;
 }
 
+/** گیت‌وی‌ای که تازه خطا داده، تا این زمان آخر صف می‌رود (در حافظه‌ی همین ایزوله) */
+const COOLING = new Map<string, number>();
+const COOL_MS = 120_000;
+const providerId = (p: Provider | ModelOption) => `${p.base}|${p.key}|${p.model}`;
+/** خروجی خالی/نامعتبر: سراغ گیت‌وی بعدی می‌رویم ولی گیت‌وی را «خراب» حساب نمی‌کنیم */
+class BadOutput extends Error {}
+
+/**
+ * مدل را روی گیت‌وی اصلی و بعد پشتیبان‌ها اجرا می‌کند تا یکی جواب بدهد.
+ * budgetMs سقف کل کار است؛ slice سهم هر گیت‌وی غیرآخر از زمان باقی‌مانده، و گیت‌وی آخر دست‌کم minLastMs فرصت دارد.
+ */
+async function failover<T>(
+  picked: ModelOption, budgetMs: number, minLastMs: number, slice: (left: number) => number,
+  run: (target: ModelOption, signal: AbortSignal, last: boolean) => Promise<T>,
+): Promise<T> {
+  const all: ModelOption[] = [picked, ...(picked.fallbacks ?? []).map((f) => ({ ...picked, ...f }))];
+  const start = Date.now();
+  const cooling = (p: ModelOption) => (COOLING.get(providerId(p)) ?? 0) > start;
+  const list = [...all.filter((p) => !cooling(p)), ...all.filter(cooling)];
+  let error: unknown, allFatal = true;
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i], last = i === list.length - 1, left = budgetMs - (Date.now() - start);
+    const ms = last ? Math.max(left, minLastMs) : Math.max(1, Math.min(p.timeoutMs ?? slice(left), left));
+    try {
+      const out = await run(p, AbortSignal.timeout(ms), last);
+      COOLING.delete(providerId(p));
+      return out;
+    } catch (e) {
+      error = e;
+      if (!(e instanceof LlmError && e.fatal)) allFatal = false;
+      const msg = e instanceof Error ? e.message : String(e);
+      // ۴۰۰ و خروجی بد به همین درخواست مربوط است، نه خرابی گیت‌وی
+      if (!(e instanceof BadOutput) && !/^LLM 400:/.test(msg)) COOLING.set(providerId(p), Date.now() + COOL_MS);
+      console.error("llm provider failed", p.model, p.base, last ? "(no more providers)" : "=> next", msg.slice(0, 200));
+    }
+  }
+  // fatal فقط وقتی همه‌ی گیت‌وی‌ها خطای قطعی داده باشند؛ وگرنه تلاش دوباره ارزش دارد
+  throw new LlmError(error instanceof Error ? error.message : String(error), allFatal);
+}
+
 /** سقف مطلق توکن خروجی هر فراخوانی (جزوه با فارسی بلند به ۸۰۰۰ نمی‌رسید و محتوای خالی برمی‌گشت) */
 const MAX_OUT = 14000;
 async function complete(env: Env, prompt: string, maxTokens: number, modelId?: string, lang?: OutLang): Promise<string> {
+  const picked = useOpenAI(env) ? resolveModel(env, modelId) : undefined;
+  if (!picked?.fallbacks?.length) return completeOn(env, prompt, maxTokens, picked, lang);
+  // کل کار زیر سقف مرحله‌ی ورکفلو (۴ دقیقه) می‌ماند؛ هر گیت‌وی غیرآخر پیش‌فرض ۹۰ ثانیه
+  return failover(picked, 210_000, 60_000, () => 90_000, async (target, signal, last) => {
+    const text = await completeOn(env, prompt, maxTokens, target, lang, signal);
+    if (!last) { try { parseJson(text); } catch (e) { throw new BadOutput(e instanceof Error ? e.message : "invalid JSON"); } }
+    return text;
+  });
+}
+
+/** یک فراخوانی روی یک گیت‌وی مشخص (picked خالی = Anthropic) */
+async function completeOn(env: Env, prompt: string, maxTokens: number, picked: ModelOption | undefined, lang?: OutLang, signal?: AbortSignal): Promise<string> {
   const SYS = systemFor(SYSTEM, lang);
-  if (useOpenAI(env)) {
+  if (picked) {
     const body: Record<string, unknown> = {
-      model: resolveModel(env, modelId).model,
+      model: picked.model,
       // مدل‌های «استدلالی» (GLM، Gemma 4، Qwen3) بخشی از توکن‌ها را صرف فکر کردن می‌کنند؛ با سقف کم، پاسخ نیمه‌کاره/خالی می‌ماند
-      max_tokens: Math.min(THINKERS.test(resolveModel(env, modelId).model) || ALWAYS_THINK.test(resolveModel(env, modelId).model) || CLAUDE.test(resolveModel(env, modelId).model) || GEMINI.test(resolveModel(env, modelId).model) ? maxTokens * 2 : GEMMA.test(resolveModel(env, modelId).model) ? maxTokens * 3 : maxTokens, MAX_OUT),
+      max_tokens: Math.min(THINKERS.test(picked.model) || ALWAYS_THINK.test(picked.model) || CLAUDE.test(picked.model) || GEMINI.test(picked.model) ? maxTokens * 2 : GEMMA.test(picked.model) ? maxTokens * 3 : maxTokens, MAX_OUT),
       temperature: 0.5,
       messages: [{ role: "system", content: SYS }, { role: "user", content: prompt }],
       response_format: { type: "json_object" },
     };
     // این مدل‌ها به‌طور پیش‌فرض قبل از پاسخ هزاران توکن «فکر» می‌کنند و یا تایم‌اوت می‌شوند یا پاسخ (content) خالی می‌ماند؛ برای تولید JSON لازم نیست
     noThinking(body); // برای JSON لازم نیست؛ اگر گیت‌وی فیلدی را نپذیرد (۴۰۰) فقط همان فیلد تعدیل و دوباره تلاش می‌شود
-    const picked = resolveModel(env, modelId);
     // Claude از طریق گیت‌وی json_object را رد می‌کند؛ بدون رفت‌وبرگشت اضافه از اول فرستاده نمی‌شود (JSON با پرامپت گرفته می‌شود)
     if (CLAUDE.test(picked.model) || REJECTED.get(picked.model)?.has("response_format")) delete body.response_format;
     if (NO_TEMP.test(picked.model)) delete body.temperature;
@@ -221,7 +290,7 @@ async function complete(env: Env, prompt: string, maxTokens: number, modelId?: s
         return fetch(`${picked.base}/chat/completions`, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${picked.key}` },
-          body: JSON.stringify(body), signal: AbortSignal.timeout(180_000),
+          body: JSON.stringify(body), signal: signal ?? AbortSignal.timeout(180_000),
         });
       }
       try {
@@ -321,6 +390,16 @@ export async function askQuick(env: Env, system: string, prompt: string, o: { mo
     return (j?.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
   }
   const picked = resolveModel(env, o.modelId);
+  if (!picked.fallbacks?.length) return quickOn(env, system, prompt, maxTokens, picked, signal);
+  // همان سقف زمانی فراخواننده بین گیت‌وی‌ها تقسیم می‌شود (۶۰٪ از باقی‌مانده برای هر گیت‌وی غیرآخر)
+  return failover(picked, o.timeoutMs ?? 8000, 1, (left) => left * 0.6, async (target, sig, last) => {
+    const text = await quickOn(env, system, prompt, maxTokens, target, sig);
+    if (!last && !text.trim()) throw new BadOutput("empty output");
+    return text;
+  });
+}
+
+async function quickOn(env: Env, system: string, prompt: string, maxTokens: number, picked: ModelOption, signal: AbortSignal): Promise<string> {
   const thinker = THINKERS.test(picked.model) || ALWAYS_THINK.test(picked.model) || CLAUDE.test(picked.model) || GEMINI.test(picked.model);
   const body: Record<string, unknown> = {
     model: picked.model,
