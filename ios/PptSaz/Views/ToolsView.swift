@@ -469,8 +469,8 @@ struct ToolsView: View {
                     if t.info?.ocrEnabled == true { ocrCard }
                     if t.info?.pdfEnabled == true { pdfCard }
                     if t.info?.imgEnabled == true { imgCard }
-                    if t.info?.gimgEnabled == true { gammaImgCard }
-                    if t.info?.gammaEnabled == true { gammaCard } // آخرین ابزار پولی
+                    if t.info?.gammaEnabled == true { gammaCard }
+                    if t.info?.gimgEnabled == true { gammaImgCard } // آخرین ابزار پولی
                 }
                 .padding(16)
             }

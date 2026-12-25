@@ -180,8 +180,8 @@ async function menuText(env: Env, uid: Uid, lang: string, so: SavedOpts = {}): P
     "🎨 <b>تولید عکس</b>\nتصویر دلخواهت را توصیف کن؛ عکس با سبک و نسبت دلخواه ساخته می‌شود.\n\n" +
     "📷 <b>عکس به متن (OCR)</b>\nعکس، جزوه، دست‌نوشته یا PDF اسکن را به متن فارسی تبدیل کن و عکس جدول را به اکسل بگیر.\n\n" +
     "📄 <b>چت با PDF</b>\nیک PDF بفرست و درباره‌اش بپرس؛ پاسخ را با شماره‌ی صفحه‌های مرتبط می‌گیری.\n\n" +
-    `🖌 <b>تصویرساز گاما</b>\nاینفوگرافیک، پوستر، لوگو و هر تصویر دیگر را با Gamma بساز. ${GAMMA_IMG_PRICE_NOTE}.\n\n` +
     `📊 <b>پاورپوینت گاما</b>\nموضوع را بنویس؛ فایل PowerPoint طراحی‌شده می‌گیری. ${GAMMA_PRICE_NOTE}.\n\n` +
+    `🖌 <b>تصویرساز گاما</b>\nاینفوگرافیک، پوستر، لوگو و هر تصویر دیگر را با Gamma بساز. ${GAMMA_IMG_PRICE_NOTE}.\n\n` +
     `🌐 زبان صدا: <b>${STT_LANGS[lang]}</b>\n` +
     `⚙️ زمان‌بندی: <b>${onOff(so.t)}</b> · تفکیک گوینده: <b>${onOff(so.s)}</b> · خلاصه‌ی هوشمند: <b>${onOff(so.m)}</b>` +
     `${so.w?.length ? `\n📚 واژگان تخصصی: ${esc(so.w.slice(0, 8).join("، "))}${so.w.length > 8 ? "…" : ""}` : ""}\n` +
@@ -196,8 +196,8 @@ function menuKb(env: Env, lang: string, so: SavedOpts = {}) {
     [{ text: KIND_TITLE.stt, callback_data: "tl:s:stt" }, { text: KIND_TITLE.meeting, callback_data: "tl:s:meeting" }],
     [{ text: "🗣 متن به صدا", callback_data: "tl:s:tts" }, { text: "📷 عکس به متن (OCR)", callback_data: "tl:ocr" }],
     [{ text: "🎨 تولید عکس", callback_data: "tl:s:img" }, { text: "📄 چت با PDF", callback_data: "tl:s:pdf" }],
-    [{ text: "🖌 تصویرساز گاما", callback_data: "tl:s:gammaimg" }],
     [{ text: "📊 پاورپوینت گاما", callback_data: "tl:s:gamma" }],
+    [{ text: "🖌 تصویرساز گاما", callback_data: "tl:s:gammaimg" }],
     [{ text: `🌐 زبان: ${STT_LANGS[lang]} ⟳`, callback_data: "tl:lang" }],
     [{ text: `⏱ زمان‌بندی: ${onOff(so.t)}`, callback_data: "tl:o:t" }, { text: `👥 گوینده: ${onOff(so.s)}`, callback_data: "tl:o:s" }],
     [{ text: `🧠 خلاصه‌ی هوشمند: ${onOff(so.m)}`, callback_data: "tl:o:m" }, { text: so.w?.length ? "📚 واژگان تخصصی ✏️" : "📚 واژگان تخصصی", callback_data: "tl:terms" }],
