@@ -307,7 +307,6 @@ private object ToolsModel {
     var gammaErr by mutableStateOf<String?>(null)
     var gammaNeedAccount by mutableStateOf(false)
     var gammaManual by mutableStateOf(false)
-    var gammaEngine by mutableStateOf("classic")
     var gammaTheme by mutableStateOf("")
     var gammaThemes by mutableStateOf<List<Pair<String, String>>>(emptyList())
 
@@ -323,10 +322,9 @@ private object ToolsModel {
         val pages = gammaPages
         val lang = gammaLang
         val themeId = if (gammaManual) gammaTheme else ""
-        val engine = gammaEngine
         scope.launch {
             try {
-                val r = Api.gammaRun(topic, pages, lang, themeId, engine)
+                val r = Api.gammaRun(topic, pages, lang, themeId)
                 val dir = File(ctx.cacheDir, "share").also { it.mkdirs() }
                 val f = File(dir, "gamma.pptx")
                 withContext(Dispatchers.IO) { f.writeBytes(r.bytes) }
@@ -1049,11 +1047,6 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
                             FilterChip(selected = m.gammaLang == id, enabled = !m.gammaBusy, onClick = { m.gammaLang = id }, label = { Text(title) })
                         }
                     }
-                    Text("موتور", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("classic" to "Classic", "g5" to "Gamma 5").forEach { (id, label) -> FilterChip(selected = m.gammaEngine == id, enabled = !m.gammaBusy, onClick = { m.gammaEngine = id }, label = { Text(label) }) }
-                    }
-                    if (m.gammaEngine == "g5") Text("Gamma 5: هر ساخت ۱ اعتبار؛ ممکن است تا ۲۰ دقیقه طول بکشد.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     Text("تمپلیت", style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = !m.gammaManual, enabled = !m.gammaBusy, onClick = { m.gammaManual = false }, label = { Text("خودکار") })
@@ -1064,7 +1057,7 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
                     }
                     if (info.gammaNote.isNotBlank()) Text(info.gammaNote, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     if (locked) GradientButton("خرید پلن برای ${m.gammaPages.fa()} صفحه", { vm.setTab(3) }, Modifier.fillMaxWidth())
-                    else GradientButton(if (m.gammaPages > info.gammaFreePages || m.gammaEngine == "g5") "ساخت پاورپوینت — ۱ اعتبار" else "ساخت پاورپوینت — ۱/۲ اعتبار", { m.runGamma(ctx, vm) }, Modifier.fillMaxWidth(), enabled = m.gammaTopic.trim().length >= 3 && !m.gammaBusy, loading = m.gammaBusy)
+                    else GradientButton(if (m.gammaPages > info.gammaFreePages) "ساخت پاورپوینت — ۱ اعتبار" else "ساخت پاورپوینت — ۱/۲ اعتبار", { m.runGamma(ctx, vm) }, Modifier.fillMaxWidth(), enabled = m.gammaTopic.trim().length >= 3 && !m.gammaBusy, loading = m.gammaBusy)
                     if (m.gammaBusy) Text("در حال ساخت… چند دقیقه طول می‌کشد؛ می‌توانی به تب دیگری بروی.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     m.gammaErr?.let { e ->
                         Text(e, color = cs.error, style = MaterialTheme.typography.bodyMedium)

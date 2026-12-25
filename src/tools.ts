@@ -148,7 +148,7 @@ async function chargeToolCore(env: Env, uid: Uid, tool: ToolStatTool): Promise<O
 }
 
 export const GAMMA_PLAN_MSG = `ساخت بیش از ${GAMMA_FREE_PAGES.toLocaleString("fa-IR")} صفحه (تا ${GAMMA_MAX_PAGES.toLocaleString("fa-IR")} صفحه) مخصوص کاربران دارای پلن است.`;
-export const GAMMA_PRICE_NOTE = `تا ${GAMMA_FREE_PAGES.toLocaleString("fa-IR")} صفحه مثل بقیه‌ی ابزارها (${TOOL_PRICE_NOTE})؛ ${(GAMMA_FREE_PAGES + 1).toLocaleString("fa-IR")} تا ${GAMMA_MAX_PAGES.toLocaleString("fa-IR")} صفحه فقط با پلن، هر ساخت ۱ اعتبار. موتور Gamma 5 تا ${GAMMA_FREE_PAGES.toLocaleString("fa-IR")} صفحه هم هر ساخت ۱ اعتبار است`;
+export const GAMMA_PRICE_NOTE = `تا ${GAMMA_FREE_PAGES.toLocaleString("fa-IR")} صفحه مثل بقیه‌ی ابزارها (${TOOL_PRICE_NOTE})؛ ${(GAMMA_FREE_PAGES + 1).toLocaleString("fa-IR")} تا ${GAMMA_MAX_PAGES.toLocaleString("fa-IR")} صفحه فقط با پلن، هر ساخت ۱ اعتبار`;
 
 /** تعداد صفحه‌ی معتبر (۱ تا ۱۰) */
 export const normGammaPages = (x: unknown): number => {
@@ -156,8 +156,8 @@ export const normGammaPages = (x: unknown): number => {
   return Number.isFinite(n) ? Math.min(GAMMA_MAX_PAGES, Math.max(1, n)) : GAMMA_FREE_PAGES;
 };
 
-/** کسر هزینه‌ی «پاورپوینت گاما». Classic تا ۳ صفحه: یک «پردازش» از شمارنده‌ی مشترک. Gamma 5 تا ۳ صفحه: ۱ اعتبار کامل. بیش از ۳ صفحه (هر دو موتور): فقط با پلن، ۱ اعتبار پلن. */
-export async function chargeGammaRun(env: Env, uid: Uid, pages: number, engine: "classic" | "g5" = "classic"): Promise<Charge> {
+/** کسر هزینه‌ی «پاورپوینت گاما». تا ۳ صفحه: یک «پردازش» از شمارنده‌ی مشترک. بیش از ۳ صفحه: فقط با پلن، ۱ اعتبار پلن. */
+export async function chargeGammaRun(env: Env, uid: Uid, pages: number): Promise<Charge> {
   if (!gammaEnabled(env)) return { ok: false, error: "این ابزار فعلاً فعال نیست.", status: 404 };
   const c = await getCredit(env, uid);
   const big = pages > GAMMA_FREE_PAGES; // تا ۳ صفحه پایین‌تر از همان مسیر بقیه‌ی ابزارها می‌رود
@@ -165,7 +165,7 @@ export async function chargeGammaRun(env: Env, uid: Uid, pages: number, engine: 
   if (await hitLimit(env, `toolgamma:${uid}:${today()}`, GAMMA_DAILY_MAX, 172_800)) {
     return { ok: false, error: `سقف ساخت امروزت با گاما (${GAMMA_DAILY_MAX.toLocaleString("fa-IR")} ارائه) تمام شد؛ فردا دوباره امتحان کن.`, status: 429 };
   }
-  if (!big && engine !== "g5") return await chargeToolRun(env, uid, "gamma");
+  if (!big) return await chargeToolRun(env, uid, "gamma");
   const q = await spendCredit(env, uid);
   if (!q.ok) return { ok: false, error: "اعتبارت تمام شده است.", status: 402, noCredit: true };
   // اعتبار پلن هم‌زمان تمام شده باشد و از اعتبار هدیه کم شده باشد ⇒ برگردان

@@ -16,7 +16,7 @@ import type { Env } from "./env";
 import { alertToolError } from "./admin-alert";
 import { editMessage, envFor, esc, sendAudio, sendDocument, sendMessage, sendPhoto } from "./telegram";
 import { NonRetryableError } from "cloudflare:workflows";
-import { type GammaEngine, GammaError, PPTX_MIME, createGammaDeck, downloadExport, exportGamma, getExport, getGeneration } from "./gamma";
+import { GammaError, PPTX_MIME, createGammaDeck, downloadExport, exportGamma, getExport, getGeneration } from "./gamma";
 import { notifyPlanCreditsOut } from "./plan-notify";
 import { downloadWithRetry, type TgFileRef } from "./tg-file";
 import { withStore } from "./store";
@@ -41,7 +41,7 @@ export interface ToolsParams {
   creditSpent: boolean;
   runsLeft: number;
   // gamma
-  gamma?: { text: string; pages: number; lang: "fa" | "en"; themeId?: string; engine?: GammaEngine };
+  gamma?: { text: string; pages: number; lang: "fa" | "en"; themeId?: string };
   /** فقط gamma: اعتباری که کم شده تا در شکست برگردد */
   credit?: { source: CreditSource; day: string };
   // stt
@@ -291,11 +291,11 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
       catch (e) { throw new NonRetryableError(gammaErr(e)); }
     });
     let gammaId: string | undefined, exportUrl: string | undefined, done = false;
-    const rounds = g.engine === "g5" ? 160 : 80; // ≈ ۱۱ دقیقه؛ Gamma 5 تا ۲۰ دقیقه طول می‌کشد (≈ ۲۲)
+    const rounds = 80; // ≈ ۱۱ دقیقه
     for (let i = 0; i < rounds && !done; i++) {
       await step.sleep(`gamma-wait-${i}`, "8 seconds");
       const st = await step.do(`gamma-poll-${i}`, poll, async () => {
-        try { const s = await getGeneration(this.env, gen.key, gen.id, g.engine); return { state: s.state, gammaId: s.gammaId ?? "", exportUrl: s.exportUrl ?? "", error: s.error ?? "" }; }
+        try { const s = await getGeneration(this.env, gen.key, gen.id); return { state: s.state, gammaId: s.gammaId ?? "", exportUrl: s.exportUrl ?? "", error: s.error ?? "" }; }
         catch (e) { return fatal(e); }
       });
       if (st.state === "failed") throw new NonRetryableError(`Gamma: ${st.error}`);
