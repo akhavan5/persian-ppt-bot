@@ -3,7 +3,6 @@
  *   GET  /api/tools                     کاتالوگ ابزارها + اعتبار + پردازش‌های رایگانِ باقی‌مانده تا پردازش پولی بعدی
  *   POST /api/tools/stt?kind=&lang=     بدنه = بایت‌های خام فایل صوتی (Content-Type = نوع صدا) ← { jobId }
  *   POST /api/tools/search              بدنه‌ی JSON: { q, follow? } ← { jobId }  (موتور جستجو)
- *   POST /api/tools/gamma-image         بدنه‌ی JSON: { prompt, kind?, style?, size? } ← { jobId }  (تصویرساز گاما)
  *   POST /api/tools/gamma               بدنه‌ی JSON: { topic, pages, lang? } ← { jobId }  (پاورپوینت گاما)
  *   GET  /api/tools/job/<jobId>         وضعیت ← { state: running|done|error, ... }
  */
@@ -16,7 +15,7 @@ import { isEitaaId } from "./eitaa-format";
 import { SEARCH_Q_MAX, normSearchQuery, searchEndSession, searchToolEnabled, type SearchImage, type SearchSource } from "./search";
 import { esc, sendAudio, sendDocument } from "./telegram";
 import { deepgramEnabled } from "./deepgram";
-import { normGammaImg, GAMMA_IMG_KINDS, GAMMA_IMG_STYLES, GAMMA_IMG_SIZES, GAMMA_IMG_PROMPT_MAX, normEngine, listGammaThemes, normThemeId, GAMMA_FREE_PAGES, GAMMA_MAX_PAGES, GAMMA_PROMPT_MAX, PPTX_MIME, gammaEnabled } from "./gamma";
+import { normEngine, listGammaThemes, normThemeId, GAMMA_FREE_PAGES, GAMMA_MAX_PAGES, GAMMA_PROMPT_MAX, PPTX_MIME, gammaEnabled } from "./gamma";
 import { BLOCKED_MSG, checkPlatformPolicy, notifyBlockedTopic } from "./platform-policy";
 import { ttsEnabled } from "./gemini-tts";
 import { POSTERS, POSTER_TEXT_MAX, isPosterTpl, posterCatalog } from "./poster";
@@ -26,7 +25,7 @@ import {
   OCR_IMAGE_MAX, OCR_MIMES, OCR_MODES, XLSX_MIME, isOcrMode, ocrEnabled, parseOcrOpts, runOcr, toolFileKey,
   PDF_DEFAULT_Q, PDF_MAX_BYTES, PDF_MAX_PAGES, PDF_PRESETS, PDF_Q_MAX, normPdfQuestion, normPdfUrl, pdfEnabled, pdfEndSession, pdfHasSession,
   EDIT_PRESETS, IMG_ASPECTS, IMG_PROMPT_MAX, IMG_STYLES, imgEditEnabled, imgEnabled, imgPosterEnabled, isEditPreset, normImgOpts, runImg,
-  GAMMA_PRICE_NOTE, GAMMA_IMG_PRICE_NOTE, chargeGammaImage, chargeGammaRun, normGammaPages,
+  GAMMA_PRICE_NOTE, chargeGammaRun, normGammaPages,
   normSttLang, parseToolOpts, refundToolRun, runStt, runsNote, toolBlobKey, toolStatus,
 } from "./tools";
 
@@ -127,17 +126,6 @@ export async function toolsInfo(env: Env, user: WebUser | null): Promise<Respons
         priceNote: GAMMA_PRICE_NOTE,
         hasPlan: st.hasPlan,
         langs: [{ id: "fa", title: "فارسی" }, { id: "en", title: "English" }],
-      },
-      {
-        id: "gammaimg",
-        title: "تصویرساز گاما",
-        desc: "بنویس چه می‌خواهی؛ Gamma تصویر، اینفوگرافیک، پوستر یا لوگو می‌سازد.",
-        enabled: gammaEnabled(env),
-        maxChars: GAMMA_IMG_PROMPT_MAX,
-        priceNote: GAMMA_IMG_PRICE_NOTE,
-        kinds: Object.entries(GAMMA_IMG_KINDS).map(([id, x]) => ({ id, title: x.title })),
-        styles: Object.entries(GAMMA_IMG_STYLES).map(([id, x]) => ({ id, title: x.title })),
-        sizes: Object.entries(GAMMA_IMG_SIZES).map(([id, x]) => ({ id, title: x.title })),
       },
     ],
   });
@@ -299,35 +287,6 @@ export async function toolsGammaStart(req: Request, env: Env, user: WebUser, pla
   } catch (e) {
     console.error("tools gamma workflow create", e instanceof Error ? e.message : e);
     await alertToolError(env, "gamma", { user: user.id, detail: "workflow create", reason: e });
-    await refundToolRun(env, user.id, c).catch((er) => console.error("refund tool", er));
-    return err("شروع ساخت ناموفق بود؛ چند لحظه بعد دوباره امتحان کن. اعتبارت برگشت.", 503);
-  }
-  return json({ jobId, creditSpent: c.creditSpent });
-}
-
-/** POST /api/tools/gamma-image  بدنه‌ی JSON: { prompt, kind?, style?, size? } ← { jobId }. هر تصویر ۱ اعتبار. */
-export async function toolsGammaImageStart(req: Request, env: Env, user: WebUser, plat?: Platform): Promise<Response> {
-  if (!isAllowed(env, user.id)) return err("این سرویس خصوصی است و دسترسی نداری.", 403);
-  if (await isBanned(env, user.id)) return err("دسترسی شما مسدود شده است.", 403);
-  if (!gammaEnabled(env)) return err("این ابزار فعلاً فعال نیست.", 404);
-  let b: { prompt?: unknown; kind?: unknown; style?: unknown; size?: unknown };
-  try { b = (await req.json()) as typeof b; } catch { return err("درخواست نامعتبر است.", 400); }
-  const text = typeof b?.prompt === "string" ? b.prompt.trim() : "";
-  if (text.length < 3) return err("بنویس چه تصویری می‌خواهی.", 400);
-  if (text.length > GAMMA_IMG_PROMPT_MAX) return err(`متن حداکثر ${GAMMA_IMG_PROMPT_MAX.toLocaleString("fa-IR")} نویسه می‌تواند باشد.`, 413);
-  if (req.headers.get("x-plat") === "eitaa" || isEitaaId(user.id)) {
-    const pol = await checkPlatformPolicy(env, "eitaa", text);
-    if (pol.blocked) { await notifyBlockedTopic(env, "eitaa", { id: String(user.id) }, text, pol); return err(BLOCKED_MSG, 422); }
-  }
-  if (!env.TOOLS_WORKFLOW) { await alertToolError(env, "gammaimg", { user: user.id, reason: "TOOLS_WORKFLOW binding missing" }); return err("این ابزار فعلاً در دسترس نیست.", 503); }
-  const c = await chargeGammaImage(env, user.id);
-  if (!c.ok) return err(c.error, c.status, c.noCredit ? { noCredit: true } : {});
-  const jobId = `${user.id}-tool-${randomToken(8).replace(/[^A-Za-z0-9]/g, "x")}`;
-  try {
-    await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "gammaimg", src: "web", ...(plat ? { plat } : {}), uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, credit: c.credit, gimg: { text, o: normGammaImg(b) } } });
-  } catch (e) {
-    console.error("tools gamma image workflow create", e instanceof Error ? e.message : e);
-    await alertToolError(env, "gammaimg", { user: user.id, detail: "workflow create", reason: e });
     await refundToolRun(env, user.id, c).catch((er) => console.error("refund tool", er));
     return err("شروع ساخت ناموفق بود؛ چند لحظه بعد دوباره امتحان کن. اعتبارت برگشت.", 503);
   }

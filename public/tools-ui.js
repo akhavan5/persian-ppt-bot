@@ -43,7 +43,7 @@
     var req = opts.request;
     var S = { info: null, kind: "stt", lang: "fa", blob: null, name: "", busy: false, recorder: null, url: "", result: null, err: null,
       ts: null, spk: false, sum: false, terms: "", view: "text",
-      open: { search: false, stt: false, tts: false, ocr: false, img: false, pdf: false, gamma: false, gammaimg: false }, // همه‌ی ابزارها در ابتدا بسته‌اند
+      open: { search: false, stt: false, tts: false, ocr: false, img: false, pdf: false, gamma: false }, // همه‌ی ابزارها در ابتدا بسته‌اند
       i: { mode: "gen", prompt: "", style: "auto", aspect: "1:1", enhance: true, busy: false, result: null, resultMode: "gen", err: null, url: "", file: null, thumb: "", preset: "bg_studio", editPrompt: "", tpl: "", values: {}, extra: "" },
       o: { mode: "text", digits: "keep", reflow: false, numbers: true, blob: null, name: "", thumb: "", busy: false, result: null, err: null },
       t: { text: "", voice: "Kore", style: "natural", pace: "normal", lang: "fa", busy: false, result: null, err: null, url: "" },
@@ -68,7 +68,7 @@
     // لینک مستقیم از صفحه‌ی هر محصول (/paid-tools.html?tool=stt|tts|ocr|img&mode=…): همان کارت باز شود و حالت درست انتخاب شود
     (function () {
       var ot = opts.tool, om = opts.mode;
-      if (ot === "search" || ot === "stt" || ot === "tts" || ot === "ocr" || ot === "img" || ot === "pdf" || ot === "gamma" || ot === "gammaimg") S.open[ot] = true;
+      if (ot === "search" || ot === "stt" || ot === "tts" || ot === "ocr" || ot === "img" || ot === "pdf" || ot === "gamma") S.open[ot] = true;
       if (ot === "stt" && om === "meeting") S.kind = "meeting";
       if (ot === "ocr" && /^(text|notes|handwriting|table)$/.test(om || "")) S.o.mode = om;
       if (ot === "img" && /^(gen|edit|poster)$/.test(om || "")) S.i.mode = om;
@@ -122,7 +122,7 @@
       }
       (S.info.tools || []).forEach(function (t) {
         if (opts.only && t.id !== opts.only) return; // صفحه‌ی اختصاصی هر ابزار (tool-embed.js): فقط همان یک ابزار
-        var d = t.id === "search" ? searchCard(t) : t.id === "tts" ? ttsCard(t) : t.id === "ocr" ? ocrCard(t) : t.id === "img" ? imgCard(t) : t.id === "pdf" ? pdfCard(t) : t.id === "gamma" ? gammaCard(t) : t.id === "gammaimg" ? gammaImgCard(t) : sttCard(t);
+        var d = t.id === "search" ? searchCard(t) : t.id === "tts" ? ttsCard(t) : t.id === "ocr" ? ocrCard(t) : t.id === "img" ? imgCard(t) : t.id === "pdf" ? pdfCard(t) : t.id === "gamma" ? gammaCard(t) : sttCard(t);
         d.open = !!S.open[t.id];
         d.addEventListener("toggle", function () { S.open[t.id] = d.open; });
         box.appendChild(d);
@@ -682,78 +682,6 @@
           try { var fr = await req(r.fileUrl); if (!fr.ok) throw 0; anchorSave(URL.createObjectURL(await fr.blob()), "gamma.pptx", true); }
           catch (e) { toast("دانلود ناموفق بود؛ از «فایل‌ها» بردار."); }
         }); };
-        c.appendChild(dl); if (r.note) c.appendChild(el("div", "muted", r.note)); out.appendChild(c);
-      }
-      return d;
-    }
-
-    /* ---------- ابزار «تصویرساز گاما»: توضیح ← تصویر (هر تصویر ۱ اعتبار) ---------- */
-    async function startGammaImg() { if (guestGate()) return;
-      var G = S.gi; var text = G.prompt.trim(); if (G.busy || text.length < 3) return;
-      G.busy = true; G.result = null; G.err = null; if (G.url) { URL.revokeObjectURL(G.url); G.url = ""; } draw();
-      try {
-        var r = await req("/api/tools/gamma-image", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ prompt: text, kind: G.kind, style: G.style, size: G.size }) });
-        var d = await r.json().catch(function () { return {}; });
-        if (!r.ok) G.err = { m: d.error || "خطایی رخ داد؛ دوباره امتحان کن.", noCredit: !!d.noCredit };
-        else {
-          G.err = { m: "ساخت بیش از حد طول کشید؛ اگر آماده شود در «فایل‌ها» می‌آید و اگر ناموفق باشد اعتبارت برمی‌گردد." };
-          for (var i = 0; i < 150; i++) {
-            await sleep(Math.min(2500 + i * 100, 6000) * (document.hidden ? 2 : 1));
-            var jr = await req("/api/tools/job/" + encodeURIComponent(d.jobId), { headers: { accept: "application/json" } });
-            var j = await jr.json().catch(function () { return {}; });
-            if (!jr.ok) { G.err = { m: j.error || "پیگیری کار ناموفق بود." }; break; }
-            if (j.state === "error") { G.err = { m: j.message }; break; }
-            if (j.state === "done") {
-              var fr = await req(j.fileUrl);
-              if (!fr.ok) { G.err = { m: "دریافت تصویر ناموفق بود؛ از «فایل‌ها» بردار." }; break; }
-              G.url = URL.createObjectURL(await fr.blob()); G.err = null; G.result = j; break;
-            }
-          }
-        }
-      } catch (e) { G.err = { m: "ارتباط با سرور قطع شد؛ اینترنتت را بررسی کن. اگر ساخت شروع شده باشد، نتیجه در «فایل‌ها» می‌آید." }; }
-      G.busy = false;
-      try { var ri = await req("/api/tools", { headers: { accept: "application/json" } }); if (ri.ok) { S.info = await ri.json(); showBalance(); } } catch (e) {}
-      draw();
-    }
-
-    function gammaImgCard(t) {
-      var G = S.gi, d = el("details");
-      d.appendChild(el("summary", null, "🖌 " + t.title));
-      var body = el("div", "body"); d.appendChild(body);
-      body.appendChild(el("div", "muted", t.desc));
-      if (!t.enabled) { body.appendChild(el("div", "err", "این ابزار فعلاً فعال نیست.")); return d; }
-      function chips(label, list, key) {
-        body.appendChild(el("div", "lbl", label));
-        var row = el("div", "row");
-        list.forEach(function (x) { var b = el("button", "chip" + (x.id === G[key] ? " on" : ""), x.title); b.type = "button"; b.disabled = G.busy; b.setAttribute("aria-pressed", x.id === G[key]); b.onclick = function () { G[key] = x.id; draw(); }; row.appendChild(b); });
-        body.appendChild(row);
-      }
-      chips("نوع طرح", t.kinds, "kind");
-      body.appendChild(el("div", "lbl", "چه تصویری می‌خواهی؟"));
-      var ta = el("textarea"); ta.value = G.prompt; ta.maxLength = t.maxChars; ta.dir = "auto"; ta.disabled = G.busy; ta.style.minHeight = "90px";
-      ta.placeholder = "مثلاً «اینفوگرافیک مزایای پیاده‌روی روزانه»";
-      body.appendChild(ta);
-      chips("سبک", t.styles, "style");
-      chips("اندازه", t.sizes, "size");
-      body.appendChild(el("div", "muted", t.priceNote + "؛ ساخت ناموفق حساب نمی‌شود. متن فارسیِ داخل تصویر ممکن است غلط نوشته شود."));
-      var go = el("button", "btn", "ساخت تصویر — ۱ اعتبار"); go.style.marginTop = "14px";
-      function sync() { go.disabled = G.busy || G.prompt.trim().length < 3; }
-      ta.oninput = function () { G.prompt = ta.value; sync(); };
-      go.onclick = startGammaImg;
-      sync(); body.appendChild(go);
-      var out = el("div"); body.appendChild(out);
-      if (G.busy) { out.appendChild(el("div", "spin")); var w = el("div", "muted", "در حال ساخت تصویر… معمولاً تا یک دقیقه."); w.style.textAlign = "center"; out.appendChild(w); }
-      if (G.err && !G.busy) {
-        out.appendChild(el("div", "err", G.err.m));
-        if (G.err.noCredit && opts.onNeedCredit) { var nb = el("button", "btn ghost sm", "خرید اعتبار / پلن"); nb.onclick = opts.onNeedCredit; out.appendChild(nb); }
-      }
-      if (G.result && !G.busy) {
-        var r = G.result, c = el("div", "card"); c.style.marginTop = "12px";
-        c.appendChild(el("div", "lbl", "✅ تصویر آماده است"));
-        var im = document.createElement("img"); im.src = G.url; im.alt = "تصویر ساخته‌شده"; im.style.cssText = "max-width:100%;border-radius:12px;display:block;margin-bottom:8px"; c.appendChild(im);
-        var name = r.name || "image.png";
-        var dl = el("button", "btn sm", dlLabel("⬇️ دانلود تصویر"));
-        dl.onclick = function () { saveFile({ kind: "file", id: jobIdOf(r.fileUrl), name: name }, async function () { anchorSave(G.url, name, false); }); };
         c.appendChild(dl); if (r.note) c.appendChild(el("div", "muted", r.note)); out.appendChild(c);
       }
       return d;

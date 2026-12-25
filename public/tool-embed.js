@@ -1,4 +1,4 @@
-/* ابزار پولی داخل صفحه‌ی خودش (مثل ابزارهای رایگان و صفحه‌ی اصلی): <div id="tool-root" data-tool="search|stt|tts|ocr|img|pdf|gamma|gammaimg"> + <script src="/tool-embed.js" defer>
+/* ابزار پولی داخل صفحه‌ی خودش (مثل ابزارهای رایگان و صفحه‌ی اصلی): <div id="tool-root" data-tool="search|stt|tts|ocr|img|pdf|gamma"> + <script src="/tool-embed.js" defer>
    - مهمان هم کل ابزار را می‌بیند (کاتالوگ /api/tools برای مهمان باز است)؛ فقط با زدن دکمه‌ی اجرا (ساخت/تبدیل) به ورود هدایت می‌شود و بعد از ورود به همین صفحه و همین حالت برمی‌گردد.
    - حالت (mode) از ?mode= می‌آید؛ صفحه‌های سئوی هر ابزار با /image-to-text?mode=table#tool به همین صفحه می‌رسانند.
    - tools-ui.js (۵۷KB) بعد از بارگذاری صفحه خوانده می‌شود تا سرعت صفحه‌ی سئو کم نشود. */

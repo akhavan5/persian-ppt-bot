@@ -10,3 +10,5 @@
 /tools/ai-image-generator        /ai-image-generator       301
 /tools/ai-photo-editor           /ai-image-generator#edit  301
 /tools/persian-poster-maker      /ai-image-generator#poster 301
+# تصویرساز گاما حذف شد؛ نشانی قدیمی به ساخت عکس می‌رود
+/gamma-image-generator           /ai-image-generator       301

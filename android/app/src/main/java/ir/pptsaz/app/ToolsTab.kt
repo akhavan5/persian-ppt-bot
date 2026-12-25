@@ -297,41 +297,6 @@ private object ToolsModel {
         }
     }
 
-    // ---- تصویرساز گاما
-    var gimgPrompt by mutableStateOf("")
-    var gimgKind by mutableStateOf("free")
-    var gimgStyle by mutableStateOf("illustration")
-    var gimgSize by mutableStateOf("square")
-    var gimgBusy by mutableStateOf(false)
-    var gimgResult by mutableStateOf<Api.ImgResult?>(null)
-    var gimgBitmap by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
-    var gimgFile by mutableStateOf<File?>(null)
-    var gimgErr by mutableStateOf<String?>(null)
-    var gimgNoCredit by mutableStateOf(false)
-
-    fun runGammaImg(ctx: Context, vm: AppViewModel) {
-        val text = gimgPrompt.trim()
-        if (gimgBusy || text.length < 3) return
-        gimgBusy = true; gimgResult = null; gimgBitmap = null; gimgErr = null; gimgNoCredit = false
-        scope.launch {
-            try {
-                val r = Api.gammaImageRun(text, gimgKind, gimgStyle, gimgSize)
-                val dir = File(ctx.cacheDir, "share").also { it.mkdirs() }
-                val f = File(dir, "gamma-" + r.name.ifBlank { "image.png" })
-                withContext(Dispatchers.IO) { f.writeBytes(r.bytes) }
-                gimgBitmap = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(r.bytes, 0, r.bytes.size)?.asImageBitmap() }
-                gimgFile = f; gimgResult = r
-            } catch (e: ApiException) {
-                gimgErr = e.message; gimgNoCredit = e.noCredit
-            } catch (e: Exception) {
-                gimgErr = "خطای ناشناخته؛ دوباره امتحان کن."
-            }
-            gimgBusy = false
-            loadInfo()
-            vm.refresh()
-        }
-    }
-
     // ---- پاورپوینت گاما
     var gammaTopic by mutableStateOf("")
     var gammaPages by mutableStateOf(3)
@@ -1117,55 +1082,6 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
                             }) { Text("📤 اشتراک‌گذاری") }
                         }
                     }
-                    }
-                }
-            }
-            // تصویرساز گاما: آخرین ابزار پولی
-            if (info?.gimgEnabled == true) SurfaceCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth().clickable { m.open["gammaimg"] = m.open["gammaimg"] != true }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        IconTile(AppIcons.Slides, LocalExtra.current.brand, 36.dp)
-                        Column(Modifier.weight(1f)) {
-                            Text("تصویرساز گاما", style = MaterialTheme.typography.titleMedium)
-                            Text("تصویر، اینفوگرافیک، پوستر یا لوگو با Gamma بساز.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                        }
-                        AppIcon(AppIcons.ChevronDown, modifier = Modifier.rotate(if (m.open["gammaimg"] == true) 180f else 0f), tint = cs.onSurfaceVariant, size = 24.dp)
-                    }
-                    if (m.open["gammaimg"] == true) {
-                        listOf(
-                            Triple("نوع طرح", info.gimgKinds, m.gimgKind to { v: String -> m.gimgKind = v }),
-                            Triple("سبک", info.gimgStyles, m.gimgStyle to { v: String -> m.gimgStyle = v }),
-                            Triple("اندازه", info.gimgSizes, m.gimgSize to { v: String -> m.gimgSize = v }),
-                        ).forEach { (title, list, sel) ->
-                            Text(title, style = MaterialTheme.typography.labelLarge)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                list.forEach { (id, label) -> FilterChip(selected = sel.first == id, enabled = !m.gimgBusy, onClick = { sel.second(id) }, label = { Text(label) }) }
-                            }
-                        }
-                        OutlinedTextField(
-                            value = m.gimgPrompt, onValueChange = { m.gimgPrompt = it.take(info.gimgMax) }, enabled = !m.gimgBusy,
-                            label = { Text("چه تصویری می‌خواهی؟") }, placeholder = { Text("مثلاً: اینفوگرافیک مزایای پیاده‌روی") },
-                            modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 6,
-                        )
-                        Text("${info.gimgNote}؛ متن فارسیِ داخل تصویر ممکن است غلط نوشته شود.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                        GradientButton("ساخت تصویر — ۱ اعتبار", { m.runGammaImg(ctx, vm) }, Modifier.fillMaxWidth(), enabled = m.gimgPrompt.trim().length >= 3 && !m.gimgBusy, loading = m.gimgBusy)
-                        m.gimgErr?.let { e ->
-                            Text(e, color = cs.error, style = MaterialTheme.typography.bodyMedium)
-                            if (m.gimgNoCredit) OutlinedButton(onClick = { vm.setTab(3) }) { Text("رفتن به حساب برای افزایش اعتبار") }
-                        }
-                        m.gimgResult?.let { r ->
-                            Text("✅ تصویر آماده است", style = MaterialTheme.typography.titleMedium)
-                            m.gimgBitmap?.let { androidx.compose.foundation.Image(it, contentDescription = "تصویر ساخته‌شده", modifier = Modifier.fillMaxWidth(), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth) }
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { vm.saveBytes(r.name, r.mime, r.bytes) }) { Text("💾 ذخیره‌ی تصویر") }
-                                OutlinedButton(onClick = {
-                                    m.gimgFile?.let { f ->
-                                        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
-                                        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = r.mime; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, null))
-                                    }
-                                }) { Text("📤 اشتراک‌گذاری") }
-                            }
-                        }
                     }
                 }
             }

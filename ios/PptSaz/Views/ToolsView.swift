@@ -92,41 +92,6 @@ final class ToolsModel: ObservableObject {
     @Published var gammaTheme = ""
     @Published var gammaThemes: [(id: String, name: String)] = []
 
-    // MARK: تصویرساز گاما
-    @Published var gimgPrompt = ""
-    @Published var gimgKind = "free"
-    @Published var gimgStyle = "illustration"
-    @Published var gimgSize = "square"
-    @Published var gimgBusy = false
-    @Published var gimgResult: Api.ImgResult?
-    @Published var gimgImage: UIImage?
-    @Published var gimgFile: URL?
-    @Published var gimgError: String?
-    @Published var gimgNoCredit = false
-
-    func runGammaImg(refresh: @escaping () async -> Void) {
-        let text = gimgPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !gimgBusy, text.count >= 3 else { return }
-        gimgBusy = true; gimgResult = nil; gimgImage = nil; gimgFile = nil; gimgError = nil; gimgNoCredit = false
-        let kind = gimgKind, style = gimgStyle, size = gimgSize
-        Task {
-            do {
-                let r = try await Notify.shared.trackTool("img") { try await Api.shared.gammaImageRun(text, kind: kind, style: style, size: size) }
-                let u = FileManager.default.temporaryDirectory.appendingPathComponent("gamma-" + r.name)
-                try r.data.write(to: u, options: .atomic)
-                gimgFile = u; gimgImage = UIImage(data: r.data); gimgResult = r
-                Haptic.success()
-            } catch let e as ApiError {
-                gimgError = e.message; gimgNoCredit = e.noCredit
-            } catch {
-                gimgError = Api.noNet
-            }
-            gimgBusy = false
-            await loadInfo()
-            await refresh()
-        }
-    }
-
     func loadGammaThemes() {
         guard gammaThemes.isEmpty else { return }
         Task { gammaThemes = (try? await Api.shared.gammaThemes()) ?? [] }
@@ -470,7 +435,6 @@ struct ToolsView: View {
                     if t.info?.pdfEnabled == true { pdfCard }
                     if t.info?.imgEnabled == true { imgCard }
                     if t.info?.gammaEnabled == true { gammaCard }
-                    if t.info?.gimgEnabled == true { gammaImgCard } // آخرین ابزار پولی
                 }
                 .padding(16)
             }
@@ -925,64 +889,6 @@ HStack(spacing: 10) {
                 Text(e).font(.subheadline).foregroundColor(.red)
                 if t.searchNoCredit { Button("رفتن به حساب برای افزایش اعتبار") { m.selectedTab = 3 }.buttonStyle(SoftButtonStyle()) }
             }
-            }
-        }
-        .card()
-    }
-
-    private func gimgChips(_ title: String, _ list: [(String, String)], _ selected: String, _ pick: @escaping (String) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.subheadline.weight(.semibold))
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(list, id: \.0) { x in Chip(text: x.1, selected: selected == x.0) { if !t.gimgBusy { pick(x.0) } } }
-                }
-            }
-        }
-    }
-
-    private var gammaImgCard: some View {
-        let max = t.info?.gimgMax ?? 2000
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Image(systemName: "paintbrush.pointed").font(.title3).foregroundColor(Theme.brand)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("تصویرساز گاما").font(.headline)
-                    Text("تصویر، اینفوگرافیک، پوستر یا لوگو با Gamma بساز.").font(.caption).foregroundColor(.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundColor(.secondary).rotationEffect(.degrees(t.open.contains("gammaimg") ? 180 : 0))
-            }
-            .contentShape(Rectangle()).onTapGesture { withAnimation(.easeInOut(duration: 0.2)) { if t.open.contains("gammaimg") { t.open.remove("gammaimg") } else { t.open.insert("gammaimg") } } }
-            .accessibilityAddTraits(.isButton)
-            if t.open.contains("gammaimg") {
-                gimgChips("نوع طرح", t.info?.gimgKinds ?? [], t.gimgKind) { t.gimgKind = $0 }
-                gimgChips("سبک", t.info?.gimgStyles ?? [], t.gimgStyle) { t.gimgStyle = $0 }
-                gimgChips("اندازه", t.info?.gimgSizes ?? [], t.gimgSize) { t.gimgSize = $0 }
-                TextField("چه تصویری می‌خواهی؟", text: Binding(get: { t.gimgPrompt }, set: { t.gimgPrompt = String($0.prefix(max)) }), axis: .vertical)
-                    .lineLimit(2...6).textFieldStyle(.roundedBorder).disabled(t.gimgBusy)
-                Text("\(t.info?.gimgNote ?? "")؛ متن فارسیِ داخل تصویر ممکن است غلط نوشته شود.").font(.caption).foregroundColor(.secondary)
-                Button {
-                    t.runGammaImg { await m.refreshMe() }
-                } label: {
-                    if t.gimgBusy { ProgressView().tint(.white) } else { Text("ساخت تصویر — ۱ اعتبار") }
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(t.gimgPrompt.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 || t.gimgBusy)
-                if let e = t.gimgError {
-                    Text(e).font(.subheadline).foregroundColor(.red)
-                    if t.gimgNoCredit { Button("رفتن به حساب برای افزایش اعتبار") { m.selectedTab = 3 }.buttonStyle(SoftButtonStyle()) }
-                }
-                if t.gimgResult != nil {
-                    Text("✅ تصویر آماده است").font(.headline)
-                    if let ui = t.gimgImage { Image(uiImage: ui).resizable().scaledToFit().cornerRadius(12) }
-                    HStack(spacing: 10) {
-                        if let u = t.gimgFile { ShareLink(item: u) { Label("اشتراک‌گذاری", systemImage: "square.and.arrow.up") }.buttonStyle(SoftButtonStyle()) }
-                        Button {
-                            if let ui = t.gimgImage { UIImageWriteToSavedPhotosAlbum(ui, nil, nil, nil); m.toast("در گالری ذخیره شد") }
-                        } label: { Label("ذخیره در گالری", systemImage: "photo.badge.plus") }.buttonStyle(SoftButtonStyle())
-                    }
-                }
             }
         }
         .card()

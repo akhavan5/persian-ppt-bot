@@ -37,7 +37,7 @@ import { prepareSpeech, splitSpeech } from "./tts-text";
 import { audioSeconds } from "./wav";
 import { parseAccounts } from "./accounts";
 import { SEARCH_DAILY_MAX, searchToolEnabled } from "./search";
-import { GAMMA_DAILY_MAX, GAMMA_FREE_PAGES, GAMMA_IMG_DAILY_MAX, GAMMA_MAX_PAGES, gammaEnabled } from "./gamma";
+import { GAMMA_DAILY_MAX, GAMMA_FREE_PAGES, GAMMA_MAX_PAGES, gammaEnabled } from "./gamma";
 import { pdfchatEnabled, pdfchatEnd, pdfchatFollow, pdfchatStart, type PdfSession } from "./pdfchat";
 import { editSupported, generateArt, nearestAspect, type Aspect } from "./images";
 import { POSTERS, isPosterTpl, posterBgPrompt, posterEnabled, posterValues, renderPoster } from "./poster";
@@ -103,7 +103,7 @@ export type Charge =
 export const ocrEnabled = (env: Env): boolean => parseAccounts(env).length > 0;
 export const imgEnabled = (env: Env): boolean => parseAccounts(env).length > 0;
 export const pdfEnabled = (env: Env): boolean => pdfchatEnabled(env);
-export const toolEnabled = (env: Env, tool: ToolStatTool): boolean => tool === "gamma" || tool === "gammaimg" ? gammaEnabled(env) : tool === "search" ? searchToolEnabled(env) : tool === "tts" ? ttsEnabled(env) : tool === "ocr" ? ocrEnabled(env) : tool === "img" ? imgEnabled(env) : tool === "pdf" ? pdfEnabled(env) : deepgramEnabled(env);
+export const toolEnabled = (env: Env, tool: ToolStatTool): boolean => tool === "gamma" ? gammaEnabled(env) : tool === "search" ? searchToolEnabled(env) : tool === "tts" ? ttsEnabled(env) : tool === "ocr" ? ocrEnabled(env) : tool === "img" ? imgEnabled(env) : tool === "pdf" ? pdfEnabled(env) : deepgramEnabled(env);
 
 export async function chargeToolRun(env: Env, uid: Uid, tool: ToolStatTool = "stt"): Promise<Charge> {
   const c = await chargeToolCore(env, uid, tool);
@@ -175,19 +175,6 @@ export async function chargeGammaRun(env: Env, uid: Uid, pages: number, engine: 
   }
   await bumpToolStat(env, "gamma", "started").catch((e) => console.error("tool stat", e));
   return { ok: true, unlimited: q.unlimited, creditSpent: !q.unlimited, runsLeft: 0, tool: "gamma", credit: { source: q.source, day: q.day } };
-}
-
-export const GAMMA_IMG_PRICE_NOTE = "هر تصویر ۱ اعتبار";
-/** کسر هزینه‌ی «تصویرساز گاما»: هر تصویر ۱ اعتبار کامل (هر منبع اعتبار). */
-export async function chargeGammaImage(env: Env, uid: Uid): Promise<Charge> {
-  if (!gammaEnabled(env)) return { ok: false, error: "این ابزار فعلاً فعال نیست.", status: 404 };
-  if (await hitLimit(env, `toolgammaimg:${uid}:${today()}`, GAMMA_IMG_DAILY_MAX, 172_800)) {
-    return { ok: false, error: `سقف امروزت در تصویرساز گاما (${GAMMA_IMG_DAILY_MAX.toLocaleString("fa-IR")} تصویر) تمام شد؛ فردا دوباره امتحان کن.`, status: 429 };
-  }
-  const q = await spendCredit(env, uid);
-  if (!q.ok) return { ok: false, error: "اعتبارت تمام شده است.", status: 402, noCredit: true };
-  await bumpToolStat(env, "gammaimg", "started").catch((e) => console.error("tool stat", e));
-  return { ok: true, unlimited: q.unlimited, creditSpent: !q.unlimited, runsLeft: 0, tool: "gammaimg", credit: { source: q.source, day: q.day } };
 }
 
 /** برگرداندن یک پردازش بعد از شکست (اتمی). برای مدیر (نامحدود) بی‌اثر است. */
