@@ -18,8 +18,8 @@ import { PDF_DEFAULT_Q, PDF_MAX_BYTES, PDF_Q_MAX, normPdfQuestion, normPdfUrl, P
 import { toFa } from "./util";
 import { botPlatform, type Uid } from "./settings";
 import { BLOCKED_MSG, checkPlatformPolicy, notifyBlockedTopic } from "./platform-policy";
-import { normEngine, type GammaEngine, listGammaThemes, normThemeId, GAMMA_FREE_PAGES, GAMMA_MAX_PAGES, GAMMA_PROMPT_MAX, gammaEnabled } from "./gamma";
-import { chargeGammaRun, normGammaPages, GAMMA_PRICE_NOTE } from "./tools";
+import { normEngine, type GammaEngine, listGammaThemes, normThemeId, normGammaImg, GAMMA_IMG_KINDS, GAMMA_IMG_STYLES, GAMMA_IMG_SIZES, GAMMA_IMG_PROMPT_MAX, type GammaImgOpts, GAMMA_FREE_PAGES, GAMMA_MAX_PAGES, GAMMA_PROMPT_MAX, gammaEnabled } from "./gamma";
+import { chargeGammaRun, chargeGammaImage, GAMMA_IMG_PRICE_NOTE, normGammaPages, GAMMA_PRICE_NOTE } from "./tools";
 import { searchEndSession, searchToolEnabled, SEARCH_Q_MAX } from "./search";
 
 type Btn = { text: string; callback_data?: string; url?: string };
@@ -39,10 +39,10 @@ const KIND_TITLE: Record<SttKind, string> = { stt: "🎙 صدا به متن", me
 export const clearToolState = (env: Env, userId: number) => env.KV.delete(toolStateKey(userId)).catch(() => {});
 
 /** حالت ابزارِ فعال کاربر (یا null)؛ هر بار استفاده تمدید می‌شود */
-export type ToolState = SttKind | "tts" | "img" | "pdf" | "search" | "gamma" | `ocr:${OcrMode}` | `imgedit:${string}` | `poster:${string}`;
+export type ToolState = SttKind | "tts" | "img" | "pdf" | "search" | "gamma" | "gammaimg" | `ocr:${OcrMode}` | `imgedit:${string}` | `poster:${string}`;
 export async function activeToolKind(env: Env, userId: number): Promise<ToolState | null> {
   const v = await env.KV.get(toolStateKey(userId));
-  return isSttKind(v) || v === "tts" || v === "img" || v === "pdf" || v === "search" || v === "gamma" || (typeof v === "string" && ((v.startsWith("ocr:") && isOcrMode(v.slice(4))) || (v.startsWith("imgedit:") && isEditPreset(v.slice(8))) || (v.startsWith("poster:") && isPosterTpl(v.slice(7))))) ? (v as ToolState) : null;
+  return isSttKind(v) || v === "tts" || v === "img" || v === "pdf" || v === "search" || v === "gamma" || v === "gammaimg" || (typeof v === "string" && ((v.startsWith("ocr:") && isOcrMode(v.slice(4))) || (v.startsWith("imgedit:") && isEditPreset(v.slice(8))) || (v.startsWith("poster:") && isPosterTpl(v.slice(7))))) ? (v as ToolState) : null;
 }
 
 // ---- متن به صدا: گزینه‌های ذخیره‌شده‌ی کاربر (صدا، سبک، سرعت، زبان)
@@ -150,6 +150,20 @@ const gammaThemeKb = (themes: { id: string; name: string }[], page: number, cur?
   return kb([...chunk(btns, 2), nav, [{ text: "بازگشت", callback_data: "tl:gb" }]]);
 };
 
+// ---- تصویرساز گاما: نوع طرح، سبک و اندازه‌ی انتخابی کاربر
+const gimgKey = (userId: number) => `gimgopts:${userId}`;
+const getGimg = async (env: Env, userId: number) => normGammaImg((await env.KV.get(gimgKey(userId), "json")) as Partial<GammaImgOpts> | null);
+const gimgText = (o: GammaImgOpts) =>
+  "🖌 <b>تصویرساز گاما</b>\n" +
+  `بنویس چه تصویری می‌خواهی (حداکثر ${toFa(String(GAMMA_IMG_PROMPT_MAX))} نویسه).\n\n` +
+  `🧩 نوع طرح: <b>${GAMMA_IMG_KINDS[o.kind].title}</b>\n🎨 سبک: <b>${GAMMA_IMG_STYLES[o.style].title}</b>\n📐 اندازه: <b>${GAMMA_IMG_SIZES[o.size].title}</b>\n\n` +
+  `💡 ${GAMMA_IMG_PRICE_NOTE}؛ ساخت ناموفق حساب نمی‌شود. متن فارسیِ داخل تصویر ممکن است غلط نوشته شود. تا ۱۰ دقیقه هر متنی بفرستی تصویر می‌شود.`;
+const gimgKb = (o: GammaImgOpts) => {
+  const opts = (list: Record<string, { title: string; icon?: string }>, cur: string, cb: string, n: number) =>
+    chunk(Object.entries(list).map(([id, x]): Btn => ({ text: `${id === cur ? "✅ " : x.icon ? `${x.icon} ` : ""}${x.title}`, callback_data: `tl:${cb}:${id}` })), n);
+  return kb([...opts(GAMMA_IMG_KINDS, o.kind, "ik", 3), ...opts(GAMMA_IMG_STYLES, o.style, "is", 4), ...opts(GAMMA_IMG_SIZES, o.size, "iz", 3), [{ text: "⏹ خروج از ابزار", callback_data: "tl:off" }]]);
+};
+
 const getLang = async (env: Env, userId: number) => normSttLang(await env.KV.get(langKey(userId)));
 
 async function menuText(env: Env, uid: Uid, lang: string, so: SavedOpts = {}): Promise<string> {
@@ -166,6 +180,7 @@ async function menuText(env: Env, uid: Uid, lang: string, so: SavedOpts = {}): P
     "🎨 <b>تولید عکس</b>\nتصویر دلخواهت را توصیف کن؛ عکس با سبک و نسبت دلخواه ساخته می‌شود.\n\n" +
     "📷 <b>عکس به متن (OCR)</b>\nعکس، جزوه، دست‌نوشته یا PDF اسکن را به متن فارسی تبدیل کن و عکس جدول را به اکسل بگیر.\n\n" +
     "📄 <b>چت با PDF</b>\nیک PDF بفرست و درباره‌اش بپرس؛ پاسخ را با شماره‌ی صفحه‌های مرتبط می‌گیری.\n\n" +
+    `🖌 <b>تصویرساز گاما</b>\nاینفوگرافیک، پوستر، لوگو و هر تصویر دیگر را با Gamma بساز. ${GAMMA_IMG_PRICE_NOTE}.\n\n` +
     `📊 <b>پاورپوینت گاما</b>\nموضوع را بنویس؛ فایل PowerPoint طراحی‌شده می‌گیری. ${GAMMA_PRICE_NOTE}.\n\n` +
     `🌐 زبان صدا: <b>${STT_LANGS[lang]}</b>\n` +
     `⚙️ زمان‌بندی: <b>${onOff(so.t)}</b> · تفکیک گوینده: <b>${onOff(so.s)}</b> · خلاصه‌ی هوشمند: <b>${onOff(so.m)}</b>` +
@@ -181,6 +196,7 @@ function menuKb(env: Env, lang: string, so: SavedOpts = {}) {
     [{ text: KIND_TITLE.stt, callback_data: "tl:s:stt" }, { text: KIND_TITLE.meeting, callback_data: "tl:s:meeting" }],
     [{ text: "🗣 متن به صدا", callback_data: "tl:s:tts" }, { text: "📷 عکس به متن (OCR)", callback_data: "tl:ocr" }],
     [{ text: "🎨 تولید عکس", callback_data: "tl:s:img" }, { text: "📄 چت با PDF", callback_data: "tl:s:pdf" }],
+    [{ text: "🖌 تصویرساز گاما", callback_data: "tl:s:gammaimg" }],
     [{ text: "📊 پاورپوینت گاما", callback_data: "tl:s:gamma" }],
     [{ text: `🌐 زبان: ${STT_LANGS[lang]} ⟳`, callback_data: "tl:lang" }],
     [{ text: `⏱ زمان‌بندی: ${onOff(so.t)}`, callback_data: "tl:o:t" }, { text: `👥 گوینده: ${onOff(so.s)}`, callback_data: "tl:o:s" }],
@@ -247,6 +263,17 @@ export async function handleToolsCallback(env: Env, cq: any, uid: Uid, userId: n
     if (a === "s") return await sendMessage(env, chatId, gammaText(o), gammaKb(o));
     if (JSON.stringify(o) === before && a !== "gt" && a !== "gb") return;
     return await editMessage(env, chatId, mid, gammaText(o), gammaKb(o)).catch(() => {});
+  }
+  if ((a === "s" && b === "gammaimg") || /^i[ksz]$/.test(a ?? "")) { // تصویرساز گاما: گزینه‌ها؛ پیام متنیِ بعدی توضیح تصویر است
+    if (!gammaEnabled(env)) { await ack("این ابزار فعلاً فعال نیست"); return; }
+    const cur = await getGimg(env, userId);
+    const o = a === "s" ? cur : normGammaImg({ ...cur, ...(a === "ik" ? { kind: b } : a === "is" ? { style: b } : { size: b }) });
+    await env.KV.put(toolStateKey(userId), "gammaimg", { expirationTtl: STATE_TTL });
+    await ack();
+    if (a === "s") return await sendMessage(env, chatId, gimgText(o), gimgKb(o));
+    if (JSON.stringify(o) === JSON.stringify(cur)) return;
+    await env.KV.put(gimgKey(userId), JSON.stringify(o), { expirationTtl: 90 * 86_400 });
+    return await editMessage(env, chatId, mid, gimgText(o), gimgKb(o)).catch(() => {});
   }
   if (a === "s" && b === "search") { // موتور جستجو: پیام متنیِ بعدی پرسش است
     if (!searchToolEnabled(env)) { await ack("این ابزار فعلاً فعال نیست"); return; }
@@ -546,6 +573,35 @@ export async function startGammaFromBot(env: Env, chatId: number, uid: Uid, user
     await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "gamma", src: "bot", uid, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, credit: c.credit, chatId, waitId: wait?.message_id, gamma: { text: t, pages: o.n, lang: o.l, themeId: o.m === "manual" ? o.themeId : undefined, engine: o.e } } });
   } catch (e) {
     console.error("gamma workflow create (bot)", e);
+    await refundToolRun(env, uid, c).catch((er) => console.error("refund tool", er));
+    return await sendMessage(env, chatId, "⚠️ شروع ساخت ناموفق بود؛ دوباره امتحان کن. اعتبارت برگشت.");
+  }
+}
+
+/** پیام متنی در حالت «تصویرساز گاما» = توضیح تصویر */
+export async function startGammaImageFromBot(env: Env, chatId: number, uid: Uid, userId: number, text: string) {
+  if (!env.TOOLS_WORKFLOW || !gammaEnabled(env)) return await sendMessage(env, chatId, "⚠️ این ابزار فعلاً فعال نیست.");
+  const t = text.trim();
+  if (t.length < 3) return await sendMessage(env, chatId, "⚠️ توضیح تصویر را کمی کامل‌تر بنویس.");
+  if (t.length > GAMMA_IMG_PROMPT_MAX) return await sendMessage(env, chatId, `⚠️ متن حداکثر ${toFa(String(GAMMA_IMG_PROMPT_MAX))} نویسه می‌تواند باشد.`);
+  const plat = botPlatform(chatId);
+  if (plat) {
+    const pol = await checkPlatformPolicy(env, plat, t);
+    if (pol.blocked) { await notifyBlockedTopic(env, plat, { id: String(uid) }, t, pol); return await sendMessage(env, chatId, `⚠️ ${BLOCKED_MSG}`); }
+  }
+  const o = await getGimg(env, userId);
+  const c = await chargeGammaImage(env, uid);
+  if (!c.ok) {
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    return await sendMessage(env, chatId, `⚠️ ${esc(c.error)}`);
+  }
+  await env.KV.put(toolStateKey(userId), "gammaimg", { expirationTtl: STATE_TTL }).catch(() => {});
+  const wait: any = await sendMessage(env, chatId, "🖌 در حال ساخت تصویر با گاما… (معمولاً تا یک دقیقه)").catch(() => null);
+  const jobId = `tool-${chatId}-${Date.now()}`;
+  try {
+    await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "gammaimg", src: "bot", uid, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, credit: c.credit, chatId, waitId: wait?.message_id, gimg: { text: t, o } } });
+  } catch (e) {
+    console.error("gamma image workflow create (bot)", e);
     await refundToolRun(env, uid, c).catch((er) => console.error("refund tool", er));
     return await sendMessage(env, chatId, "⚠️ شروع ساخت ناموفق بود؛ دوباره امتحان کن. اعتبارت برگشت.");
   }

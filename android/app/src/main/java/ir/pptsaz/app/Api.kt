@@ -246,6 +246,7 @@ object Api {
         val imgEdit: Boolean = false, val imgPoster: Boolean = false, val posterTextMax: Int = 60, val editPresets: List<Pair<String, String>> = emptyList(), val posters: List<Poster> = emptyList(),
         val pdfEnabled: Boolean = false, val pdfMax: Int = 500, val pdfMaxPages: Int = 400, val pdfPresets: List<Pair<String, String>> = emptyList(),
         val searchEnabled: Boolean = false, val searchMax: Int = 400,
+        val gimgEnabled: Boolean = false, val gimgMax: Int = 2000, val gimgNote: String = "", val gimgKinds: List<Pair<String, String>> = emptyList(), val gimgStyles: List<Pair<String, String>> = emptyList(), val gimgSizes: List<Pair<String, String>> = emptyList(),
         val gammaEnabled: Boolean = false, val gammaMax: Int = 3000, val gammaFreePages: Int = 3, val gammaMaxPages: Int = 10, val gammaHasPlan: Boolean = false, val gammaNote: String = "")
     /** گزینه‌های کاربر: زمان‌بندی، تفکیک گوینده، خلاصه‌ی هوشمند، واژگان تخصصی (با کاما جدا) */
     class SttOpts(val timestamps: Boolean, val speakers: Boolean, val summary: Boolean, val terms: String)
@@ -276,6 +277,8 @@ object Api {
             pdfMaxPages = tool("pdf")?.optInt("maxPages", 400) ?: 400,
             pdfPresets = tool("pdf")?.optJSONArray("presets")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("title") to it.optString("prompt") } } ?: emptyList(),
             searchEnabled = tool("search")?.optBoolean("enabled", false) ?: false, searchMax = tool("search")?.optInt("maxChars", 400) ?: 400,
+            gimgEnabled = tool("gammaimg")?.optBoolean("enabled", false) ?: false, gimgMax = tool("gammaimg")?.optInt("maxChars", 2000) ?: 2000, gimgNote = tool("gammaimg")?.optString("priceNote").orEmpty(),
+            gimgKinds = idTitles(tool("gammaimg"), "kinds"), gimgStyles = idTitles(tool("gammaimg"), "styles"), gimgSizes = idTitles(tool("gammaimg"), "sizes"),
             gammaEnabled = tool("gamma")?.optBoolean("enabled", false) ?: false, gammaMax = tool("gamma")?.optInt("maxChars", 3000) ?: 3000,
             gammaFreePages = tool("gamma")?.optInt("freePages", 3) ?: 3, gammaMaxPages = tool("gamma")?.optInt("maxPages", 10) ?: 10,
             gammaHasPlan = tool("gamma")?.optBoolean("hasPlan", false) ?: false, gammaNote = tool("gamma")?.optString("priceNote").orEmpty())
@@ -499,6 +502,15 @@ object Api {
     /** توضیح ← عکس. سرور در پس‌زمینه کار می‌کند؛ اینجا پیگیری و فایل عکس دریافت می‌شود. */
     suspend fun imgRun(prompt: String, o: ImgOpts): ImgResult =
         awaitImg(call("POST", "/api/tools/img", JSONObject().put("prompt", prompt).put("style", o.style).put("aspect", o.aspect).put("enhance", o.enhance)))
+
+    private fun idTitles(tool: JSONObject?, key: String): List<Pair<String, String>> {
+        val a = tool?.optJSONArray(key) ?: return emptyList()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("id") to it.optString("title") }
+    }
+
+    /** تصویرساز گاما: هر تصویر ۱ اعتبار */
+    suspend fun gammaImageRun(prompt: String, kind: String, style: String, size: String): ImgResult =
+        awaitImg(call("POST", "/api/tools/gamma-image", JSONObject().put("prompt", prompt.trim()).put("kind", kind).put("style", style).put("size", size)))
 
     /** ویرایش عکس (FLUX.2): preset = bg_studio | bg_white | bg_lifestyle | stage_room | custom (با prompt) */
     suspend fun imgEditRun(bytes: ByteArray, mime: String, preset: String, prompt: String): ImgResult =

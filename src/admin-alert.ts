@@ -25,7 +25,7 @@ export async function alertAdmins(env: Env, label: string, opts: { user?: string
   }
 }
 
-const TOOL_LABELS: Record<string, string> = { stt: "ابزار صدا به متن", tts: "ابزار متن به صدا", ocr: "ابزار OCR", img: "ابزار تولید عکس", pdf: "ابزار چت با PDF", search: "ابزار موتور جستجو", send: "ارسال نتیجه‌ی ابزار به چت", gamma: "ابزار پاورپوینت گاما" };
+const TOOL_LABELS: Record<string, string> = { stt: "ابزار صدا به متن", tts: "ابزار متن به صدا", ocr: "ابزار OCR", img: "ابزار تولید عکس", pdf: "ابزار چت با PDF", search: "ابزار موتور جستجو", send: "ارسال نتیجه‌ی ابزار به چت", gamma: "ابزار پاورپوینت گاما", gammaimg: "ابزار تصویرساز گاما" };
 
 /** هر خطای هفت ابزار پولی (صدا به متن، متن به صدا، OCR، تولید/ویرایش عکس، چت با PDF، موتور جستجو، پاورپوینت گاما) بدون محدودیت ۵ دقیقه‌ای برای مدیرها می‌رود. هرگز خطا پرتاب نمی‌کند. */
 export function alertToolError(env: Env, tool: string, opts: { user?: string | number; detail?: string; reason?: unknown } = {}): Promise<void> {

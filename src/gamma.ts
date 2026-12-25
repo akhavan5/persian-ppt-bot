@@ -118,20 +118,39 @@ async function call<T = any>(env: Env, key: string, method: "GET" | "POST" | "DE
 export interface Theme { id: string; name: string; words: string }
 /** شناسه‌ی تمِ انتخابی کاربر (حالت دستی)؛ هر چیز نامعتبر = خودکار */
 export const normThemeId = (x: unknown): string | undefined => typeof x === "string" && /^[A-Za-z0-9_-]{1,56}$/.test(x) ? x : undefined;
-const THEMES_KEY = "gamma:themes:v2";
-/** تم‌های استاندارد Gamma و کلیدواژه‌های رنگ/لحن‌شان؛ ۱۲ ساعت در KV. در خطا فهرست خالی (ساخت متوقف نمی‌شود) */
+const THEMES_KEY = "gamma:themes:v3:"; // + اثر انگشت کلید (تم‌های سفارشی هر حساب جدا هستند)
+/** تم سفارشیِ فارسی: در حساب Gamma تمی با فونت Vazirmatn بساز که در نامش «وزیر» یا vazir باشد؛ برای فارسی خودکار استفاده می‌شود */
+const isVazir = (t: Theme) => /vazir|وزیر/i.test(t.name);
+/** تم‌های استاندارد Gamma به‌علاوه‌ی تم‌های وزیرِ همان حساب؛ ۱ ساعت در KV. در خطا فهرست خالی (ساخت متوقف نمی‌شود) */
 async function themes(env: Env, key: string): Promise<Theme[]> {
   try {
-    const cached = (await env.KV.get(THEMES_KEY, "json")) as Theme[] | null;
+    const cacheKey = THEMES_KEY + (await fingerprint(key));
+    const cached = (await env.KV.get(cacheKey, "json")) as Theme[] | null;
     if (cached?.length) return cached;
-    const r = await call<any>(env, key, "GET", "/themes", { query: { type: "standard", limit: 50 } });
-    const out: Theme[] = (r?.data ?? []).filter((t: any) => typeof t?.id === "string").map((t: any) => ({ id: t.id, name: String(t.name ?? t.id).slice(0, 40), words: [...(t.toneKeywords ?? []), ...(t.colorKeywords ?? [])].join(" ").toLowerCase() }));
-    if (out.length) await env.KV.put(THEMES_KEY, JSON.stringify(out), { expirationTtl: 43_200 });
+    const load = async (type: "standard" | "custom"): Promise<Theme[]> => {
+      const r = await call<any>(env, key, "GET", "/themes", { query: { type, limit: 50 } });
+      return (r?.data ?? []).filter((t: any) => typeof t?.id === "string").map((t: any) => ({ id: t.id, name: String(t.name ?? t.id).slice(0, 40), words: [...(t.toneKeywords ?? []), ...(t.colorKeywords ?? [])].join(" ").toLowerCase() }));
+    };
+    const custom = await load("custom").then((l) => l.filter(isVazir)).catch(() => [] as Theme[]);
+    const out = [...custom, ...(await load("standard"))];
+    if (out.length) await env.KV.put(cacheKey, JSON.stringify(out), { expirationTtl: 3600 });
     return out;
   } catch (e) {
     console.error("gamma themes", e instanceof Error ? e.message.slice(0, 200) : e);
     return [];
   }
+}
+
+/** تم نهایی: انتخاب دستی کاربر (اگر در حساب همین کلید هست)، وگرنه خودکار؛ برای فارسی اول تم‌های وزیر */
+function chooseTheme(list: Theme[], input: { text: string; lang: "fa" | "en"; themeId?: string }): string | undefined {
+  const manual = normThemeId(input.themeId);
+  if (manual && (!list.length || list.some((t) => t.id === manual))) return manual;
+  const vazir = input.lang === "fa" ? list.filter(isVazir) : [];
+  const standard = list.filter((t) => !isVazir(t));
+  if (!vazir.length) return pickTheme(standard, input.text);
+  let h = 0;
+  for (const c of input.text) h = (h * 31 + c.codePointAt(0)!) >>> 0;
+  return pickTheme(vazir, input.text) ?? vazir[h % vazir.length].id;
 }
 
 /** موضوع ← کلیدواژه‌های مناسب؛ اولین دسته‌ای که بخورد، وگرنه دسته‌ی آخر (حرفه‌ای) */
@@ -205,7 +224,7 @@ export async function createGammaDeck(env: Env, input: { text: string; pages: nu
   let r: any, print = "", last: GammaError | undefined;
   for (const i of order) {
     try {
-      const themeId = normThemeId(input.themeId) ?? pickTheme(await themes(env, keys[i]), input.text); // دستی: انتخاب کاربر؛ خودکار: بر اساس موضوع
+      const themeId = chooseTheme(await themes(env, keys[i]), input);
       r = await call<any>(env, keys[i], "POST", genPath(input.engine), { body: { ...request.body, ...(themeId ? { themeId } : {}) } });
       print = prints[i];
       if (cooled[i]) await env.KV.delete(CD_PREFIX + print).catch(() => {});
@@ -233,6 +252,80 @@ function normalize(id: string, r: any): GammaStatus {
 export async function getGeneration(env: Env, key: string, id: string, engine?: GammaEngine): Promise<GammaStatus> {
   return normalize(id, await call(env, await keyOf(env, key), "GET", `${genPath(engine)}/${encodeURIComponent(id)}`));
 }
+// ---------- تصویرساز گاما (POST /images ← GET /images/{id}) ----------
+export const GAMMA_IMG_PROMPT_MAX = 2000;
+export const GAMMA_IMG_DAILY_MAX = 20;
+/** نوع طرح ← دستور انگلیسی که جلوی متن کاربر می‌آید */
+export const GAMMA_IMG_KINDS = {
+  free: { title: "دلخواه", icon: "✨", hint: "" },
+  infographic: { title: "اینفوگرافیک", icon: "📈", hint: "A clear infographic with sections, icons and visual hierarchy." },
+  poster: { title: "پوستر", icon: "🖼", hint: "An eye-catching poster with a strong headline area." },
+  team: { title: "ساختار تیم", icon: "👥", hint: "A team organization chart showing roles and reporting lines." },
+  invite: { title: "دعوت‌نامه", icon: "💌", hint: "An elegant invitation card." },
+  calendar: { title: "تقویم/برنامه", icon: "🗓", hint: "A tidy calendar or schedule layout." },
+  diagram: { title: "دیاگرام", icon: "🔀", hint: "A clean diagram with labeled boxes and arrows." },
+  logo: { title: "لوگو", icon: "💠", hint: "A simple, memorable logo, centered on a plain background." },
+  social: { title: "پست شبکه اجتماعی", icon: "📱", hint: "A bold social media post graphic." },
+} as const;
+export const GAMMA_IMG_STYLES = {
+  illustration: { title: "تصویرسازی", type: "illustration" },
+  photo: { title: "عکس واقعی", type: "photo" },
+  abstract: { title: "انتزاعی", type: "abstract" },
+  scene: { title: "صحنه", type: "scene" },
+} as const;
+export const GAMMA_IMG_SIZES = {
+  square: { title: "مربع (پست)", preset: "social-square" },
+  portrait: { title: "عمودی (پست)", preset: "social-portrait" },
+  story: { title: "استوری", preset: "story" },
+  slide: { title: "اسلاید", preset: "slide" },
+  banner: { title: "بنر", preset: "banner" },
+} as const;
+export type GammaImgKind = keyof typeof GAMMA_IMG_KINDS;
+export type GammaImgStyle = keyof typeof GAMMA_IMG_STYLES;
+export type GammaImgSize = keyof typeof GAMMA_IMG_SIZES;
+export interface GammaImgOpts { kind: GammaImgKind; style: GammaImgStyle; size: GammaImgSize }
+const own = <T extends object>(o: T, k: unknown, d: keyof T): keyof T => (typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k) ? (k as keyof T) : d);
+export const normGammaImg = (x: { kind?: unknown; style?: unknown; size?: unknown } | null | undefined): GammaImgOpts => ({
+  kind: own(GAMMA_IMG_KINDS, x?.kind, "free"), style: own(GAMMA_IMG_STYLES, x?.style, "illustration"), size: own(GAMMA_IMG_SIZES, x?.size, "square"),
+});
+export function gammaImgPrompt(text: string, o: GammaImgOpts): string {
+  const t = text.trim().slice(0, GAMMA_IMG_PROMPT_MAX);
+  const fa = /[\u0600-\u06FF]/.test(t) ? "Any text shown inside the image must be in Persian, spelled exactly as given, right-to-left." : "";
+  return [GAMMA_IMG_KINDS[o.kind].hint, t, fa].filter(Boolean).join("\n");
+}
+
+/** درخواست تصویر؛ همان چرخش کلیدِ ساخت ارائه (فقط خطاهایی که چیزی نساخته‌اند) */
+export async function createGammaImage(env: Env, text: string, o: GammaImgOpts): Promise<{ generationId: string; key: string }> {
+  const keys = gammaKeys(env);
+  if (!keys.length) throw new GammaError("GAMMA_API_KEY تنظیم نشده است", 0, "no_key");
+  const prints = await Promise.all(keys.map(fingerprint));
+  const cooled = await Promise.all(prints.map(async (p) => (await env.KV.get(CD_PREFIX + p).catch(() => null)) !== null));
+  const idx = keys.map((_, i) => i);
+  const body = { prompt: gammaImgPrompt(text, o), type: GAMMA_IMG_STYLES[o.style].type, sizePreset: GAMMA_IMG_SIZES[o.size].preset };
+  let last: GammaError | undefined;
+  for (const i of [...idx.filter((i) => !cooled[i]), ...idx.filter((i) => cooled[i])]) {
+    try {
+      const r = await call<any>(env, keys[i], "POST", "/images", { body });
+      if (cooled[i]) await env.KV.delete(CD_PREFIX + prints[i]).catch(() => {});
+      const id = r?.imageGenerationId ?? r?.generationId ?? r?.id;
+      if (!id) throw new GammaError("پاسخ Gamma شناسه‌ی ساخت ندارد", 502, "bad_response", undefined, r);
+      return { generationId: String(id), key: prints[i] };
+    } catch (e) {
+      if (!failover(e)) throw e;
+      console.error("gamma key skipped", `#${i + 1}/${keys.length}`, e.status, e.message);
+      await env.KV.put(CD_PREFIX + prints[i], String(e.status), { expirationTtl: cooldownFor(e) }).catch(() => {});
+      last = e;
+    }
+  }
+  throw last!;
+}
+
+export async function getGammaImage(env: Env, key: string, id: string): Promise<{ state: GammaStatus["state"]; url?: string; error?: string }> {
+  const r = await call<any>(env, await keyOf(env, key), "GET", `/images/${encodeURIComponent(id)}`);
+  const n = normalize(id, r);
+  return { state: n.state, url: r?.image?.url ?? r?.imageUrl, error: n.error };
+}
+
 // ---------- export ----------
 /** درخواست export بعد از ساخت (وقتی exportAs در ساخت نبوده). سپس getExport را poll کنید. */
 export async function exportGamma(env: Env, key: string, gammaId: string, exportAs: "pptx"): Promise<{ exportId?: string; exportUrl?: string }> {

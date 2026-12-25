@@ -287,6 +287,12 @@ final class Api {
         var pdfPresets: [(title: String, prompt: String)] = []
         var searchEnabled = false
         var searchMax = 400
+        var gimgEnabled = false
+        var gimgMax = 2000
+        var gimgNote = ""
+        var gimgKinds: [(String, String)] = []
+        var gimgStyles: [(String, String)] = []
+        var gimgSizes: [(String, String)] = []
         var gammaEnabled = false
         var gammaMax = 3000
         var gammaFreePages = 3
@@ -342,6 +348,13 @@ final class Api {
         let search = tools.first(where: { $0["id"].str == "search" })
         i.searchEnabled = search?["enabled"].bool ?? false
         if let m = search?["maxChars"].int, m > 0 { i.searchMax = m }
+        let gimg = tools.first(where: { $0["id"].str == "gammaimg" })
+        i.gimgEnabled = gimg?["enabled"].bool ?? false
+        if let m = gimg?["maxChars"].int, m > 0 { i.gimgMax = m }
+        i.gimgNote = gimg?["priceNote"].str ?? ""
+        i.gimgKinds = (gimg?["kinds"].arr ?? []).map { ($0["id"].str, $0["title"].str) }
+        i.gimgStyles = (gimg?["styles"].arr ?? []).map { ($0["id"].str, $0["title"].str) }
+        i.gimgSizes = (gimg?["sizes"].arr ?? []).map { ($0["id"].str, $0["title"].str) }
         let gamma = tools.first(where: { $0["id"].str == "gamma" })
         i.gammaEnabled = gamma?["enabled"].bool ?? false
         if let m = gamma?["maxChars"].int, m > 0 { i.gammaMax = m }
@@ -558,6 +571,12 @@ final class Api {
     func imgRun(_ prompt: String, opts: ImgOpts) async throws -> ImgResult {
         let body = try JSONSerialization.data(withJSONObject: ["prompt": prompt, "style": opts.style, "aspect": opts.aspect, "enhance": opts.enhance])
         return try await awaitImg(try await send("POST", "/api/tools/img", body: body))
+    }
+
+    /// تصویرساز گاما: هر تصویر ۱ اعتبار
+    func gammaImageRun(_ prompt: String, kind: String, style: String, size: String) async throws -> ImgResult {
+        let body = try JSONSerialization.data(withJSONObject: ["prompt": prompt, "kind": kind, "style": style, "size": size])
+        return try await awaitImg(try await send("POST", "/api/tools/gamma-image", body: body))
     }
 
     /// ویرایش عکس (FLUX.2): preset = bg_studio | bg_white | bg_lifestyle | stage_room | custom (با prompt)

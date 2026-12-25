@@ -36,7 +36,7 @@ import {
 import { audioEnabled, beginDeck, fileNameWithSite, launchDeck, posterEnabled, reviewEnabled, runningJob, theoryEnabled, siteHost, siteUrl, slidesLimitMsg } from "./deck-service";
 import { OCR_TYPES } from "./extract";
 import { AUDIO_TYPES, deepgramEnabled } from "./deepgram";
-import { toolsGammaThemes, toolsGammaStart, toolsAudio, toolsDlGet, toolsDlLink, toolsSend, toolsFile, toolsImgEditStart, toolsImgStart, toolsInfo, toolsJob, toolsOcrStart, toolsPdfEnd, toolsPdfStart, toolsSearchStart, toolsStart, toolsTtsStart } from "./tools-web";
+import { toolsGammaImageStart, toolsGammaThemes, toolsGammaStart, toolsAudio, toolsDlGet, toolsDlLink, toolsSend, toolsFile, toolsImgEditStart, toolsImgStart, toolsInfo, toolsJob, toolsOcrStart, toolsPdfEnd, toolsPdfStart, toolsSearchStart, toolsStart, toolsTtsStart } from "./tools-web";
 import { VISION_MAX_IMAGE_BYTES } from "./vision-ocr";
 import { WEB_MAX_FILE, extractFileBytes } from "./tg-file";
 import { webOcrKey, type WebOcrOut } from "./web-ocr-workflow";
@@ -279,6 +279,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === "/api/tools/pdf-end" && method === "POST") return toolsPdfEnd(env, user);
   if (path === "/api/tools/search" && method === "POST") return toolsSearchStart(req, env, user, toolPlat(req));
   if (path === "/api/tools/gamma/themes" && method === "GET") return toolsGammaThemes(env, user);
+  if (path === "/api/tools/gamma-image" && method === "POST") return toolsGammaImageStart(req, env, user, toolPlat(req));
   if (path === "/api/tools/gamma" && method === "POST") return toolsGammaStart(req, env, user, toolPlat(req));
   if (path === "/api/tools/img" && method === "POST") return toolsImgStart(req, env, user, toolPlat(req));
   if (path === "/api/tools/img-edit" && method === "POST") return toolsImgEditStart(req, env, user, url, toolPlat(req));

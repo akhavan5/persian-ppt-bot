@@ -16,7 +16,7 @@ import type { Env } from "./env";
 import { alertToolError } from "./admin-alert";
 import { editMessage, envFor, esc, sendAudio, sendDocument, sendMessage, sendPhoto } from "./telegram";
 import { NonRetryableError } from "cloudflare:workflows";
-import { type GammaEngine, GammaError, PPTX_MIME, createGammaDeck, downloadExport, exportGamma, getExport, getGeneration } from "./gamma";
+import { type GammaEngine, GammaError, PPTX_MIME, createGammaDeck, createGammaImage, getGammaImage, type GammaImgOpts, downloadExport, exportGamma, getExport, getGeneration } from "./gamma";
 import { notifyPlanCreditsOut } from "./plan-notify";
 import { downloadWithRetry, type TgFileRef } from "./tg-file";
 import { withStore } from "./store";
@@ -31,7 +31,7 @@ import { notifyOtherChannels } from "./notify-done";
 
 export interface ToolsParams {
   /** پیش‌فرض stt (برای کارهای قدیمی) */
-  tool?: "stt" | "tts" | "ocr" | "img" | "pdf" | "search" | "gamma";
+  tool?: "stt" | "tts" | "ocr" | "img" | "pdf" | "search" | "gamma" | "gammaimg";
   src: "web" | "bot";
   uid: Uid;
   jobId: string;
@@ -42,7 +42,9 @@ export interface ToolsParams {
   runsLeft: number;
   // gamma
   gamma?: { text: string; pages: number; lang: "fa" | "en"; themeId?: string; engine?: GammaEngine };
-  /** فقط gamma: اعتباری که کم شده تا در شکست برگردد */
+  // gammaimg (خروجی مثل «عکس»: tool="img")
+  gimg?: { text: string; o: GammaImgOpts };
+  /** فقط gamma و gammaimg: اعتباری که کم شده تا در شکست برگردد */
   credit?: { source: CreditSource; day: string };
   // stt
   kind?: SttKind;
@@ -145,7 +147,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     let out: ToolsOut;
     let alerted = false; // خطای پرتاب‌شده همان‌جا اعلام شده؛ شکستِ برگشتی ({ok:false}) در بلوک بعد
     try {
-      out = tool === "gamma" ? await this.runGammaJob(p, step) : await step.do("run", { retries: { limit: 0, delay: "1 second" }, timeout: "12 minutes" }, async (): Promise<ToolsOut> => {
+      out = tool === "gamma" ? await this.runGammaJob(p, step) : tool === "gammaimg" ? await this.runGammaImageJob(p, step) : await step.do("run", { retries: { limit: 0, delay: "1 second" }, timeout: "12 minutes" }, async (): Promise<ToolsOut> => {
         if (tool === "tts") return await this.runTtsJob(p);
         if (tool === "search") return await this.runSearchJob(p);
         if (tool === "img" && p.img?.kind !== "edit") return await this.runImgJob(p);
@@ -168,7 +170,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
       });
     } catch (e) {
       console.error("tools workflow", e instanceof Error ? e.message.slice(0, 300) : e);
-      out = { ok: false, error: tool === "gamma" ? "ساخت پاورپوینت ناموفق بود؛ چند لحظه بعد دوباره امتحان کن." : GENERIC };
+      out = { ok: false, error: tool === "gamma" ? "ساخت پاورپوینت ناموفق بود؛ چند لحظه بعد دوباره امتحان کن." : tool === "gammaimg" ? "ساخت تصویر ناموفق بود؛ چند لحظه بعد دوباره امتحان کن." : GENERIC };
       alerted = true;
       await step.do("alert-admin", () => alertToolError(this.env, tool, { user: String(p.uid), detail: `${tool} ${p.kind ?? p.ocr?.mode ?? p.img?.kind ?? ""} ${p.ext ?? p.ocr?.mime ?? ""}`, reason: e })).catch(() => {});
     }
@@ -247,7 +249,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
       const bytes = (await this.env.FILES.get(toolFileKey(String(p.uid), p.jobId), "arrayBuffer")) as ArrayBuffer | null;
       if (!bytes) return null;
       const ext = /\.(png|jpe?g|webp)$/i.exec(out.file.name)?.[1]?.toLowerCase().replace("jpeg", "jpg") ?? "png";
-      const title = p.img?.kind === "poster" ? short(Object.values(p.img.poster?.values ?? {}).find((v) => v?.trim()) ?? "") || "پوستر" : short(p.img?.text ?? "") || (p.img?.kind === "edit" ? "ویرایش عکس" : "عکس هوش مصنوعی");
+      const title = p.img?.kind === "poster" ? short(Object.values(p.img.poster?.values ?? {}).find((v) => v?.trim()) ?? "") || "پوستر" : short(p.gimg?.text ?? p.img?.text ?? "") || (p.img?.kind === "edit" ? "ویرایش عکس" : "عکس هوش مصنوعی");
       return await put("image", new Uint8Array(bytes), ext, "عکس", title);
     } else if (out.tool === "pdf") {
       const refs = out.pages.length ? `\n\nصفحه‌های مرتبط: ${out.pages.map((n) => n.toLocaleString("fa-IR")).join("، ")}` : "";
@@ -272,11 +274,44 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
   private doneLabel(p: ToolsParams, out: Extract<ToolsOut, { ok: true }>): string {
     if (out.tool === "gamma") return "📊 پاورپوینت گاما";
     if (out.tool === "tts") return "🗣 صدا";
+    if (out.tool === "img" && p.gimg) return "🖌 تصویر گاما";
     if (out.tool === "img") return p.img?.kind === "poster" ? "🖼 پوستر" : p.img?.kind === "edit" ? "✏️ ویرایش عکس" : "🎨 عکس";
     if (out.tool === "pdf") return "📄 پاسخ PDF";
     if (out.tool === "search") return "🔎 نتیجه‌ی جستجو";
     if (out.tool === "ocr") return out.table ? "📊 جدول اکسل" : "📷 متن عکس";
     return p.kind === "meeting" ? "👥 پیاده‌سازی جلسه" : "🎙 متن صدا";
+  }
+
+  /** متن ← تصویر با Gamma. ساخت در گام بدون تکرار؛ انتظار با step.sleep. */
+  private async runGammaImageJob(p: ToolsParams, step: WorkflowStep): Promise<ToolsOut> {
+    if (!p.gimg) return { ok: false, error: GENERIC };
+    const g = p.gimg;
+    const once = { retries: { limit: 0, delay: "1 second" }, timeout: "2 minutes" } as const;
+    try {
+      const made = await step.do("gimg-create", once, async () => await createGammaImage(this.env, g.text, g.o));
+      let url = "";
+      for (let i = 0; i < 120 && !url; i++) {
+        await step.sleep(`gimg-wait-${i}`, "5 seconds");
+        const s = await step.do(`gimg-status-${i}`, { retries: { limit: 2, delay: "5 seconds" }, timeout: "1 minute" }, async () => await getGammaImage(this.env, made.key, made.generationId));
+        if (s.state === "failed") throw new NonRetryableError(s.error ?? "ساخت ناموفق بود");
+        if (s.state === "completed") {
+          if (!s.url) throw new NonRetryableError("Gamma آدرس تصویر را نداد");
+          url = s.url;
+        }
+      }
+      if (!url) throw new Error("مهلت ساخت تصویر Gamma تمام شد");
+      return await step.do("gimg-download", { retries: { limit: 2, delay: "5 seconds" }, timeout: "3 minutes" }, async (): Promise<ToolsOut> => {
+        const bytes = await downloadExport(this.env, url, 10 * 1024 * 1024);
+        const kind = bytes[0] === 0xff && bytes[1] === 0xd8 ? { ext: "jpg", mime: "image/jpeg" } : bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[8] === 0x57 ? { ext: "webp", mime: "image/webp" } : bytes[0] === 0x89 && bytes[1] === 0x50 ? { ext: "png", mime: "image/png" } : null;
+        if (!kind) throw new NonRetryableError("فایل دریافتی از Gamma تصویر نیست");
+        await this.env.FILES.put(toolFileKey(String(p.uid), p.jobId), bytes, { expirationTtl: 3600 });
+        return { ok: true, tool: "img", prompt: g.text, file: { name: `image.${kind.ext}`, mime: kind.mime, bytes: bytes.length }, runsLeft: p.runsLeft, unlimited: p.unlimited };
+      });
+    } catch (e) {
+      console.error("gamma image", e instanceof Error ? e.message.slice(0, 300) : e);
+      await step.do("gimg-alert", () => alertToolError(this.env, "gammaimg", { user: String(p.uid), detail: `${g.o.kind} ${g.o.style} ${g.o.size}`, reason: gammaErr(e) })).catch(() => {});
+      return { ok: false, error: "ساخت تصویر ناموفق بود؛ چند لحظه بعد دوباره امتحان کن.", blocked: true }; // هشدار مدیر همین‌جا رفت
+    }
   }
 
   /** موضوع ← PPTX با Gamma. ساخت در گام بدون تکرار است (تکرار = کردیت Gamma دوباره)؛ انتظار با step.sleep. */
@@ -429,8 +464,8 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
       const bytes = (await this.env.FILES.get(key, "arrayBuffer")) as ArrayBuffer | null;
       if (!bytes) { await edit("⚠️ فایل عکس پیدا نشد؛ دوباره امتحان کن."); return; }
       try {
-        await sendPhoto(env, chatId, new Uint8Array(bytes), out.file.name, "🎨 عکس ساخته‌شده", out.file.mime);
-        await edit(`✅ عکس آماده شد و بالا فرستاده شد.\n\n🧠 پرامپت نهایی: <i>${esc(out.prompt.slice(0, 500))}</i>${note ? `\n\n${note}` : ""}`.slice(0, 4000));
+        await sendPhoto(env, chatId, new Uint8Array(bytes), out.file.name, p.gimg ? "🖌 تصویر گاما" : "🎨 عکس ساخته‌شده", out.file.mime);
+        await edit(p.gimg ? "✅ تصویر آماده شد و بالا فرستاده شد." : `✅ عکس آماده شد و بالا فرستاده شد.\n\n🧠 پرامپت نهایی: <i>${esc(out.prompt.slice(0, 500))}</i>${note ? `\n\n${note}` : ""}`.slice(0, 4000));
       } catch (e) {
         console.error("img send", e instanceof Error ? e.message.slice(0, 200) : e);
         await edit("⚠️ ارسال عکس در این پیام‌رسان ممکن نشد؛ از «اپ» یا سایت استفاده کن.");
