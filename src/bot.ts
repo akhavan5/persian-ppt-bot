@@ -27,6 +27,7 @@ import { isRubikaId } from "./rubika-format";
 import { toEn, toFa } from "./util";
 import { modelList } from "./llm";
 import { PLANS } from "./payment";
+import { priceFa } from "./price";
 import { inviteBody, inviteLinkFor, inviteMarkup } from "./invite-msg";
 import { BUY_SITE_NOTE, audioEnabled, beginDeck, buyKbFor, fileNameWithSite, launchDeck, miniappUrl, posterEnabled, reviewEnabled, runningJob, theoryEnabled, siteLoginUrl, slidesLimitMsg } from "./deck-service";
 import { ensureUid, resolveUid } from "./link";
@@ -217,11 +218,10 @@ function pendingView(env: Env, p: Pending, s: Settings, caps: Caps) {
   return { text, ...kb(opts) };
 }
 
-/** فهرست پلن‌ها برای /credit: رایگان + پلاس/پرو با قیمت (هزار تومان)، اعتبار، سقف اسلاید و تصویر؛ پلن فعلی با ✅ */
+/** فهرست پلن‌ها برای /credit: رایگان + پلاس/پرو با قیمت (تومان)، اعتبار، سقف اسلاید و تصویر؛ پلن فعلی با ✅ */
 function plansText(curId?: string): string {
   const free = `${!curId ? "✅ " : "▫️ "}<b>رایگان</b> — روزی ${toFa(String(DAILY_FREE_CREDITS))} ارائه • تا ${toFa(String(FREE_MAX_SLIDES))} اسلاید • ${toFa(String(FREE_MAX_IMAGES))} تصویر • حالت «عادی» • با واترمارک`;
-  const faK = (n: number) => toFa(n.toLocaleString("en-US")).replace(/,/g, "٬");
-  const rows = PLANS.map((p) => `${curId === p.id ? "✅ " : "▫️ "}<b>${p.name}</b> — <s>${faK(p.oldPrice)}</s> ⟵ <b>${faK(p.price)}</b> هزار تومان 🔥 ${toFa(String(p.off))}٪ تخفیف • ${toFa(String(p.credits))} ارائه • تا ${toFa(String(p.maxSlides))} اسلاید • تا ${toFa(String(p.maxImages))} تصویر • همه‌ی حالت‌ها • بدون واترمارک`);
+  const rows = PLANS.map((p) => `${curId === p.id ? "✅ " : "▫️ "}<b>${p.name}</b> — <s>${priceFa(p.oldPrice)}</s> ⟵ <b>${priceFa(p.price)}</b> تومان 🔥 ${toFa(String(p.off))}٪ تخفیف • ${toFa(String(p.credits))} ارائه • تا ${toFa(String(p.maxSlides))} اسلاید • تا ${toFa(String(p.maxImages))} تصویر • همه‌ی حالت‌ها • بدون واترمارک`);
   return [free, ...rows].join("\n");
 }
 

@@ -30,6 +30,7 @@ import { faDate, firstName, render } from "./plan-notify";
 import { buyKbFor, miniappUrl } from "./deck-service";
 import { extraButtons } from "./extras";
 import { PLANS } from "./payment";
+import { priceFa } from "./price";
 import { AD_REWARD_CREDITS, AD_REWARD_EVERY, CONTACT_CREDITS, CONTACT_REWARD_NOTE, DAILY_FREE_CREDITS, FREE_MAX_IMAGES, FREE_MAX_SLIDES } from "./settings";
 import { botUsername, inviteBody, inviteLinkFor, inviteMarkup, invitePlatform, webInviteLink } from "./invite-msg";
 import type { RefId } from "./settings";
@@ -323,14 +324,14 @@ ORDER BY x.k LIMIT ?3`,
       if (!p) return null;
       plan = p.name; price = p.price; oldPrice = p.oldPrice; off = p.off; credits = p.credits; slides = p.maxSlides;
     } catch { return null; }
-    const price_fa = toFa(price.toLocaleString("en-US")).replace(/,/g, "٬");
-    const old_fa = toFa(oldPrice.toLocaleString("en-US")).replace(/,/g, "٬");
+    const price_fa = priceFa(price);
+    const old_fa = priceFa(oldPrice);
     return {
       tag: "payment-recovery",
       tg: [
         `🛒 <b>پرداخت پلن ${tgEsc(plan)} کامل نشد</b>`,
         "",
-        `اگر در درگاه مشکلی پیش آمد یا وقت نشد، می‌توانی همین حالا دوباره امتحان کنی: پلن ${tgEsc(plan)} <s>${old_fa}</s> ⟵ ${price_fa} هزار تومان 🔥 (${toFa(String(off))}٪ تخفیف)، ${toFa(String(credits))} ارائه در ماه و تا ${toFa(String(slides))} اسلاید.`,
+        `اگر در درگاه مشکلی پیش آمد یا وقت نشد، می‌توانی همین حالا دوباره امتحان کنی: پلن ${tgEsc(plan)} <s>${old_fa}</s> ⟵ ${price_fa} تومان 🔥 (${toFa(String(off))}٪ تخفیف)، ${toFa(String(credits))} ارائه در ماه و تا ${toFa(String(slides))} اسلاید.`,
         "",
         "اگر پولی از حسابت کم شده ولی پلن فعال نشده، به پشتیبانی پیام بده تا همان لحظه بررسی کنیم.",
       ].join("\n"),
@@ -340,7 +341,7 @@ ORDER BY x.k LIMIT ?3`,
         m: {
           href: utm(c.env, "pay", "/?buy=1"), head: "پرداختت کامل نشد 🛒", sub: `${firstName(k.name)}، پلن ${plan} هنوز فعال نشده است.`,
           paras: ["اگر در درگاه مشکلی پیش آمد یا وقت نشد، می‌توانی همین حالا دوباره امتحان کنی.", "اگر پولی از حسابت کم شده ولی پلن فعال نشده، همین ایمیل را پاسخ بده تا همان لحظه بررسی کنیم."],
-          rows: [["پلن", `پلن ${plan}`], ["قیمت", `${price_fa} هزار تومان (به‌جای ${old_fa}؛ ${toFa(String(off))}٪ تخفیف)`], ["اعتبار ماهانه", `${toFa(String(credits))} ارائه`]],
+          rows: [["پلن", `پلن ${plan}`], ["قیمت", `${price_fa} تومان (به‌جای ${old_fa}؛ ${toFa(String(off))}٪ تخفیف)`], ["اعتبار ماهانه", `${toFa(String(credits))} ارائه`]],
           cta: "ادامه‌ی خرید ←", color: "#2563eb", foot: "این یادآوری فقط یک‌بار برای هر تلاش پرداخت فرستاده می‌شود.", preview: `پرداخت پلن ${plan} کامل نشد؛ همین حالا دوباره امتحان کن.`,
         },
       },

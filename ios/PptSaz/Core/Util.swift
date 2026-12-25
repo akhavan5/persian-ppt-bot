@@ -163,3 +163,17 @@ enum Haptic {
     static func light() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
     static func select() { UISelectionFeedbackGenerator().selectionChanged() }
 }
+
+extension Int {
+    /// قیمت پلن (ورودی: هزار تومان)؛ از ۱۰۰۰ به بالا میلیون: 2490 ⇒ ۲٫۴۹
+    var priceFa: String {
+        var s = String(self)
+        if self >= 1000 {
+            var frac = String(String(1000 + self % 1000).dropFirst())
+            while frac.hasSuffix("0") { frac.removeLast() }
+            s = String(self / 1000) + (frac.isEmpty ? "" : "٫" + frac)
+        }
+        return Fa.digits(s)
+    }
+    var priceUnit: String { self >= 1000 ? "میلیون" : "هزار" }
+}

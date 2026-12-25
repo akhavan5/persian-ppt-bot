@@ -435,6 +435,7 @@ addEventListener("error", (e) => { const m = document.querySelector("#bootMsg");
 addEventListener("unhandledrejection", (e) => { const m = document.querySelector("#bootMsg"); if (m) m.textContent = "خطا: " + ((e.reason && e.reason.message) || e.reason); });
 const $ = (s) => document.querySelector(s);
 const fa = (n) => String(n).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
+const priceFa = (k) => fa(String(k >= 1000 ? k / 1000 : k)).replace(".", "٫"), priceUnit = (k) => (k >= 1000 ? "میلیون" : "هزار");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // پولینگ تطبیقی: هر پرسش وضعیت یک فراخوانی Worker (و یک خواندن KV) است و پلن رایگان روزانه ۱۰۰ هزار دارد.
 // هرچه کار طولانی‌تر شود فاصله بیشتر می‌شود (تا ۴ برابر) و وقتی تب پنهان است ۳ برابر کندتر می‌پرسد.
@@ -1927,7 +1928,7 @@ function plansTable() {
       h("thead", {}, h("tr", {}, ...["پلن", "قیمت", "اعتبار", "اسلاید", "تصویر"].map((x) => h("th", { scope: "col" }, x)))),
       h("tbody", {},
         row(!me.plan, "رایگان", "۰", freeCredit, fa(cfg.freeMaxSlides), fa(cfg.freeMaxImages)),
-        ...plans.map((p) => row(me.plan && me.plan.id === p.id, (me.plan && me.plan.id === p.id ? "✓ " : "") + p.name, h("span", {}, p.oldPrice ? h("span", { class: "pold" }, fa(p.oldPrice.toLocaleString("en-US")).replace(/,/g, "٬")) : null, `${fa(p.price.toLocaleString("en-US")).replace(/,/g, "٬")} هزار ت`, p.off ? h("span", { class: "poff" }, `${fa(p.off)}٪ تخفیف`) : null), `${fa(p.credits)} ارائه`, `تا ${fa(p.maxSlides)}`, `تا ${fa(p.maxImages)}`)))),
+        ...plans.map((p) => row(me.plan && me.plan.id === p.id, (me.plan && me.plan.id === p.id ? "✓ " : "") + p.name, h("span", {}, p.oldPrice ? h("span", { class: "pold" }, priceFa(p.oldPrice)) : null, `${priceFa(p.price)} ${priceUnit(p.price)} ت`, p.off ? h("span", { class: "poff" }, `${fa(p.off)}٪ تخفیف`) : null), `${fa(p.credits)} ارائه`, `تا ${fa(p.maxSlides)}`, `تا ${fa(p.maxImages)}`)))),
     h("div", { class: "muted", style: "margin-top:6px" }, `قیمت‌ها ماهانه (${fa((plans[0] && plans[0].days) || 30)} روزه) و به تومان است؛ پرداخت در سایت و با ورود خودکار انجام می‌شود. فایل‌های پلاس و پرو بدون واترمارک‌اند.`));
 }
 const plansModal = $("#plansModal");

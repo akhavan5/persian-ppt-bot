@@ -248,3 +248,10 @@ fun Int.fa(): String = toString().map { if (it in '0'..'9') '۰' + (it - '0') el
 
 /** عدد با جداکننده‌ی هزارگان و ارقام فارسی (مثلاً ۱٬۱۴۰). */
 fun Int.faGrouped(): String = toString().reversed().chunked(3).joinToString("٬").reversed().map { if (it in '0'..'9') '۰' + (it - '0') else it }.joinToString("")
+
+/** قیمت پلن (ورودی: هزار تومان)؛ از ۱۰۰۰ به بالا میلیون: 2490 ⇒ ۲٫۴۹ */
+fun Int.priceFa(): String {
+    val n = if (this >= 1000) "${this / 1000}.${(this % 1000).toString().padStart(3, '0')}".trimEnd('0').trimEnd('.') else toString()
+    return n.map { if (it in '0'..'9') '۰' + (it - '0') else if (it == '.') '٫' else it }.joinToString("")
+}
+fun Int.priceUnit(): String = if (this >= 1000) "میلیون" else "هزار"

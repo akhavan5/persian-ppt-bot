@@ -824,8 +824,8 @@ address{font-style:normal}
     <div class="sec-head"><h2 id="ph">تعرفه‌ها</h2><p class="muted">با ثبت‌نام ۱ ارائه‌ی رایگان هدیه می‌گیری و وقتی اعتبارت تمام شود هر روز ۱ اعتبار رایگان دیگر؛ مدل‌های رایگان برای همه‌اند و مدل‌های ویژه فقط برای دارندگان پلن؛ برای اعتبار بیشتر، اسلاید بیشتر در هر ارائه و دسترسی به مدل‌های ویژه، یکی از پلن‌های ماهانه را بگیر.</p></div>
     <div class="grid3">
       <div class="card price"><h3>رایگان</h3><div class="big">۰ <small>تومان</small></div><ul><li>۱ ارائه‌ی رایگان هدیه‌ی ثبت‌نام</li><li>۱ اعتبار رایگان در روز، وقتی اعتبارت تمام شود</li><li>تا ۶ اسلاید در هر ارائه</li><li>۱ تصویر در هر ارائه</li><li>حالت ساخت «عادی»</li><li>مدل‌های رایگان هوش مصنوعی</li><li>با واترمارک کوچک سایت</li></ul><button class="btn ghost block" type="button" data-auth="register">ثبت‌نام رایگان</button></div>
-      <div class="card price"><h3>👑 پلاس</h3><div class="big pricebox"><div><span class="old">۳٬۴۸۶ هزار</span><span class="off">۲۹٪ تخفیف</span></div><div class="now">۲٬۴۹۰ هزار <small>تومان / ماه</small></div></div><div data-snp="plus"></div><ul><li>۵ اعتبار ماهانه</li><li>تا ۲۰ اسلاید در هر ارائه</li><li>تا ۴ تصویر در هر ارائه</li><li>حالت‌های دانشجویی، کسب‌وکار، معلم و دفاع پایان‌نامه</li><li>دسترسی به مدل‌های ویژه‌ی هوش مصنوعی</li><li>بدون واترمارک</li></ul><button class="btn ghost block" type="button" data-plan="plus">خرید پلن پلاس</button></div>
-      <div class="card price hot"><span class="ribbon">به‌صرفه‌ترین</span><h3>👑 پرو</h3><div class="big pricebox"><div><span class="old">۶٬۶۳۶ هزار</span><span class="off">۲۹٪ تخفیف</span></div><div class="now">۴٬۷۴۰ هزار <small>تومان / ماه</small></div></div><div data-snp="pro"></div><ul><li>۱۱ اعتبار ماهانه</li><li>تا ۳۵ اسلاید در هر ارائه</li><li>تا ۷ تصویر در هر ارائه</li><li>حالت‌های دانشجویی، کسب‌وکار، معلم و دفاع پایان‌نامه</li><li>دسترسی به مدل‌های ویژه‌ی هوش مصنوعی</li><li>بدون واترمارک</li></ul><button class="btn block" type="button" data-plan="pro">خرید پلن پرو</button></div>
+      <div class="card price"><h3>👑 پلاس</h3><div class="big pricebox"><div><span class="old">۳٫۴۸۶ میلیون</span><span class="off">۲۹٪ تخفیف</span></div><div class="now">۲٫۴۹ میلیون <small>تومان / ماه</small></div></div><div data-snp="plus"></div><ul><li>۵ اعتبار ماهانه</li><li>تا ۲۰ اسلاید در هر ارائه</li><li>تا ۴ تصویر در هر ارائه</li><li>حالت‌های دانشجویی، کسب‌وکار، معلم و دفاع پایان‌نامه</li><li>دسترسی به مدل‌های ویژه‌ی هوش مصنوعی</li><li>بدون واترمارک</li></ul><button class="btn ghost block" type="button" data-plan="plus">خرید پلن پلاس</button></div>
+      <div class="card price hot"><span class="ribbon">به‌صرفه‌ترین</span><h3>👑 پرو</h3><div class="big pricebox"><div><span class="old">۶٫۶۳۶ میلیون</span><span class="off">۲۹٪ تخفیف</span></div><div class="now">۴٫۷۴ میلیون <small>تومان / ماه</small></div></div><div data-snp="pro"></div><ul><li>۱۱ اعتبار ماهانه</li><li>تا ۳۵ اسلاید در هر ارائه</li><li>تا ۷ تصویر در هر ارائه</li><li>حالت‌های دانشجویی، کسب‌وکار، معلم و دفاع پایان‌نامه</li><li>دسترسی به مدل‌های ویژه‌ی هوش مصنوعی</li><li>بدون واترمارک</li></ul><button class="btn block" type="button" data-plan="pro">خرید پلن پرو</button></div>
     </div>
     <img class="dp-banner" src="/digipay-banner.png" width="1284" height="274" alt="با دیجی‌پی قسطی خرید کن؛ خریدت را دیجی‌پی حساب می‌کند" loading="lazy" decoding="async">
   </section>
@@ -1029,6 +1029,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // هرچه کار طولانی‌تر شود فاصله بیشتر می‌شود (تا ۴ برابر) و وقتی تب پنهان است ۳ برابر کندتر می‌پرسد.
 const pollSleep = (base, i) => sleep(Math.min(base * (1 + Math.floor((i || 0) / 8) * 0.5), base * 4) * (document.hidden ? 3 : 1));
 const fa = (n) => String(n).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
+const priceFa = (k) => fa(String(k >= 1000 ? k / 1000 : k)).replace(".", "٫"), priceUnit = (k) => (k >= 1000 ? "میلیون" : "هزار");
 const show = (el, on) => { el.hidden = !on; };
 function h(tag, props = {}, ...kids) { // ساخت DOM امن (بدون innerHTML برای متن کاربر/مدل)
   const el = document.createElement(tag);
@@ -1698,8 +1699,8 @@ function renderBuy() {
       best ? h("span", { class: "ribbon" }, "به‌صرفه‌ترین") : null,
       h("h3", {}, `👑 پلن ${p.name}`),
       h("div", { class: "pp pricebox" },
-        p.oldPrice ? h("div", {}, h("span", { class: "old" }, fa(p.oldPrice.toLocaleString("en-US")).replace(/,/g, "٬") + " هزار"), p.off ? h("span", { class: "off" }, fa(p.off) + "٪ تخفیف") : null) : null,
-        h("div", { class: "now" }, fa(p.price.toLocaleString("en-US")).replace(/,/g, "٬"), h("small", {}, " هزار تومان / ماه"))),
+        p.oldPrice ? h("div", {}, h("span", { class: "old" }, priceFa(p.oldPrice) + " " + priceUnit(p.oldPrice)), p.off ? h("span", { class: "off" }, fa(p.off) + "٪ تخفیف") : null) : null,
+        h("div", { class: "now" }, priceFa(p.price), h("small", {}, " " + priceUnit(p.price) + " تومان / ماه"))),
       snpBox(p),
       h("ul", {}, h("li", {}, `${fa(p.credits)} اعتبار ماهانه`), h("li", {}, `تا ${fa(p.maxSlides)} اسلاید در هر ارائه`), h("li", {}, `تا ${fa(p.maxImages)} تصویر در هر ارائه`), h("li", {}, "حالت‌های دانشجویی، کسب‌وکار، معلم و دفاع پایان‌نامه")),
       h("button", { class: "btn block" + (best ? "" : " ghost"), type: "button", ...(payGw === "snapppay" && !snpOk(p.id) ? { disabled: "" } : {}), onclick: (ev) => buyPlan(p.id, ev.currentTarget) }, mine ? `تمدید ${fa(p.days)} روزه` : `خرید پلن ${p.name}`));
@@ -1905,8 +1906,8 @@ function handleTgBuy() {
       best ? h("span", { class: "ribbon" }, "به‌صرفه‌ترین") : null,
       h("h3", {}, `👑 پلن ${p.name}`),
       h("div", { class: "pp pricebox" },
-        p.oldPrice ? h("div", {}, h("span", { class: "old" }, fa(p.oldPrice.toLocaleString("en-US")).replace(/,/g, "٬") + " هزار"), p.off ? h("span", { class: "off" }, fa(p.off) + "٪ تخفیف") : null) : null,
-        h("div", { class: "now" }, fa(p.price.toLocaleString("en-US")).replace(/,/g, "٬"), h("small", {}, " هزار تومان / ماه"))),
+        p.oldPrice ? h("div", {}, h("span", { class: "old" }, priceFa(p.oldPrice) + " " + priceUnit(p.oldPrice)), p.off ? h("span", { class: "off" }, fa(p.off) + "٪ تخفیف") : null) : null,
+        h("div", { class: "now" }, priceFa(p.price), h("small", {}, " " + priceUnit(p.price) + " تومان / ماه"))),
       h("ul", {}, h("li", {}, `${fa(p.credits)} اعتبار ماهانه`), h("li", {}, `تا ${fa(p.maxSlides)} اسلاید در هر ارائه`), h("li", {}, `تا ${fa(p.maxImages)} تصویر در هر ارائه`), h("li", {}, "حالت‌های دانشجویی، کسب‌وکار، معلم و دفاع پایان‌نامه")),
       h("button", { class: "btn block" + (best ? "" : " ghost"), type: "button", onclick: (ev) => tgPay(p.id, ev.currentTarget) }, `خرید پلن ${p.name}`));
   }));

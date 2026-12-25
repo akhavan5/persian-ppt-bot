@@ -185,15 +185,15 @@ struct AccountView: View {
                                             .foregroundColor(.white)
                                             .clipShape(Capsule())
                                     }
-                                    Text(p.oldPrice.faGrouped)
+                                    Text("\(p.oldPrice.priceFa) \(p.oldPrice.priceUnit)")
                                         .font(.subheadline)
                                         .strikethrough(true, color: .red)
                                         .foregroundColor(.secondary)
                                 }
                             }
                             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                Text(p.price.faGrouped).font(.title2.bold()).foregroundStyle(Theme.gradient)
-                                Text("هزار تومان / ماه").font(.caption).foregroundColor(.secondary)
+                                Text(p.price.priceFa).font(.title2.bold()).foregroundStyle(Theme.gradient)
+                                Text("\(p.price.priceUnit) تومان / ماه").font(.caption).foregroundColor(.secondary)
                             }
                         }
                     }

@@ -1537,14 +1537,14 @@ fun AccountTab(st: UiState, me: Me, vm: AppViewModel) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             if (p.off > 0) Pill(p.off.fa() + "٪ تخفیف", Color(0xFFEF4444), Color.White)
                                             Text(
-                                                p.oldPrice.faGrouped(),
+                                                p.oldPrice.priceFa() + " " + p.oldPrice.priceUnit(),
                                                 style = MaterialTheme.typography.bodyMedium.copy(textDecoration = TextDecoration.LineThrough),
                                                 color = cs.onSurfaceVariant.copy(alpha = 0.75f),
                                             )
                                         }
                                     }
-                                    Text(p.price.faGrouped(), style = MaterialTheme.typography.headlineSmall, color = cs.primary)
-                                    Text("هزار تومان", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                                    Text(p.price.priceFa(), style = MaterialTheme.typography.headlineSmall, color = cs.primary)
+                                    Text(p.price.priceUnit() + " تومان", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                                 }
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

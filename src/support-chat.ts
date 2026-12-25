@@ -26,6 +26,7 @@ import {
 import { contactRewardInfo, isEitaaAccount } from "./profile";
 import { referralState } from "./referral";
 import { PLANS } from "./payment";
+import { priceFa } from "./price";
 import { MODES, THEMES, TONES } from "./themes";
 import { PAGES } from "./landing-data";
 import { POSTS } from "./blog-data";
@@ -193,12 +194,12 @@ const FREE_ONCE = SIGNUP_CREDITS + CONTACT_CREDITS * 2 + Math.floor(REF_MAX / RE
 function knowledge(env: Env): string {
   const site = (env.SITE_URL || "https://pptsaz.ir").replace(/\/+$/, "");
   const plans = PLANS.map((p) =>
-    `- پلن ${p.name}: ${toFa(p.price.toLocaleString("en-US")).replace(/,/g, "٬")} هزار تومان (قیمت خط‌خورده‌ی ${toFa(p.oldPrice.toLocaleString("en-US")).replace(/,/g, "٬")} هزار تومان، ${toFa(String(p.off))}٪ تخفیف)، ${toFa(p.credits)} اعتبار (هر اعتبار = یک ارائه) برای ${toFa(p.days)} روز، تا ${toFa(p.maxSlides)} اسلاید و ${toFa(p.maxImages)} تصویر در هر ارائه، دسترسی به حالت‌های ساخت دانشجویی/کسب‌وکار/معلم/دفاع پایان‌نامه و مدل‌های ویژه، فایل بدون واترمارک`).join("\n");
+    `- پلن ${p.name}: ${priceFa(p.price)} تومان (قیمت خط‌خورده‌ی ${priceFa(p.oldPrice)} تومان، ${toFa(String(p.off))}٪ تخفیف)، ${toFa(p.credits)} اعتبار (هر اعتبار = یک ارائه) برای ${toFa(p.days)} روز، تا ${toFa(p.maxSlides)} اسلاید و ${toFa(p.maxImages)} تصویر در هر ارائه، دسترسی به حالت‌های ساخت دانشجویی/کسب‌وکار/معلم/دفاع پایان‌نامه و مدل‌های ویژه، فایل بدون واترمارک`).join("\n");
   const usd = 300_000; // نرخ ثابت هر دلار به تومان برای مقایسه‌ی قیمت
   const mil = (d: number) => toFa(String(Math.round((usd * d) / 100_000) / 10)).replace(/\.0$/, "").replace(".", "٫"); // دلار → میلیون تومان (یک رقم اعشار)
   const usdLine = usd > 1000
     ? `- نرخ دلار برای تبدیل (تقریبی و ثابت): هر دلار حدود ${toFa(String(usd / 1000))} هزار تومان؛ پس ۲۰ دلار حدود ${mil(20)} میلیون تومان و ۱۲ دلار حدود ${mil(12)} میلیون تومان می‌شود. مبلغ‌های دلاری را همیشه به «میلیون تومان» بگو (نه هزار تومان) و قیمت پلن‌های ما را کنار همین عددها بگذار و نشان بده چقدر کمتر است.`
-    : "- نرخ دلار در دسترس نیست: عدد تومانیِ دلار یا تبدیل قیمت را نگو و فقط بگو آن‌ها دلاری‌اند و با رشد دلار گران‌تر می‌شوند؛ قیمت پلن‌های ما را به‌صورت «هزار تومان» و ثابت و کم نشان بده.";
+    : "- نرخ دلار در دسترس نیست: عدد تومانیِ دلار یا تبدیل قیمت را نگو و فقط بگو آن‌ها دلاری‌اند و با رشد دلار گران‌تر می‌شوند؛ قیمت پلن‌های ما را به‌صورت «میلیون تومان» و ثابت و کم نشان بده.";
   const themes = Object.values(THEMES).map((t) => t.name).join("، ");
   const tones = Object.values(TONES).join("، ");
   const modes = Object.values(MODES).map((m) => `${m.name} (${m.hint}؛ ${m.minSlides ? `حداقل ${toFa(m.minSlides)} اسلاید و فقط برای دارندگان پلن پلاس/پرو` : "برای همه"})`).join("؛ ");
