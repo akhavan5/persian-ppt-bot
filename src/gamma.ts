@@ -114,25 +114,29 @@ async function call<T = any>(env: Env, key: string, method: "GET" | "POST" | "DE
   return json as T;
 }
 
-// ---------- تمپلیت: Gamma خودش بر اساس موضوع انتخاب نمی‌کند (بدون themeId تم پیش‌فرض حساب است)، پس ما می‌فرستیم ----------
-export interface Theme { id: string; name: string; words: string }
-/** شناسه‌ی تمِ انتخابی کاربر (حالت دستی)؛ هر چیز نامعتبر = خودکار */
+// ---------- تمپلیت: فقط انتخاب خود کاربر. API گاما تمپلیت را از روی موضوع انتخاب نمی‌کند (بدون themeId تم پیش‌فرض حساب اعمال می‌شود) ----------
+export interface Theme { id: string; name: string; group?: number }
+/** دسته‌ی ظاهری تم از روی کلیدواژه‌های خود Gamma (فقط برای مرتب‌کردن و نشان‌دادن فهرست): ۰ تیره، ۱ رنگی، ۲ روشن و ساده */
+const GROUP_ICONS = ["🌙", "🎨", "☀️"];
+const themeGroup = (colors: string[], tones: string[]): number => {
+  const has = (l: string[], re: RegExp) => l.some((w) => re.test(String(w).toLowerCase()));
+  if (has(colors, /^(dark|black|navy|charcoal)$/)) return 0;
+  return has(colors, /^(vibrant|colorful|bright|gradient|neon)$/) || has(tones, /^(playful|fun|bold|energetic)$/) ? 1 : 2;
+};
+/** شناسه‌ی تمِ انتخابی کاربر؛ هر چیز نامعتبر = بدون انتخاب */
 export const normThemeId = (x: unknown): string | undefined => typeof x === "string" && /^[A-Za-z0-9_-]{1,56}$/.test(x) ? x : undefined;
-const THEMES_KEY = "gamma:themes:v3:"; // + اثر انگشت کلید (تم‌های سفارشی هر حساب جدا هستند)
-/** تم سفارشیِ فارسی: در حساب Gamma تمی با فونت Vazirmatn بساز که در نامش «وزیر» یا vazir باشد؛ برای فارسی خودکار استفاده می‌شود */
-const isVazir = (t: Theme) => /vazir|وزیر/i.test(t.name);
-/** تم‌های استاندارد Gamma به‌علاوه‌ی تم‌های وزیرِ همان حساب؛ ۱ ساعت در KV. در خطا فهرست خالی (ساخت متوقف نمی‌شود) */
+const THEMES_KEY = "gamma:themes:v5:"; // + اثر انگشت کلید (تم‌های سفارشی هر حساب جدا هستند)
+/** تم‌های استاندارد Gamma؛ ۱ ساعت در KV. در خطا فهرست خالی (ساخت متوقف نمی‌شود) */
 async function themes(env: Env, key: string): Promise<Theme[]> {
   try {
     const cacheKey = THEMES_KEY + (await fingerprint(key));
     const cached = (await env.KV.get(cacheKey, "json")) as Theme[] | null;
     if (cached?.length) return cached;
-    const load = async (type: "standard" | "custom"): Promise<Theme[]> => {
+    const load = async (type: "standard"): Promise<Theme[]> => {
       const r = await call<any>(env, key, "GET", "/themes", { query: { type, limit: 50 } });
-      return (r?.data ?? []).filter((t: any) => typeof t?.id === "string").map((t: any) => ({ id: t.id, name: String(t.name ?? t.id).slice(0, 40), words: [...(t.toneKeywords ?? []), ...(t.colorKeywords ?? [])].join(" ").toLowerCase() }));
+      return (r?.data ?? []).filter((t: any) => typeof t?.id === "string").map((t: any) => ({ id: t.id, name: String(t.name ?? t.id).slice(0, 40), group: themeGroup(t.colorKeywords ?? [], t.toneKeywords ?? []) }));
     };
-    const custom = await load("custom").then((l) => l.filter(isVazir)).catch(() => [] as Theme[]);
-    const out = [...custom, ...(await load("standard"))];
+    const out = await load("standard");
     if (out.length) await env.KV.put(cacheKey, JSON.stringify(out), { expirationTtl: 3600 });
     return out;
   } catch (e) {
@@ -141,43 +145,19 @@ async function themes(env: Env, key: string): Promise<Theme[]> {
   }
 }
 
-/** تم نهایی: انتخاب دستی کاربر (اگر در حساب همین کلید هست)، وگرنه خودکار؛ برای فارسی اول تم‌های وزیر */
-function chooseTheme(list: Theme[], input: { text: string; lang: "fa" | "en"; themeId?: string }): string | undefined {
-  const manual = normThemeId(input.themeId);
-  if (manual && (!list.length || list.some((t) => t.id === manual))) return manual;
-  const vazir = input.lang === "fa" ? list.filter(isVazir) : [];
-  const standard = list.filter((t) => !isVazir(t));
-  if (!vazir.length) return pickTheme(standard, input.text);
-  let h = 0;
-  for (const c of input.text) h = (h * 31 + c.codePointAt(0)!) >>> 0;
-  return pickTheme(vazir, input.text) ?? vazir[h % vazir.length].id;
+/** تم نهایی: فقط انتخاب کاربر (اگر در حساب همین کلید هست)؛ وگرنه undefined = پیش‌فرض Gamma */
+function chooseTheme(list: Theme[], themeId?: string): string | undefined {
+  const manual = normThemeId(themeId);
+  return manual && (!list.length || list.some((t) => t.id === manual)) ? manual : undefined;
 }
 
-/** موضوع ← کلیدواژه‌های مناسب؛ اولین دسته‌ای که بخورد، وگرنه دسته‌ی آخر (حرفه‌ای) */
-const TOPIC_STYLES: [RegExp, string[]][] = [
-  [/کودک|دبستان|بازی کودک|مهدکودک|kids|children/i, ["playful", "fun", "bright", "colorful"]],
-  [/محیط.?زیست|طبیعت|کشاورز|گیاه|انرژی|environment|nature|energy|agricultur/i, ["green", "natural", "earthy", "organic"]],
-  [/پزشک|سلامت|بیمار|دارو|پرستار|روان.?شناس|سلامت روان|health|medic|psycholog/i, ["clean", "calm", "light", "blue"]],
-  [/هوش مصنوعی|فناوری|برنامه.?نویس|نرم.?افزار|کامپیوتر|رایانه|شبکه|tech|software|\bAI\b|cyber/i, ["tech", "modern", "futuristic", "dark"]],
-  [/هنر|معماری|طراحی|مد و |لباس|عکاسی|\bart\b|design|architect|fashion/i, ["creative", "bold", "stylish", "elegant"]],
-  [/تاریخ|ادبیات|فرهنگ|(^|\s)دین($|\s)|اسلام|قرآن|history|literature|culture/i, ["classic", "elegant", "warm", "traditional"]],
-  [/./, ["professional", "corporate", "minimal", "clean"]],
-];
-
-/** از بین ۵ تم هم‌خوان با موضوع یکی (ثابت برای همان موضوع)؛ بدون تم هم‌خوان undefined = پیش‌فرض Gamma */
-export function pickTheme(list: Theme[], topic: string): string | undefined {
-  const want = TOPIC_STYLES.find(([re]) => re.test(topic))![1];
-  const best = list.map((t) => ({ id: t.id, n: want.filter((w) => t.words.includes(w)).length })).filter((t) => t.n > 0).sort((a, b) => b.n - a.n).slice(0, 5);
-  let h = 0;
-  for (const c of topic) h = (h * 31 + c.codePointAt(0)!) >>> 0;
-  return best.length ? best[h % best.length].id : undefined;
-}
-
-/** فهرست تم‌ها برای انتخاب دستی کاربر */
+/** فهرست تم‌ها برای انتخاب کاربر */
 export async function listGammaThemes(env: Env): Promise<{ id: string; name: string }[]> {
   for (const key of gammaKeys(env)) {
     const list = await themes(env, key);
-    if (list.length) return list.map(({ id, name }) => ({ id, name }));
+    if (list.length) {
+      return [...list].sort((a, b) => (a.group ?? 2) - (b.group ?? 2)).map((t) => ({ id: t.id, name: `${GROUP_ICONS[t.group ?? 2]} ${t.name}` }));
+    }
   }
   return [];
 }
@@ -208,7 +188,7 @@ export async function createGammaDeck(env: Env, input: { text: string; pages: nu
   let r: any, print = "", last: GammaError | undefined;
   for (const i of order) {
     try {
-      const themeId = chooseTheme(await themes(env, keys[i]), input);
+      const themeId = chooseTheme(await themes(env, keys[i]), input.themeId);
       r = await call<any>(env, keys[i], "POST", "/generations", { body: { ...request.body, ...(themeId ? { themeId } : {}) } });
       print = prints[i];
       if (cooled[i]) await env.KV.delete(CD_PREFIX + print).catch(() => {});

@@ -87,7 +87,6 @@ final class ToolsModel: ObservableObject {
     @Published var gammaFile: URL?
     @Published var gammaError: String?
     @Published var gammaNeedAccount = false
-    @Published var gammaManual = false
     @Published var gammaTheme = ""
     @Published var gammaThemes: [(id: String, name: String)] = []
 
@@ -101,7 +100,7 @@ final class ToolsModel: ObservableObject {
         guard !gammaBusy, topic.count >= 3 else { return }
         gammaBusy = true; gammaResult = nil; gammaFile = nil; gammaError = nil; gammaNeedAccount = false
         let pages = gammaPages, lang = gammaLang
-        let themeId = gammaManual ? gammaTheme : ""
+        let themeId = gammaTheme
         Task {
             do {
                 let r = try await Notify.shared.trackTool("gamma") { try await Api.shared.gammaRun(topic, pages: pages, lang: lang, themeId: themeId) }
@@ -927,19 +926,14 @@ HStack(spacing: 10) {
                     Chip(text: "English", selected: t.gammaLang == "en") { if !t.gammaBusy { t.gammaLang = "en" } }
                 }
                 Text("تمپلیت").font(.subheadline.weight(.semibold))
-                HStack(spacing: 8) {
-                    Chip(text: "خودکار", selected: !t.gammaManual) { if !t.gammaBusy { t.gammaManual = false } }
-                    Chip(text: "دستی", selected: t.gammaManual) { if !t.gammaBusy { t.gammaManual = true; t.loadGammaThemes() } }
-                }
-                if t.gammaManual {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(t.gammaThemes, id: \.id) { th in
-                                Chip(text: th.name, selected: t.gammaTheme == th.id) { if !t.gammaBusy { t.gammaTheme = th.id } }
-                            }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(t.gammaThemes, id: \.id) { th in
+                            Chip(text: th.name, selected: t.gammaTheme == th.id) { if !t.gammaBusy { t.gammaTheme = th.id } }
                         }
                     }
                 }
+                .onAppear { t.loadGammaThemes() }
                 if let note = t.info?.gammaNote, !note.isEmpty { Text(note).font(.caption).foregroundColor(.secondary) }
                 if locked {
                     Button { m.selectedTab = 3 } label: { Text("خرید پلن برای \(Fa.digits(String(t.gammaPages))) صفحه") }

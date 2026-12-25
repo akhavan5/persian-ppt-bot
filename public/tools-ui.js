@@ -49,7 +49,7 @@
       t: { text: "", voice: "Kore", style: "natural", pace: "normal", lang: "fa", busy: false, result: null, err: null, url: "" },
       p: { blob: null, name: "", url: "", q: "", busy: false, turns: [], note: "", err: null },
       s: { q: "", busy: false, turns: [], note: "", err: null },
-      g: { topic: "", pages: 3, lang: "fa", mode: "auto", themeId: "", themes: null, themeScroll: 0, busy: false, result: null, err: null },
+      g: { topic: "", pages: 3, lang: "fa", themeId: "", themes: null, themeScroll: 0, busy: false, result: null, err: null },
       gi: { prompt: "", kind: "free", style: "illustration", size: "square", busy: false, result: null, url: "", err: null } };
     try { var sv = JSON.parse(localStorage.getItem("pt_opts") || "{}"); if (sv.lang) S.lang = sv.lang; S.spk = !!sv.spk; S.sum = !!sv.sum; S.terms = String(sv.terms || "").slice(0, 600); if (typeof sv.ts === "boolean") S.ts = sv.ts; } catch (e) {}
     try { var sv2 = JSON.parse(localStorage.getItem("pt_tts") || "{}"); ["voice", "style", "pace", "lang"].forEach(function (k) { if (sv2[k]) S.t[k] = sv2[k]; }); } catch (e) {}
@@ -585,7 +585,7 @@
       var G = S.g; var topic = G.topic.trim(); if (G.busy || topic.length < 3) return;
       G.busy = true; G.result = null; G.err = null; draw();
       try {
-        var r = await req("/api/tools/gamma", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ topic: topic, pages: G.pages, lang: G.lang, themeId: G.mode === "manual" && G.themeId ? G.themeId : undefined }) });
+        var r = await req("/api/tools/gamma", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ topic: topic, pages: G.pages, lang: G.lang, themeId: G.themeId || undefined }) });
         var d = await r.json().catch(function () { return {}; });
         if (!r.ok) G.err = { m: d.error || "خطایی رخ داد؛ دوباره امتحان کن.", noCredit: !!d.noCredit };
         else {
@@ -649,14 +649,16 @@
         body.appendChild(row);
         return row;
       }
-      chips("تمپلیت", [{ id: "auto", title: "خودکار" }, { id: "manual", title: "دستی" }], "mode");
-      if (G.mode === "manual") {
-        if (!guest && !G.themes) loadThemes();
-        if (Array.isArray(G.themes)) {
-          var row = chips("یکی را انتخاب کن", G.themes.map(function (x) { return { id: x.id, title: x.name }; }), "themeId");
-          row.style.maxHeight = "132px"; row.style.overflowY = "auto";
-          row.onscroll = function () { G.themeScroll = row.scrollTop; }; setTimeout(function () { row.scrollTop = G.themeScroll; }, 0); // انتخاب تمپلیت، فهرست را به بالا برنگرداند
-        } else body.appendChild(el("div", "muted", guest ? "فهرست تمپلیت‌ها بعد از ورود نشان داده می‌شود." : G.themes === "none" ? "فهرست تمپلیت‌ها فعلاً در دسترس نیست؛ تمپلیت خودکار انتخاب می‌شود." : "در حال دریافت تمپلیت‌ها…"));
+      if (!guest && !G.themes) loadThemes();
+      if (Array.isArray(G.themes)) {
+        body.appendChild(el("div", "muted", "🌙 تیره (فناوری، نظامی، صنعتی) · 🎨 رنگی (آموزشی، کودک، خلاق) · ☀️ روشن و ساده (دانشگاهی، اداری)"));
+        var row = chips("تمپلیت", G.themes.map(function (x) { return { id: x.id, title: x.name }; }), "themeId");
+        row.style.maxHeight = "132px"; row.style.overflowY = "auto";
+        row.onscroll = function () { G.themeScroll = row.scrollTop; }; setTimeout(function () { row.scrollTop = G.themeScroll; }, 0); // انتخاب تمپلیت، فهرست را به بالا برنگرداند
+        if (!G.themeId) body.appendChild(el("div", "muted", "اگر انتخاب نکنی، تمپلیت پیش‌فرض استفاده می‌شود."));
+      } else {
+        body.appendChild(el("div", "lbl", "تمپلیت"));
+        body.appendChild(el("div", "muted", guest ? "فهرست تمپلیت‌ها بعد از ورود نشان داده می‌شود." : G.themes === "none" ? "فهرست تمپلیت‌ها فعلاً در دسترس نیست؛ تمپلیت پیش‌فرض استفاده می‌شود." : "در حال دریافت تمپلیت‌ها…"));
       }
 
       var go = el("button", "btn", locked ? "خرید پلن برای " + fa(G.pages) + " صفحه" : "ساخت پاورپوینت — " + (G.pages > t.freePages ? "۱" : "۱/۲") + " اعتبار"); go.style.marginTop = "14px";
