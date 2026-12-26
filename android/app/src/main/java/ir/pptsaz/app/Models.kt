@@ -97,7 +97,7 @@ data class Me(
 data class FileItem(val id: String, val title: String, val slides: Int, val t: Long, val poster: Boolean, val handout: Boolean, val audio: String = "", val extras: List<String> = emptyList(),
     /** فایل نمونه‌ی دائمی (برچسب «نمونه»): منقضی نمی‌شود و پیش‌نمایش/PDF/ساخت جداگانه ندارد؛ label برچسب نوع از سرور است */
     val sample: Boolean = false, val pdf: Boolean = false, val label: String = "",
-    /** پاورپوینت گاما (ابزار پولی): فایل PPTX بدون پیش‌نمایش، PDF و ساخت جداگانه */
+    /** فایل PPTX بدون پیش‌نمایش، PDF و ساخت جداگانه */
     val gamma: Boolean = false)
 
 /** isPublic = false یعنی فایل در حافظه‌ی اختصاصی اپ است (اندروید ۷–۹) و کاربر باید «ذخیره در گوشی» را بزند. */

@@ -11,7 +11,11 @@
   var mode = (q.get("mode") || "").toLowerCase();
   if (!/^[a-z]{3,12}$/.test(mode)) mode = "";
   var back = location.pathname.replace(/\.html$/, "").replace(/\/+$/, "") + (mode ? "?mode=" + mode : "");
-  function req(path, init) { return fetch(path, Object.assign({ credentials: "same-origin" }, init || {})); }
+  function req(path, init) {
+    var o = Object.assign({ credentials: "same-origin" }, init || {});
+    o.headers = Object.assign({ "x-pptsaz-site": "1" }, o.headers || {});
+    return fetch(path, o);
+  }
   function jump() { if (mode || location.hash === "#tool") setTimeout(function () { root.scrollIntoView({ behavior: "smooth", block: "start" }); }, 150); }
   function fail(msg) { root.innerHTML = '<div class="card" style="text-align:center"><p style="margin:0">' + msg + "</p></div>"; }
   function boot() {

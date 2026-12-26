@@ -36,7 +36,7 @@ const err = (message: string, status = 400, extra: Record<string, unknown> = {})
 const GENERIC = "تبدیل صدا به متن ناموفق بود؛ چند لحظه بعد دوباره امتحان کن. پردازشی از اعتبارت کم نشد.";
 
 /** user=null: مهمان. کاتالوگ عمومی است (صفحه‌ی هر ابزار پولی آن را قبل از ورود نشان می‌دهد؛ ورود فقط هنگام زدن دکمه‌ی اجرا خواسته می‌شود). */
-export async function toolsInfo(env: Env, user: WebUser | null): Promise<Response> {
+export async function toolsInfo(env: Env, user: WebUser | null, site = false): Promise<Response> {
   const st = user ? await toolStatus(env, user.id) : { runsLeft: 1, unlimited: false, credits: 0, hasPlan: false };
   return json({
     guest: !user,
@@ -115,7 +115,8 @@ export async function toolsInfo(env: Env, user: WebUser | null): Promise<Respons
         posterTextMax: POSTER_TEXT_MAX,
         posters: posterCatalog(),
       },
-      {
+      // پاورپوینت گاما فقط در سایت اصلی؛ اپ‌ها و مینی‌اپ‌ها آن را نمی‌بینند
+      ...(site ? [{
         id: "gamma",
         title: "پاورپوینت گاما",
         desc: "موضوع را بنویس تا با Gamma یک ارائه‌ی طراحی‌شده (فایل PPTX) بسازد.",
@@ -126,7 +127,7 @@ export async function toolsInfo(env: Env, user: WebUser | null): Promise<Respons
         priceNote: GAMMA_PRICE_NOTE,
         hasPlan: st.hasPlan,
         langs: [{ id: "fa", title: "فارسی" }, { id: "en", title: "English" }],
-      },
+      }] : []),
     ],
   });
 }

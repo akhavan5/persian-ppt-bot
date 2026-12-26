@@ -83,9 +83,10 @@
 
     var head = el("div", "card");
     var balance = el("div", "muted");
+    var priceNote = el("div", "muted", "ابزارهای هوشمند با همان اعتبار ساخت ارائه. هر ۲ پردازش = ۱ اعتبار؛ پردازش ناموفق حساب نمی‌شود.");
     if (!opts.only) {
       head.appendChild(el("h2", null, "🛠 ابزارها"));
-      head.appendChild(el("div", "muted", "ابزارهای هوشمند با همان اعتبار ساخت ارائه. هر ۲ پردازش = ۱ اعتبار (پاورپوینت گامای بیش از ۳ صفحه: هر ساخت ۱ اعتبار)؛ پردازش ناموفق حساب نمی‌شود."));
+      head.appendChild(priceNote);
     }
     head.appendChild(balance);
     root.appendChild(head);
@@ -94,6 +95,7 @@
 
     function showBalance() {
       var i = S.info; if (!i) return;
+      if ((i.tools || []).some(function (t) { return t.id === "gamma"; })) priceNote.textContent = "ابزارهای هوشمند با همان اعتبار ساخت ارائه. هر ۲ پردازش = ۱ اعتبار (پاورپوینت گامای بیش از ۳ صفحه: هر ساخت ۱ اعتبار)؛ پردازش ناموفق حساب نمی‌شود.";
       if (i.guest) { balance.textContent = "🔓 همه‌ی گزینه‌ها را ببین؛ برای اجرا وارد شو یا ثبت‌نام کن (پردازش اول رایگان است)."; return; }
       balance.textContent = i.unlimited ? "💳 اعتبار شما نامحدود است."
         : "💳 اعتبار: " + fa(i.credits);

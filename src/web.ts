@@ -214,7 +214,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     return pv[2] ? preview(env, user, pv[1]) : previewImage(env, user, pv[1], Number(pv[3]));
   }
   // کاتالوگ ابزارهای پولی برای مهمان هم باز است (فقط اطلاعات عمومی)؛ اجرای هر ابزار همچنان ورود می‌خواهد
-  if (!user && path === "/api/tools" && method === "GET") return toolsInfo(env, null);
+  if (!user && path === "/api/tools" && method === "GET") return toolsInfo(env, null, isSite(req));
   if (!user) return err("ابتدا وارد شو.", 401);
 
   // خروجی PDF ارائه برای اپ اندروید (و هر کلاینت وب): فایل PDF ساخته/ذخیره‌شده را مستقیم برمی‌گرداند
@@ -271,14 +271,15 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (path === "/api/extract" && method === "POST") return extract(req, env, user);
   if (path === "/api/link" && method === "POST") return linkSource(req, env, user);
   // ابزارهای پولی (تب «ابزارها»؛ هر ۲ پردازش = ۱ اعتبار): کاتالوگ، شروع صدا به متن/جلسه، وضعیت کار
-  if (path === "/api/tools" && method === "GET") return toolsInfo(env, user);
+  if (path === "/api/tools" && method === "GET") return toolsInfo(env, user, isSite(req));
   if (path === "/api/tools/stt" && method === "POST") return toolsStart(req, env, user, url, toolPlat(req));
   if (path === "/api/tools/tts" && method === "POST") return toolsTtsStart(req, env, user, toolPlat(req));
   if (path === "/api/tools/ocr" && method === "POST") return toolsOcrStart(req, env, user, url, toolPlat(req));
   if (path === "/api/tools/pdf" && method === "POST") return toolsPdfStart(req, env, user, url, toolPlat(req));
   if (path === "/api/tools/pdf-end" && method === "POST") return toolsPdfEnd(env, user);
   if (path === "/api/tools/search" && method === "POST") return toolsSearchStart(req, env, user, toolPlat(req));
-  if (path === "/api/tools/gamma/themes" && method === "GET") return toolsGammaThemes(env, user);
+  if (path.startsWith("/api/tools/gamma") && !isSite(req)) return err("پاورپوینت گاما فقط در سایت در دسترس است.", 404);
+    if (path === "/api/tools/gamma/themes" && method === "GET") return toolsGammaThemes(env, user);
   if (path === "/api/tools/gamma" && method === "POST") return toolsGammaStart(req, env, user, toolPlat(req));
   if (path === "/api/tools/img" && method === "POST") return toolsImgStart(req, env, user, toolPlat(req));
   if (path === "/api/tools/img-edit" && method === "POST") return toolsImgEditStart(req, env, user, url, toolPlat(req));
@@ -360,6 +361,9 @@ const fromApp = (req: Request) => appUA(req) !== null;
 /** وب‌اپ نصب‌شده (PWA)؛ فقط وقتی اپ بومی نباشد (اپ بومی خودش پلتفرم دارد) */
 const pwaReq = (req: Request) => (appUA(req) ? null : pwaOf(req));
 /** پلتفرم مبدأ درخواست ابزار (اپ اندروید/iOS، PWA یا وب) برای اعلان «آماده شد» به بقیه‌ی کانال‌ها */
+/** درخواست از صفحه‌های خود سایت؟ tool-embed.js این هدر را می‌فرستد؛ مینی‌اپ‌ها (app.html) و اپ‌های بومی نه */
+const isSite = (req: Request): boolean => req.headers.get("x-pptsaz-site") === "1" && !appUA(req);
+
 const toolPlat = (req: Request): Platform => { const ua = appUA(req); return ua ? appPlatform(ua) : pwaReq(req) ? pwaPlatform(pwaReq(req)!) : "web"; };
 
 /** علامت «کاربر اپ» + سیستم‌عامل/فروشگاه/نسخه‌ی اپ/نسخه‌ی سیستم‌عامل (اندروید یا iOS) یا علامت «کاربر PWA» روی حساب؛ فقط وقتی چیزی عوض شده باشد نوشته می‌شود */

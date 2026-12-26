@@ -245,8 +245,7 @@ object Api {
     class ToolsInfo(val enabled: Boolean, val perCredit: Int, val runsLeft: Int, val credits: Int, val unlimited: Boolean, val maxBytes: Long, val ttsEnabled: Boolean = false, val ttsMax: Int = 3000, val ocrEnabled: Boolean = false, val imgEnabled: Boolean = false, val imgMax: Int = 600,
         val imgEdit: Boolean = false, val imgPoster: Boolean = false, val posterTextMax: Int = 60, val editPresets: List<Pair<String, String>> = emptyList(), val posters: List<Poster> = emptyList(),
         val pdfEnabled: Boolean = false, val pdfMax: Int = 500, val pdfMaxPages: Int = 400, val pdfPresets: List<Pair<String, String>> = emptyList(),
-        val searchEnabled: Boolean = false, val searchMax: Int = 400,
-        val gammaEnabled: Boolean = false, val gammaMax: Int = 3000, val gammaFreePages: Int = 3, val gammaMaxPages: Int = 10, val gammaHasPlan: Boolean = false, val gammaNote: String = "")
+        val searchEnabled: Boolean = false, val searchMax: Int = 400)
     /** گزینه‌های کاربر: زمان‌بندی، تفکیک گوینده، خلاصه‌ی هوشمند، واژگان تخصصی (با کاما جدا) */
     class SttOpts(val timestamps: Boolean, val speakers: Boolean, val summary: Boolean, val terms: String)
     /** بند زمان‌بندی‌شده (ثانیه) برای ساخت زیرنویس SRT */
@@ -275,10 +274,7 @@ object Api {
             pdfEnabled = tool("pdf")?.optBoolean("enabled", false) ?: false, pdfMax = tool("pdf")?.optInt("maxChars", 500) ?: 500,
             pdfMaxPages = tool("pdf")?.optInt("maxPages", 400) ?: 400,
             pdfPresets = tool("pdf")?.optJSONArray("presets")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("title") to it.optString("prompt") } } ?: emptyList(),
-            searchEnabled = tool("search")?.optBoolean("enabled", false) ?: false, searchMax = tool("search")?.optInt("maxChars", 400) ?: 400,
-            gammaEnabled = tool("gamma")?.optBoolean("enabled", false) ?: false, gammaMax = tool("gamma")?.optInt("maxChars", 3000) ?: 3000,
-            gammaFreePages = tool("gamma")?.optInt("freePages", 3) ?: 3, gammaMaxPages = tool("gamma")?.optInt("maxPages", 10) ?: 10,
-            gammaHasPlan = tool("gamma")?.optBoolean("hasPlan", false) ?: false, gammaNote = tool("gamma")?.optString("priceNote").orEmpty())
+            searchEnabled = tool("search")?.optBoolean("enabled", false) ?: false, searchMax = tool("search")?.optInt("maxChars", 400) ?: 400)
     }
 
     /** صدا ← متن. kind: "stt" (ویس/فایل) یا "meeting" (پیاده‌سازی جلسه)؛ lang: fa | en | auto. سرور کار را در پس‌زمینه انجام می‌دهد و اینجا پیگیری می‌شود. */
@@ -373,34 +369,6 @@ object Api {
         val rows = if (rowsJ == null) emptyList() else (0 until rowsJ.length()).map { strs(rowsJ.optJSONArray(it)) }
         val xlsx = fetchBytes(f.optString("fileUrl"))
         return OcrResult(f.optString("text"), f.optInt("pages", 1), strs(tb.optJSONArray("headers")), rows, tb.optInt("count"), xlsx, f.optString("note"))
-    }
-
-    /** تمپلیت‌های گاما: (شناسه، نام) */
-    suspend fun gammaThemes(): List<Pair<String, String>> {
-        val a = call("GET", "/api/tools/gamma/themes").optJSONArray("themes") ?: return emptyList()
-        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("id") to it.optString("name") }
-    }
-
-    class GammaResult(val title: String, val pages: Int, val name: String, val mime: String, val bytes: ByteArray)
-
-    /** پاورپوینت گاما: تا freePages صفحه برای همه، بیشتر فقط با پلن (سرور status/needPlan برمی‌گرداند). کار در پس‌زمینه‌ی سرور است. */
-    suspend fun gammaRun(topic: String, pages: Int, lang: String, themeId: String = ""): GammaResult {
-        val body = JSONObject().put("topic", topic.trim()).put("pages", pages).put("lang", lang)
-        if (themeId.isNotEmpty()) body.put("themeId", themeId)
-        val j = call("POST", "/api/tools/gamma", body)
-        val id = j.optString("jobId")
-        if (id.isEmpty()) throw ApiException("ساخت پاورپوینت انجام نشد.")
-        val t0 = System.currentTimeMillis()
-        repeat(200) {
-            delay(pollDelayMs(System.currentTimeMillis() - t0))
-            val s = call("GET", "/api/tools/job/" + Uri.encode(id))
-            when (s.optString("state")) {
-                "done" -> return GammaResult(s.optString("title"), s.optInt("pages"), s.optString("name").ifEmpty { "presentation.pptx" },
-                    s.optString("mime").ifEmpty { "application/vnd.openxmlformats-officedocument.presentationml.presentation" }, fetchBytes(s.optString("fileUrl")))
-                "error" -> throw ApiException(s.optString("message").ifEmpty { "ساخت پاورپوینت انجام نشد." })
-            }
-        }
-        throw ApiException("ساخت بیش از حد طول کشید. اگر آماده شود در «فایل‌های من» می‌آید و اگر ناموفق باشد اعتبارت برمی‌گردد.")
     }
 
     class SearchSource(val title: String, val url: String, val domain: String)

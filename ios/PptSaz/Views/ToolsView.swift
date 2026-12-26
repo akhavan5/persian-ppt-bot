@@ -78,47 +78,6 @@ final class ToolsModel: ObservableObject {
         }
     }
 
-    // MARK: پاورپوینت گاما
-    @Published var gammaTopic = ""
-    @Published var gammaPages = 3
-    @Published var gammaLang = "fa"
-    @Published var gammaBusy = false
-    @Published var gammaResult: Api.GammaResult?
-    @Published var gammaFile: URL?
-    @Published var gammaError: String?
-    @Published var gammaNeedAccount = false
-    @Published var gammaTheme = ""
-    @Published var gammaThemes: [(id: String, name: String)] = []
-
-    func loadGammaThemes() {
-        guard gammaThemes.isEmpty else { return }
-        Task { gammaThemes = (try? await Api.shared.gammaThemes()) ?? [] }
-    }
-
-    func runGamma(refresh: @escaping () async -> Void) {
-        let topic = gammaTopic.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !gammaBusy, topic.count >= 3 else { return }
-        gammaBusy = true; gammaResult = nil; gammaFile = nil; gammaError = nil; gammaNeedAccount = false
-        let pages = gammaPages, lang = gammaLang
-        let themeId = gammaTheme
-        Task {
-            do {
-                let r = try await Notify.shared.trackTool("gamma") { try await Api.shared.gammaRun(topic, pages: pages, lang: lang, themeId: themeId) }
-                let u = FileManager.default.temporaryDirectory.appendingPathComponent("gamma-presentation.pptx")
-                try? r.data.write(to: u, options: .atomic)
-                gammaFile = u; gammaResult = r
-                Haptic.success()
-            } catch let e as ApiError {
-                gammaError = e.message; gammaNeedAccount = e.noCredit || e.needPlan
-            } catch {
-                gammaError = Api.noNet
-            }
-            gammaBusy = false
-            await loadInfo()
-            await refresh()
-        }
-    }
-
     // MARK: چت با PDF (سرویس PDF): PDF یک‌بار آپلود می‌شود و ۱ ساعت برای پرسش‌های بعدی روی سرویس می‌ماند
     @Published var pdfData: Data?
     @Published var pdfName = ""
@@ -431,7 +390,6 @@ struct ToolsView: View {
                     if t.info?.ocrEnabled == true { ocrCard }
                     if t.info?.pdfEnabled == true { pdfCard }
                     if t.info?.imgEnabled == true { imgCard }
-                    if t.info?.gammaEnabled == true { gammaCard }
                 }
                 .padding(16)
             }
@@ -886,79 +844,6 @@ HStack(spacing: 10) {
                 Text(e).font(.subheadline).foregroundColor(.red)
                 if t.searchNoCredit { Button("رفتن به حساب برای افزایش اعتبار") { m.selectedTab = 3 }.buttonStyle(SoftButtonStyle()) }
             }
-            }
-        }
-        .card()
-    }
-
-    private var gammaCard: some View {
-        let max = t.info?.gammaMax ?? 3000
-        let free = t.info?.gammaFreePages ?? 3
-        let top = t.info?.gammaMaxPages ?? 10
-        let hasPlan = t.info?.gammaHasPlan ?? false
-        let locked = t.gammaPages > free && !hasPlan
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Image(systemName: "rectangle.on.rectangle.angled").font(.title3).foregroundColor(Theme.brand)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("پاورپوینت گاما").font(.headline)
-                    Text("موضوع را بنویس تا Gamma یک ارائه‌ی طراحی‌شده (PPTX) بسازد.").font(.caption).foregroundColor(.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundColor(.secondary).rotationEffect(.degrees(t.open.contains("gamma") ? 180 : 0))
-            }
-            .contentShape(Rectangle()).onTapGesture { withAnimation(.easeInOut(duration: 0.2)) { if t.open.contains("gamma") { t.open.remove("gamma") } else { t.open.insert("gamma") } } }
-            .accessibilityAddTraits(.isButton)
-            if t.open.contains("gamma") {
-                TextField("موضوع ارائه؛ مثلاً: انرژی خورشیدی در ایران", text: Binding(get: { t.gammaTopic }, set: { t.gammaTopic = String($0.prefix(max)) }), axis: .vertical)
-                    .lineLimit(2...6).textFieldStyle(.roundedBorder).disabled(t.gammaBusy)
-                Text("تعداد صفحه").font(.subheadline.weight(.semibold))
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(1...Swift.max(1, top), id: \.self) { n in
-                            Chip(text: (n > free && !hasPlan ? "🔒 " : "") + Fa.digits(String(n)), selected: t.gammaPages == n) { if !t.gammaBusy { t.gammaPages = n } }
-                        }
-                    }
-                }
-                Text("زبان").font(.subheadline.weight(.semibold))
-                HStack(spacing: 8) {
-                    Chip(text: "فارسی", selected: t.gammaLang == "fa") { if !t.gammaBusy { t.gammaLang = "fa" } }
-                    Chip(text: "English", selected: t.gammaLang == "en") { if !t.gammaBusy { t.gammaLang = "en" } }
-                }
-                Text("تمپلیت").font(.subheadline.weight(.semibold))
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(t.gammaThemes, id: \.id) { th in
-                            Chip(text: th.name, selected: t.gammaTheme == th.id) { if !t.gammaBusy { t.gammaTheme = th.id } }
-                        }
-                    }
-                }
-                .onAppear { t.loadGammaThemes() }
-                if let note = t.info?.gammaNote, !note.isEmpty { Text(note).font(.caption).foregroundColor(.secondary) }
-                if locked {
-                    Button { m.selectedTab = 3 } label: { Text("خرید پلن برای \(Fa.digits(String(t.gammaPages))) صفحه") }
-                        .buttonStyle(PrimaryButtonStyle())
-                } else {
-                    Button {
-                        t.runGamma { await m.refreshMe() }
-                    } label: {
-                        if t.gammaBusy { ProgressView().tint(.white) } else { Text(t.gammaPages > free ? "ساخت پاورپوینت — ۱ اعتبار" : "ساخت پاورپوینت — ۱/۲ اعتبار") }
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(t.gammaTopic.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 || t.gammaBusy)
-                }
-                if t.gammaBusy { Text("در حال ساخت… چند دقیقه طول می‌کشد؛ می‌توانی به تب دیگری بروی.").font(.caption).foregroundColor(.secondary) }
-                if let e = t.gammaError {
-                    Text(e).font(.subheadline).foregroundColor(.red)
-                    if t.gammaNeedAccount { Button("رفتن به حساب برای خرید پلن یا اعتبار") { m.selectedTab = 3 }.buttonStyle(SoftButtonStyle()) }
-                }
-                if let r = t.gammaResult, let u = t.gammaFile {
-                    Text("✅ «\(r.title)» آماده است").font(.headline)
-                    HStack(spacing: 10) {
-                        ShareLink(item: u) { Label("اشتراک‌گذاری", systemImage: "square.and.arrow.up") }.buttonStyle(SoftButtonStyle())
-                        Button { saveToFiles(u) } label: { Label("ذخیره در Files", systemImage: "folder.badge.plus") }.buttonStyle(SoftButtonStyle())
-                    }
-                }
             }
         }
         .card()

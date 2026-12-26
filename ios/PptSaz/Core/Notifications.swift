@@ -149,7 +149,6 @@ final class Notify: NSObject, UNUserNotificationCenterDelegate {
         case "poster": return "پوستر"
         case "pdf": return "پاسخ PDF"
         case "search": return "نتیجه‌ی جستجو"
-        case "gamma": return "پاورپوینت گاما"
         default: return "متن صدا"
         }
     }

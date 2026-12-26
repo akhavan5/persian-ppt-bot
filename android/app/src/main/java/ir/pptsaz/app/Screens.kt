@@ -1225,7 +1225,7 @@ private fun FileRow(f: FileItem, vm: AppViewModel, onPhone: Boolean = false, pdf
         f.handout -> "جزوه‌ی Word"
         f.audio == "podcast" -> "پادکست"
         f.audio == "slides" -> if (f.slides > 0) "اسلاید صوتی • " + f.slides.fa() + " اسلاید" else "صدای یک اسلاید"
-        f.gamma -> "پاورپوینت گاما • " + f.slides.fa() + " صفحه"
+        f.gamma -> "پاورپوینت • " + f.slides.fa() + " صفحه"
         else -> f.slides.fa() + " اسلاید"
     }
     SurfaceCard {

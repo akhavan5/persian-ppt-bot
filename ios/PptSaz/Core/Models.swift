@@ -154,7 +154,7 @@ struct FileItem: Identifiable, Hashable {
     var sample: Bool
     var pdf: Bool
     var label: String
-    /// پاورپوینت گاما (ابزار پولی): فایل PPTX بدون پیش‌نمایش، PDF و ساخت جداگانه
+    /// فایل PPTX بدون پیش‌نمایش، PDF و ساخت جداگانه
     var gamma: Bool = false
 }
 
