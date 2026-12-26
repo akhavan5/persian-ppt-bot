@@ -1,0 +1,22 @@
+/* ===== ابزارهای پایان‌نامه (/tools/thesis/*) — روی tools.css و persian.css اضافه می‌شود ===== */
+.rows{display:grid;gap:8px;margin:8px 0}
+.lrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lrow input{flex:1 1 180px;min-width:0;width:auto}
+.lrow input.num{flex:0 1 110px}
+.lrow input[type=checkbox]{flex:0 0 auto}
+.lrow textarea{flex:1 1 180px;width:auto;min-width:0;min-height:0;resize:none;overflow:hidden;padding:8px 12px}
+.lrow.done textarea{text-decoration:line-through;color:var(--muted)}
+.chbox{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff}
+.chbox details{margin:8px 0 0}.chbox textarea{min-height:100px}
+.chbox .bar{margin-top:8px}
+.pagepv{display:block;width:100%;max-width:360px;height:auto;margin:12px auto;border:1px solid var(--line);box-shadow:var(--shadow);background:#fff}
+.toclist{list-style:none;padding:0;margin:6px 0}
+.toclist li{display:flex;gap:6px;align-items:baseline}
+.toclist li i{flex:1;border-bottom:2px dotted #b8c4da;min-width:24px}
+.toclist li.l1{font-weight:700}.toclist li.l2{padding-inline-start:18px}.toclist li.l3{padding-inline-start:36px}.toclist li.l4{padding-inline-start:54px}
+@media print{
+  body{background:#fff}
+  header.top,footer,.crumb,.hero,.quick,.cta,main>section:not(.maker),.maker .btns,.maker .noprint,[id^="mediaad"],[id^="pos-article"],.lrow button{display:none!important}
+  .card{box-shadow:none;border:0;padding:0}
+  .lrow input[type=text],.lrow textarea{border:0;padding:2px}
+}

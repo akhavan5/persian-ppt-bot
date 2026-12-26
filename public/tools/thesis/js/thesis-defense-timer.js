@@ -1,0 +1,42 @@
+/* تقسیم زمان دفاع بین بخش‌ها به نسبت وزن (دقت ۱۵ ثانیه؛ جمع بخش‌ها دقیقاً برابر زمان ارائه می‌شود). */
+(function () {
+  "use strict";
+  var DEF = [["معرفی و بیان مسئله", 15], ["اهداف و پرسش‌ها", 10], ["پیشینه‌ی پژوهش", 10], ["روش پژوهش", 20], ["یافته‌ها", 30], ["نتیجه‌گیری و پیشنهادها", 15]];
+  function split(seconds, items) {
+    var list = items.filter(function (x) { return x[1] > 0; });
+    var total = list.reduce(function (a, x) { return a + x[1]; }, 0), units = Math.floor(seconds / 15);
+    if (!list.length || units < list.length) return [];
+    var raw = list.map(function (x) { return x[1] / total * units; }), got = raw.map(Math.floor);
+    var rest = units - got.reduce(function (a, b) { return a + b; }, 0);
+    raw.map(function (v, i) { return [v - got[i], i]; }).sort(function (a, b) { return b[0] - a[0] || a[1] - b[1]; }).slice(0, rest).forEach(function (x) { got[x[1]]++; });
+    var t = 0;
+    return list.map(function (x, i) { var s = got[i] * 15, r = { name: x[0] || "بخش بی‌نام", sec: s, from: t, to: t + s }; t += s; return r; });
+  }
+  function clock(s) { return PX.fa(Math.floor(s / 60) + ":" + PX.pad2(s % 60)); }
+  PX.logic.defense = { split: split };
+
+  if (typeof document === "undefined" || !PX.$("total")) return;
+  var $ = PX.$, items = TX.load("defense-items") || DEF.map(function (x) { return x.slice(); }), rows = [];
+  function go() {
+    TX.save("defense-items", items);
+    rows = []; $("plan").textContent = ""; $("stat").textContent = "";
+    var total = TX.num($("total").value, 0), qa = Math.max(0, TX.num($("qa").value, 0));
+    if (total <= 0 || total > 240) return PX.msg("کل زمان جلسه را بین ۱ تا ۲۴۰ دقیقه بنویس.", "err");
+    if (qa >= total) return PX.msg("زمان پرسش و پاسخ باید کمتر از کل جلسه باشد.", "err");
+    var talk = Math.round((total - qa) * 60), list = split(talk, items);
+    if (!list.length) return PX.msg("دست‌کم یک بخش با وزن بیشتر از صفر لازم است (هر بخش حداقل ۱۵ ثانیه).", "err");
+    PX.msg("");
+    PX.stats("stat", [["زمان ارائه", clock(talk)], ["پرسش و پاسخ", clock(Math.round(qa * 60))], ["اسلاید پیشنهادی", "حدود " + PX.fa(Math.max(1, Math.round(talk / 60)))]]);
+    var body = list.map(function (x) { return [x.name, clock(x.sec), clock(x.from), clock(x.to), PX.fa(Math.max(1, Math.round(x.sec / 60)))]; });
+    var head = ["بخش", "مدت", "از", "تا", "اسلاید"];
+    TX.table("plan", head, body); rows = [head].concat(body);
+  }
+  var ed = TX.pairs("items", items, "وزن", go);
+  $("add").onclick = ed.add;
+  $("reset").onclick = function () { ed.set(DEF); };
+  TX.persist("defense", ["total", "qa"]);
+  PX.watch(["total", "qa"], go, 120);
+  $("cp").onclick = function () { rows.length ? PX.copy(rows.map(function (r) { return r.join("\t"); }).join("\n")) : PX.msg("ابتدا زمان‌ها را کامل کن.", "err"); };
+  $("dl").onclick = function () { if (!rows.length) return PX.msg("ابتدا زمان‌ها را کامل کن.", "err"); PX.download("defense-time.csv", TX.csv(rows), "text/csv", true); };
+  go();
+})();

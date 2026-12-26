@@ -118,3 +118,8 @@ section.card[id]{scroll-margin-top:80px}
 #tool-root{--btn:var(--primary);--fg:var(--text);--hint:var(--muted);--sec:#f1f5fb;--danger:#d14343;margin:0 0 18px;scroll-margin-top:80px}
 #tool-root .card{margin:0 0 12px}
 #tool-root details>summary{font-size:1.05rem}
+
+/* تصویر صفحه‌های ابزار (scripts/gen-tool-images.py) */
+.fig{margin:16px 0 0;text-align:center}
+.fig img{display:block;width:100%;height:auto;aspect-ratio:1200/630;border-radius:12px;border:1px solid var(--line);background:var(--soft)}
+.fig figcaption{margin-top:6px;color:var(--muted);font-size:.86rem}
