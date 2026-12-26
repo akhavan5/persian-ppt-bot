@@ -233,6 +233,12 @@ textarea{min-height:110px;resize:vertical}
 .sw input::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}
 .sw input:checked{background:var(--primary)} .sw input:checked::after{inset-inline-start:21px}
 .sw span small{display:block;color:var(--muted);font-size:.8rem}
+.modes{border:0;padding:0;margin:14px 0 6px;min-width:0}.modes legend{font-weight:700;padding:0;margin-bottom:8px}
+#modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:8px}
+.opt{display:flex;align-items:center;gap:12px;margin:0;border:2px solid var(--line);background:var(--card);border-radius:16px;padding:12px 14px;cursor:pointer;transition:border-color .15s,background .15s}
+.opt:hover{border-color:var(--primary)} .opt:has(input:checked){border-color:var(--primary);background:var(--soft)} .opt:focus-within{outline:2px solid var(--primary);outline-offset:2px}
+.opt span{flex:1;min-width:0}.opt b{display:block;font-size:.95rem}.opt small{display:block;color:var(--muted);font-size:.78rem;line-height:1.7;font-weight:400}
+.opt input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--primary)}
 details>summary{cursor:pointer;font-weight:700;list-style:none;display:flex;justify-content:space-between;align-items:center}
 details>summary::-webkit-details-marker{display:none}
 details>summary::after{content:"▾";color:var(--muted)} details[open]>summary::after{content:"▴"}
@@ -646,22 +652,15 @@ address{font-style:normal}
           <div><label for="font">فونت</label><select id="font"></select><div class="muted" id="fontHint" style="margin-top:6px;font-size:.82rem" hidden><span id="fontHintName">Vazirmatn</span> باید روی دستگاه نمایش‌دهنده نصب باشد: <a id="fontHintLink" href="/fonts/Vazirmatn.zip" download>دانلود مستقیم</a>. Tahoma و Arial همه‌جا کار می‌کنند.</div></div>
         </div>
         <div style="margin-top:8px">
-          <label for="mode" style="margin-top:0">حالت ساخت</label>
-          <select id="mode">
-            <option value="normal">عادی</option>
-            <option value="student">دانشجویی</option>
-            <option value="business">کسب‌وکار</option>
-            <option value="teacher">معلم</option>
-            <option value="thesis">دفاع پایان‌نامه</option>
-          </select>
-          <div class="muted" id="modeHint" style="margin:6px 0 4px;font-size:.82rem"></div>
-          <label class="sw"><span>ارقام فارسی</span><input type="checkbox" id="digits"></label>
-          <label class="sw"><span>اسلاید منابع</span><input type="checkbox" id="sources"></label>
-          <label class="sw"><span>مقالات پژوهشی (OpenAlex)</span><input type="checkbox" id="papers"></label>
-          <label class="sw"><span>اسلاید پرسش‌های پایانی</span><input type="checkbox" id="questions"></label>
-          <label class="sw"><span>یادداشت سخنرانی</span><input type="checkbox" id="notes"></label>
+          <label for="lang" style="margin-top:0">زبان خروجی</label>
+          <select id="lang"><option value="fa">فارسی</option><option value="en">English</option></select>
+          <fieldset class="modes"><legend>حالت ساخت</legend><div id="modes"></div></fieldset>
+          <label class="sw"><span>ارقام فارسی<small>نمایش اعداد به‌صورت ۱۲۳</small></span><input type="checkbox" id="digits"></label>
+          <label class="sw"><span>اسلاید منابع<small>فهرست منابع در پایان ارائه</small></span><input type="checkbox" id="sources"></label>
+          <label class="sw"><span>مقالات پژوهشی<small>استفاده از مقاله‌های علمی واقعی (OpenAlex)؛ پیش‌فرض خاموش است</small></span><input type="checkbox" id="papers"></label>
+          <label class="sw"><span>اسلاید پرسش‌های پایانی<small>پرسش و پاسخ برای جمع‌بندی</small></span><input type="checkbox" id="questions"></label>
+          <label class="sw"><span>یادداشت سخنرانی<small>متن پیشنهادی برای ارائه‌ی هر اسلاید</small></span><input type="checkbox" id="notes"></label>
         </div>
-        <p class="muted" style="margin-bottom:0">فونت Vazirmatn باید روی دستگاه نمایش‌دهنده نصب باشد؛ Tahoma و Arial همه‌جا کار می‌کنند.</p>
       </details>
     </section>
     <section class="card">
@@ -1549,8 +1548,16 @@ const MODE_HINTS = {
 const MODE_NAMES = { normal: "عادی", student: "دانشجویی", business: "کسب‌وکار", teacher: "معلم", thesis: "دفاع پایان‌نامه" };
 const MODE_LOCK_MSG = "حالت‌های دانشجویی، کسب‌وکار، معلم و دفاع پایان‌نامه (دارای حداقل اسلاید) فقط برای کاربران دارای پلن پلاس/پرو فعال است.";
 function renderModeOptions() {
-  const paid = !!(me && me.premium);
-  for (const o of $("#mode").options) o.textContent = MODE_NAMES[o.value] + (o.value !== "normal" && !paid ? " 🔒" : "");
+  const paid = !!(me && me.premium), current = (me && me.settings.mode) || "normal";
+  $("#modes").replaceChildren(...Object.keys(MODE_NAMES).map((k) => {
+    const input = h("input", { type: "radio", name: "mode", value: k });
+    input.checked = k === current;
+    input.onchange = () => {
+      if (k !== "normal" && !(me && me.premium)) { renderModeOptions(); openBuy(MODE_LOCK_MSG); return; }
+      saveSetting({ mode: k });
+    };
+    return h("label", { class: "opt" }, h("span", {}, h("b", {}, MODE_NAMES[k] + (k !== "normal" && !paid ? " 🔒" : "")), h("small", {}, MODE_HINTS[k])), input);
+  }));
 }
 // فونت‌های قابل‌دانلود از خود سایت: Vazirmatn و فونت‌های سری B (یک zip برای B Nazanin و B Titr)
 const FONT_DL = { Vazirmatn: ["Vazirmatn", "/fonts/Vazirmatn.zip"], "B Nazanin": ["B Nazanin و B Titr", "/fonts/BFonts.zip"], "B Titr": ["B Nazanin و B Titr", "/fonts/BFonts.zip"] };
@@ -1563,8 +1570,7 @@ function syncSettings() {
   const s = me.settings;
   $("#tone").value = s.tone; $("#font").value = s.font; fontDlSync(s.font, "#fontHint", "#fontHintName", "#fontHintLink");
   renderModeOptions();
-  $("#mode").value = s.mode;
-  $("#modeHint").textContent = MODE_HINTS[s.mode] || "";
+  $("#lang").value = s.lang || "fa";
   for (const k of ["digits", "sources", "questions"]) $("#" + k).checked = !!s[k];
   $("#notes").checked = s.notes !== false; // پیش‌فرض روشن
   renderImages();
@@ -1618,10 +1624,7 @@ async function saveSetting(patch) {
 }
 $("#tone").onchange = (e) => saveSetting({ tone: e.target.value });
 $("#font").onchange = (e) => saveSetting({ font: e.target.value });
-$("#mode").onchange = (e) => {
-  if (e.target.value !== "normal" && !(me && me.premium)) { e.target.value = me ? me.settings.mode : "normal"; openBuy(MODE_LOCK_MSG); return; }
-  saveSetting({ mode: e.target.value });
-};
+$("#lang").onchange = (e) => saveSetting({ lang: e.target.value });
 for (const k of ["digits", "sources", "questions", "papers", "notes"]) $("#" + k).onchange = (e) => saveSetting({ [k]: e.target.checked });
 
 // ---------- مدل‌های هوش مصنوعی (روی صفحه‌ی اصلی) ----------
