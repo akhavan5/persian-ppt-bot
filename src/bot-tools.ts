@@ -123,7 +123,7 @@ const gammaText = (o: GammaPick) =>
   "📊 <b>پاورپوینت گاما</b>\n" +
   `موضوع ارائه (یا متن آن) را بنویس تا فایل PowerPoint با طراحی Gamma ساخته شود (حداکثر ${toFa(String(GAMMA_PROMPT_MAX))} نویسه).\n\n` +
   `📄 تعداد صفحه: <b>${toFa(String(o.n))}</b>${o.n > GAMMA_FREE_PAGES ? " (مخصوص پلن‌دارها)" : ""}\n🌐 زبان: <b>${o.l === "en" ? "English" : "فارسی"}</b>\n` +
-  `🎨 ظاهر: <b>${o.themeId ? esc(o.themeName || o.themeId) : "پیش‌فرض (هنوز انتخاب نکرده‌ای)"}</b>\n\n` +
+  `🎨 ظاهر: <b>${o.themeId ? esc(o.themeName || o.themeId) : "تم ویژه (پیش‌فرض)"}</b>\n\n` +
   `💡 ${GAMMA_PRICE_NOTE}؛ ساخت ناموفق حساب نمی‌شود. 🔒 = فقط با پلن. تا ۱۰ دقیقه هر متنی بفرستی ارائه می‌شود.`;
 const chunk = (a: Btn[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 const gammaKb = (o: GammaPick) => {

@@ -114,76 +114,19 @@ async function call<T = any>(env: Env, key: string, method: "GET" | "POST" | "DE
   return json as T;
 }
 
-// ---------- تم: چند تمِ منتخب با نام فارسی. شناسه‌ها از حساب Gamma خوانده می‌شود و از روی کلیدواژه‌های رنگ/حال‌وهوا دسته‌بندی می‌شود ----------
+// ---------- تم: فقط تم‌های اختصاصی خود ما (Custom Theme در حساب صاحب کلید). برای افزودن تم، یک خط به MY_THEMES اضافه کن ----------
 export interface Theme { id: string; name: string }
-interface RawTheme { id: string; words: string[] }
-/** هر دسته: نام فارسی + کلیدواژه‌ی اصلی (حتماً باید باشد) + کلیدواژه‌های امتیازی */
-const CATEGORIES: { name: string; must: RegExp; plus: RegExp }[] = [
-  { name: "🌙 تیره و شیک · فناوری", must: /\b(dark|black|charcoal)\b/, plus: /\b(tech|futuristic|modern|sleek|bold|neon)\b/ },
-  { name: "🌈 رنگی و پرانرژی · کنفرانس", must: /\b(vibrant|colorful|bright|rainbow|neon|gradient)\b/, plus: /\b(energetic|bold|creative|modern)\b/ },
-  { name: "💼 آبی رسمی · دانشگاه و اداره", must: /\b(blue|navy)\b/, plus: /\b(professional|corporate|formal|clean|light)\b/ },
-  { name: "🌿 سبز و آرام · سلامت و محیط‌زیست", must: /\b(green|emerald|sage)\b/, plus: /\b(natural|organic|calm|fresh|light)\b/ },
-  { name: "🔥 گرم و جذاب · کسب‌وکار", must: /\b(orange|red|coral|yellow|warm)\b/, plus: /\b(bold|energetic|modern|confident)\b/ },
-  { name: "🎨 بنفش خلاق · هنر و ایده", must: /\b(purple|violet|pink|magenta)\b/, plus: /\b(creative|playful|modern|gradient|vibrant)\b/ },
-  { name: "☀️ سفید و ساده · گزارش و پایان‌نامه", must: /\b(white|light)\b/, plus: /\b(minimal|minimalist|clean|simple|elegant|professional)\b/ },
+/** اولین مورد پیش‌فرض است */
+const MY_THEMES: Theme[] = [
+  { id: "zw0tvkm0xb0mq1i", name: "⭐ تم ویژه‌ی پاورپوینت‌ساز" },
 ];
-/** برای هر دسته بهترین تمِ استفاده‌نشده (تم‌های کم‌کنتراست امتیاز منفی می‌گیرند) */
-function curate(list: RawTheme[]): Theme[] {
-  const used = new Set<string>();
-  const out: Theme[] = [];
-  for (const c of CATEGORIES) {
-    let best: RawTheme | undefined, top = -Infinity;
-    for (const t of list) {
-      const text = t.words.join(" ");
-      if (used.has(t.id) || !c.must.test(text)) continue;
-      const score = t.words.filter((w) => c.plus.test(w)).length - t.words.filter((w) => /pastel|muted|faded|soft|beige/.test(w)).length * 2;
-      if (score > top) { top = score; best = t; }
-    }
-    if (best) { used.add(best.id); out.push({ id: best.id, name: c.name }); }
-  }
-  return out;
-}
 /** شناسه‌ی تمِ انتخابی کاربر؛ هر چیز نامعتبر = بدون انتخاب */
 export const normThemeId = (x: unknown): string | undefined => typeof x === "string" && /^[A-Za-z0-9_-]{1,56}$/.test(x) ? x : undefined;
-const THEMES_KEY = "gamma:themes:v6:"; // + اثر انگشت کلید
-/** تم‌های منتخب حساب؛ ۱ ساعت در KV. در خطا فهرست خالی (ساخت متوقف نمی‌شود) */
-async function themes(env: Env, key: string): Promise<Theme[]> {
-  try {
-    const cacheKey = THEMES_KEY + (await fingerprint(key));
-    const cached = (await env.KV.get(cacheKey, "json")) as Theme[] | null;
-    if (cached?.length) return cached;
-    const all: RawTheme[] = [];
-    let after: string | undefined;
-    for (let page = 0; page < 4; page++) {
-      const r = await call<any>(env, key, "GET", "/themes", { query: { type: "standard", limit: 50, after } });
-      for (const t of r?.data ?? []) {
-        if (typeof t?.id === "string") all.push({ id: t.id, words: [...(t.colorKeywords ?? []), ...(t.toneKeywords ?? [])].map((w) => String(w).toLowerCase()) });
-      }
-      after = r?.hasMore ? r?.nextCursor : undefined;
-      if (!after) break;
-    }
-    const out = curate(all);
-    if (out.length) await env.KV.put(cacheKey, JSON.stringify(out), { expirationTtl: 3600 });
-    return out;
-  } catch (e) {
-    console.error("gamma themes", e instanceof Error ? e.message.slice(0, 200) : e);
-    return [];
-  }
-}
-
-/** تم نهایی: فقط انتخاب کاربر (اگر جزو فهرست همین کلید است)؛ وگرنه undefined = پیش‌فرض Gamma */
-function chooseTheme(list: Theme[], themeId?: string): string | undefined {
-  const manual = normThemeId(themeId);
-  return manual && (!list.length || list.some((t) => t.id === manual)) ? manual : undefined;
-}
-
+/** تم نهایی: انتخاب کاربر اگر در فهرست ماست؛ وگرنه تم پیش‌فرض */
+const chooseTheme = (themeId?: string): string => MY_THEMES.find((t) => t.id === themeId)?.id ?? MY_THEMES[0].id;
 /** فهرست تم‌ها برای انتخاب کاربر */
 export async function listGammaThemes(env: Env): Promise<Theme[]> {
-  for (const key of gammaKeys(env)) {
-    const list = await themes(env, key);
-    if (list.length) return list;
-  }
-  return [];
+  return gammaKeys(env).length ? MY_THEMES : [];
 }
 
 // ---------- ساخت ----------
@@ -214,8 +157,8 @@ export async function createGammaDeck(env: Env, input: { text: string; pages: nu
   let r: any, print = "", last: GammaError | undefined;
   for (const i of order) {
     try {
-      const themeId = chooseTheme(await themes(env, keys[i]), input.themeId);
-      r = await call<any>(env, keys[i], "POST", "/generations", { body: { ...request.body, ...(themeId ? { themeId } : {}) } });
+      const themeId = chooseTheme(input.themeId);
+      r = await call<any>(env, keys[i], "POST", "/generations", { body: { ...request.body, themeId } });
       print = prints[i];
       if (cooled[i]) await env.KV.delete(CD_PREFIX + print).catch(() => {});
       break;
