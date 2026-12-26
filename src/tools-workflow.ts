@@ -17,6 +17,7 @@ import { alertToolError } from "./admin-alert";
 import { editMessage, envFor, esc, sendAudio, sendDocument, sendMessage, sendPhoto } from "./telegram";
 import { NonRetryableError } from "cloudflare:workflows";
 import { GammaError, PPTX_MIME, createGammaDeck, downloadExport, exportGamma, getExport, getGeneration } from "./gamma";
+import { fixGammaFonts } from "./gamma-font";
 import { notifyPlanCreditsOut } from "./plan-notify";
 import { downloadWithRetry, type TgFileRef } from "./tg-file";
 import { withStore } from "./store";
@@ -279,6 +280,14 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     return p.kind === "meeting" ? "👥 پیاده‌سازی جلسه" : "🎙 متن صدا";
   }
 
+  /** وزیر Regular آماده‌ی جاسازی (public/fonts)؛ در خطا undefined */
+  private async vazirRegular(): Promise<Uint8Array | undefined> {
+    try {
+      const r = await this.env.ASSETS.fetch("https://assets.local/fonts/vazirmatn-regular.fntdata");
+      return r.ok ? new Uint8Array(await r.arrayBuffer()) : undefined;
+    } catch { return undefined; }
+  }
+
   /** موضوع ← PPTX با Gamma. ساخت در گام بدون تکرار است (تکرار = کردیت Gamma دوباره)؛ انتظار با step.sleep. */
   private async runGammaJob(p: ToolsParams, step: WorkflowStep): Promise<ToolsOut> {
     if (!p.gamma) return { ok: false, error: GENERIC };
@@ -322,8 +331,9 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     const bytes = await step.do("gamma-download", { retries: { limit: 1, delay: "5 seconds" }, timeout: "3 minutes" }, async () => {
       const data = await downloadExport(this.env, url);
       if (!(data[0] === 0x50 && data[1] === 0x4b)) throw new NonRetryableError("قالب فایل خروجی Gamma ناشناخته است");
-      await this.env.FILES.put(toolFileKey(String(p.uid), p.jobId), data, { expirationTtl: 3600 });
-      return data.byteLength;
+      const out = g.lang === "fa" ? await fixGammaFonts(data, await this.vazirRegular()) : data;
+      await this.env.FILES.put(toolFileKey(String(p.uid), p.jobId), out, { expirationTtl: 3600 });
+      return out.byteLength;
     });
     return { ok: true, tool: "gamma", title: gammaTitle(g.text), pages: g.pages, file: { name: "presentation.pptx", mime: PPTX_MIME, bytes }, runsLeft: p.runsLeft, unlimited: p.unlimited };
   }
