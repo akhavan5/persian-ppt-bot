@@ -90,7 +90,7 @@ def hub_page():
     rows = "".join(f'<tr><td><a href="/tools/persian/{t["slug"]}">{E(t["og"])}</a></td><td>{E(t["audience"].replace("مناسب: ", ""))}</td></tr>' for t in TOOLS)
     o += f'''<nav class="crumb" aria-label="مسیر"><a href="/">پاورپوینت‌ساز</a> › <a href="/tools">ابزارهای رایگان</a> › ابزارهای متن فارسی</nav>
 <section class="hero"><h1><em>ابزارهای متن فارسی؛ تاریخ، عدد، شمارش و ویرایش</em></h1><p class="lead">تاریخ شمسی و میلادی را تبدیل کن، عدد را به حروف بنویس، کلمه و نویسه بشمار، متن را جایگزین و مرتب کن و Markdown و CSV را به متن و جدول درآور؛ همه در مرورگر تو.</p>
-<ul class="badges" aria-label="ویژگی‌ها"><li>🆓 رایگان</li><li>⚡ نتیجه‌ی آنی</li><li>⚡ بدون نصب</li><li>📱 مناسب گوشی</li></ul></section>
+<ul class="badges" aria-label="ویژگی‌ها"><li>✨ رابط کاملاً فارسی</li><li>⚡ نتیجه‌ی آنی</li><li>⚡ بدون نصب</li><li>📱 مناسب گوشی</li></ul></section>
 <p class="quick"><strong>پاسخ کوتاه:</strong> ابزارهای متن فارسی پاورپوینت‌ساز هشت ابزار آنلاین‌اند که متن، تاریخ و عدد را همان لحظه و بدون انتظار در مرورگر خودت پردازش می‌کنند؛ ورود و ثبت‌نام هم لازم نیست.</p>
 <div class="grid">{cards}</div>
 <section class="card" style="margin-top:18px"><h2>کدام ابزار برای چه کاری است؟</h2><div class="tablewrap"><table><thead><tr><th>ابزار</th><th>مناسب برای</th></tr></thead><tbody>{rows}</tbody></table></div></section>

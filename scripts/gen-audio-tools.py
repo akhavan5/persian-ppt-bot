@@ -90,7 +90,7 @@ def hub_page():
     rows = "".join(f'<tr><td><a href="/tools/audio/{t["slug"]}">{E(t["og"])}</a></td><td>{E(t["audience"].replace("مناسب: ", ""))}</td></tr>' for t in TOOLS)
     o += f'''<nav class="crumb" aria-label="مسیر"><a href="/">پاورپوینت‌ساز</a> › <a href="/tools">ابزارهای رایگان</a> › ابزارهای صدا</nav>
 <section class="hero"><h1><em>ابزارهای صدا؛ ضبط، تبدیل، برش و ادغام</em></h1><p class="lead">ویس ضبط کن، WAV را به MP3 تبدیل کن، صدا را ببُر، سرعتش را عوض کن و چند فایل را به هم بچسبان؛ همه همین‌جا در مرورگر و بدون نیاز به نصب.</p>
-<ul class="badges" aria-label="ویژگی‌ها"><li>🆓 رایگان</li><li>⚡ نتیجه‌ی آنی</li><li>⚡ بدون نصب</li><li>📱 مناسب گوشی</li></ul></section>
+<ul class="badges" aria-label="ویژگی‌ها"><li>✨ رابط کاملاً فارسی</li><li>⚡ نتیجه‌ی آنی</li><li>⚡ بدون نصب</li><li>📱 مناسب گوشی</li></ul></section>
 <p class="quick"><strong>پاسخ کوتاه:</strong> ابزارهای صدای پاورپوینت‌ساز پنج ابزار آنلاین‌اند که ضبط، تبدیل و ویرایش ساده‌ی صدا را همان لحظه در مرورگر خودت انجام می‌دهند؛ ورود و ثبت‌نام هم لازم نیست.</p>
 <div class="grid">{cards}</div>
 <section class="card" style="margin-top:18px"><h2>کدام ابزار برای چه کاری است؟</h2><div class="tablewrap"><table><thead><tr><th>ابزار</th><th>مناسب برای</th></tr></thead><tbody>{rows}</tbody></table></div></section>

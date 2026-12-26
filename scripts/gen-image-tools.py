@@ -51,7 +51,7 @@ def tool_page(t):
 '''
     for h, body in t["sections"]:
         o += f'<section class="card"><h2>{E(h)}</h2>{body}</section>\n'
-    o += '<section class="card"><h2>چرا عکس من در امان است؟</h2><p>این ابزار کاملاً در مرورگر خودت اجرا می‌شود: عکس تو از دستگاهت بیرون نمی‌رود، در سرور ذخیره نمی‌شود و کسی آن را نمی‌بیند؛ به همین دلیل می‌توانیم آن را رایگان بدهیم و برای عکس‌های شخصی و مدارک هم مناسب است. فقط خود ابزار و (در صورت لزوم) یک کتابخانه‌ی کوچک از همین سایت بارگذاری می‌شود.</p></section>\n'
+    o += '<section class="card"><h2>از ایده تا ارائه‌ی کامل</h2><p>موضوعت را بنویس و یک پاورپوینت فارسی با طراحی آماده و قابل‌ویرایش بگیر.</p><p><a class="btn" href="/">ساخت پاورپوینت</a></p></section>\n'
     chips = "".join(f'<a class="chip" href="/tools/image/{s}">{BY[s]["icon"]} {E(BY[s]["short"])}</a>' for s in t["related"]) + '<a class="chip" href="/tools/image">همه‌ی ابزارهای عکس ←</a>'
     o += f'<section class="card"><h2>ابزارهای عکس مرتبط</h2><div class="chips">{chips}</div></section>\n'
     other = "".join(f'<a class="chip" href="{u}">{n}</a>' for u, n in OTHER)
@@ -89,7 +89,7 @@ def hub_page():
     rows = "".join(f'<tr><td><a href="/tools/image/{t["slug"]}">{E(t["og"])}</a></td><td>{E(t["audience"].replace("مناسب: ", ""))}</td></tr>' for t in TOOLS)
     o += f'''<nav class="crumb" aria-label="مسیر"><a href="/">پاورپوینت‌ساز</a> › <a href="/tools">ابزارهای رایگان</a> › ابزارهای عکس</nav>
 <section class="hero"><h1><em>ابزارهای عکس آنلاین و رایگان</em></h1><p class="lead">کم‌حجم کردن، تغییر سایز، تبدیل فرمت، برش، گوشه‌گرد، حذف متادیتا، QR کد، پالت رنگ، فاوآیکون و کلاژ؛ بدون نصب، بدون آپلود و با پردازش کامل در مرورگر تو.</p>
-<ul class="badges" aria-label="ویژگی‌ها"><li>🆓 رایگان</li><li>🔒 عکس آپلود نمی‌شود</li><li>⚡ بدون نصب</li><li>📱 مناسب گوشی</li></ul></section>
+<ul class="badges" aria-label="ویژگی‌ها"><li>✨ رابط کاملاً فارسی</li><li>📊 آماده برای ارائه</li><li>⚡ بدون نصب</li><li>📱 مناسب گوشی</li></ul></section>
 <p class="quick"><strong>پاسخ کوتاه:</strong> ابزارهای عکس پاورپوینت‌ساز ده ابزار آنلاین‌اند که کارهای رایج عکس را در مرورگر خودت انجام می‌دهند. عکس تو به سرور فرستاده نمی‌شود؛ ورود هم لازم نیست.</p>
 <div class="grid">{cards}</div>
 <section class="card" style="margin-top:18px"><h2>کدام ابزار برای چه کاری است؟</h2><div class="tablewrap"><table><thead><tr><th>ابزار</th><th>مناسب برای</th></tr></thead><tbody>{rows}</tbody></table></div></section>

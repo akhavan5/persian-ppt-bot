@@ -100,7 +100,7 @@ def tool_page(t):
 '''
     for h, body in t["sections"]:
         o += f'<section class="card"><h2>{E(h)}</h2>{body}</section>\n'
-    o += '<section class="card"><h2>چرا فایل من در امان است؟</h2><p>این ابزار کاملاً در مرورگر خودت اجرا می‌شود: فایل PDF یا عکس تو از دستگاهت بیرون نمی‌رود، در سرور ذخیره نمی‌شود و کسی آن را نمی‌بیند. به همین دلیل می‌توانیم آن را رایگان بدهیم و برای مدارک شخصی هم مناسب است. هنگام اجرا، فقط کتابخانه‌ی پردازش PDF از همین سایت بارگذاری می‌شود.</p></section>\n'
+    o += '<section class="card"><h2>از ایده تا ارائه‌ی کامل</h2><p>موضوعت را بنویس و یک پاورپوینت فارسی با طراحی آماده و قابل‌ویرایش بگیر.</p><p><a class="btn" href="/">ساخت پاورپوینت</a></p></section>\n'
     chips = "".join(f'<a class="chip" href="/tools/pdf/{s}">{BY[s]["icon"]} {E(BY[s]["short"])}</a>' for s in t["related"])
     chips += '<a class="chip" href="/tools/pdf">همه‌ی ابزارهای PDF ←</a>'
     o += f'<section class="card"><h2>ابزارهای PDF مرتبط</h2><div class="chips">{chips}</div></section>\n'
@@ -140,7 +140,7 @@ def hub_page():
     rows = "".join(f'<tr><td><a href="/tools/pdf/{t["slug"]}">{E(t["og"])}</a></td><td>{E(t["audience"].replace("مناسب: ", ""))}</td></tr>' for t in TOOLS)
     o += f'''<nav class="crumb" aria-label="مسیر"><a href="/">پاورپوینت‌ساز</a> › <a href="/tools">ابزارهای رایگان</a> › ابزارهای PDF</nav>
 <section class="hero"><h1><em>ابزارهای PDF آنلاین و رایگان</em></h1><p class="lead">ادغام، جدا کردن، استخراج صفحه، چرخاندن، تبدیل عکس و PDF، شماره‌ی صفحه، واترمارک و کم‌حجم کردن؛ بدون نصب، بدون آپلود و با پردازش کامل در مرورگر تو.</p>
-<ul class="badges" aria-label="ویژگی‌ها"><li>🆓 رایگان</li><li>🔒 فایل آپلود نمی‌شود</li><li>⚡ بدون نصب</li><li>📱 مناسب گوشی</li></ul></section>
+<ul class="badges" aria-label="ویژگی‌ها"><li>✨ رابط کاملاً فارسی</li><li>📊 آماده برای ارائه</li><li>⚡ بدون نصب</li><li>📱 مناسب گوشی</li></ul></section>
 <p class="quick"><strong>پاسخ کوتاه:</strong> ابزارهای PDF پاورپوینت‌ساز ده ابزار آنلاین‌اند که همه‌ی کارهای رایج PDF را در مرورگر خودت انجام می‌دهند. فایل تو به سرور فرستاده نمی‌شود؛ ورود هم لازم نیست.</p>
 <div class="grid">{cards}</div>
 <section class="card" style="margin-top:18px"><h2>کدام ابزار برای چه کاری است؟</h2><div class="tablewrap"><table><thead><tr><th>ابزار</th><th>مناسب برای</th></tr></thead><tbody>{rows}</tbody></table></div></section>

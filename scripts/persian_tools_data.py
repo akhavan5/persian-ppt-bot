@@ -4,7 +4,7 @@ SITE = "https://pptsaz.ir"
 MODIFIED = "2026-12-02"
 
 FOOT_T = '''<div id="msg" class="msg" role="status" aria-live="polite"></div>
-<p class="muted gatenote">🆓 رایگان و بدون نیاز به ثبت‌نام؛ نتیجه همان لحظه آماده می‌شود.</p>'''
+<p class="muted gatenote">هماهنگ با نگارش فارسی و آماده برای استفاده در اسلاید.</p>'''
 CHK = lambda i, label, on=False: f'<label><input type="checkbox" id="{i}"{" checked" if on else ""}> {label}</label>'
 B = lambda i, label, alt=True: f'<button type="button" id="{i}"{" class=\"alt\"" if alt else ""} data-nogate>{label}</button>'
 IN_BTNS = f'<div class="btns">{B("pst", "📋 چسباندن از کلیپ‌بورد")}{B("smp", "✍️ نمونه")}{B("clr", "🗑️ پاک کردن")}</div>'

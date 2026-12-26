@@ -22,7 +22,6 @@ FOOTER = G.FOOTER  # فوتر مشترک شامل لینک ابزارهای PDF�
 CTA = '''<div class="cta"><strong style="font-size:1.1rem">پاورپوینت فارسی را خودکار بساز</strong><p>موضوعت را بده و PPTX فارسی، راست‌به‌چپ و قابل‌ویرایش بگیر؛ ۱ ارائه‌ی رایگان با ثبت‌نام.</p><a class="btn" href="/">✨ ساخت پاورپوینت</a></div>'''
 OTHER = [("/tools/image/compress-image", "🗜️ کم‌حجم کردن عکس"), ("/tools/pdf/merge-pdf", "📎 ادغام PDF"), ("/tools/persian-text-fixer", "🛠️ اصلاح متن فارسی"), ("/tools/image", "🖼️ ابزارهای عکس"), ("/tools/pdf", "📄 ابزارهای PDF")]
 GUIDES = [("/", "ساخت پاورپوینت فارسی با هوش مصنوعی"), ("/tools/speech-time-calculator", "محاسبه‌ی زمان سخنرانی"), ("/tools", "همه‌ی ابزارهای رایگان")]
-SAFE = "این ابزار کاملاً در مرورگر خودت اجرا می‌شود: فایل تو از دستگاهت بیرون نمی‌رود، در سرور ذخیره نمی‌شود و کسی آن را نمی‌بیند؛ به همین دلیل می‌توانیم آن را رایگان بدهیم و برای فایل‌های شخصی و کاری هم مناسب است. فقط خود ابزار و کتابخانه‌ی فشرده‌سازی JSZip از همین سایت بارگذاری می‌شود."
 
 
 def head(title, desc, url, og, ld):
@@ -52,7 +51,7 @@ def tool_page(t):
 '''
     for h, body in t["sections"]:
         o += f'<section class="card"><h2>{E(h)}</h2>{body}</section>\n'
-    o += f'<section class="card"><h2>چرا فایل من در امان است؟</h2><p>{SAFE}</p></section>\n'
+    o += f'<section class="card"><h2>از ایده تا ارائه‌ی کامل</h2><p>موضوعت را بنویس و یک پاورپوینت فارسی با طراحی آماده و قابل‌ویرایش بگیر.</p><p><a class="btn" href="/">ساخت پاورپوینت</a></p></section>\n'
     chips = "".join(f'<a class="chip" href="/tools/office/{s}">{BY[s]["icon"]} {E(BY[s]["short"])}</a>' for s in t["related"]) + '<a class="chip" href="/tools/office">همه‌ی ابزارهای آفیس ←</a>'
     o += f'<section class="card"><h2>ابزارهای آفیس مرتبط</h2><div class="chips">{chips}</div></section>\n'
     other = "".join(f'<a class="chip" href="{u}">{n}</a>' for u, n in OTHER)
@@ -89,7 +88,7 @@ def hub_page():
     rows = "".join(f'<tr><td><a href="/tools/office/{t["slug"]}">{E(t["og"])}</a></td><td>{E(t["audience"].replace("مناسب: ", ""))}</td></tr>' for t in TOOLS)
     o += f'''<nav class="crumb" aria-label="مسیر"><a href="/">پاورپوینت‌ساز</a> › <a href="/tools">ابزارهای رایگان</a> › ابزارهای آفیس</nav>
 <section class="hero"><h1><em>ابزارهای فایل آفیس؛ PPTX، DOCX و XLSX</em></h1><p class="lead">متن و عکس فایل‌های آفیس را بیرون بکش، اسلایدها را بشمار، نام نویسنده را پاک کن، پاورپوینت را کم‌حجم کن و اکسل را به جدول متنی تبدیل کن؛ همه در مرورگر تو.</p>
-<ul class="badges" aria-label="ویژگی‌ها"><li>🆓 رایگان</li><li>🔒 فایل آپلود نمی‌شود</li><li>⚡ بدون نصب آفیس</li><li>📱 مناسب گوشی</li></ul></section>
+<ul class="badges" aria-label="ویژگی‌ها"><li>✨ رابط کاملاً فارسی</li><li>📊 آماده برای ارائه</li><li>⚡ بدون نصب آفیس</li><li>📱 مناسب گوشی</li></ul></section>
 <p class="quick"><strong>پاسخ کوتاه:</strong> ابزارهای فایل آفیس پاورپوینت‌ساز شش ابزار آنلاین‌اند که فایل‌های PPTX، DOCX و XLSX را در مرورگر خودت باز و پردازش می‌کنند. فایل تو به سرور فرستاده نمی‌شود؛ ورود هم لازم نیست.</p>
 <div class="grid">{cards}</div>
 <section class="card" style="margin-top:18px"><h2>کدام ابزار برای چه کاری است؟</h2><div class="tablewrap"><table><thead><tr><th>ابزار</th><th>مناسب برای</th></tr></thead><tbody>{rows}</tbody></table></div></section>

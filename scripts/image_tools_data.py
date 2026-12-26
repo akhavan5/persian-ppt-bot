@@ -12,7 +12,6 @@ CLEAR = '<button class="alt" id="clear" type="button">پاک کردن فهرست
 Q = lambda gid="g-q": f'<div id="{gid}"><label for="q">کیفیت: <span id="qv"></span></label><input id="q" type="range" min="10" max="100" value="85"></div>'
 COLOR = lambda i, v, lab: f'<div><label for="{i}">{lab}</label><input id="{i}" type="color" value="{v}"></div>'
 FMT3 = lambda i="fmt", d="png": f'<div><label for="{i}">فرمت خروجی</label><select id="{i}"><option value="png"{" selected" if d=="png" else ""}>PNG (بدون افت، پشتیبان شفافیت)</option><option value="jpg"{" selected" if d=="jpg" else ""}>JPG (سبک‌تر)</option><option value="webp"{" selected" if d=="webp" else ""}>WebP (کم‌حجم و شفاف)</option></select></div>'
-SAFE = "این ابزار کاملاً در مرورگر خودت اجرا می‌شود: عکس تو از دستگاهت بیرون نمی‌رود، در سرور ذخیره نمی‌شود و کسی آن را نمی‌بیند؛ پس برای عکس‌های شخصی و مدارک هم مناسب است."
 
 TOOLS = []
 

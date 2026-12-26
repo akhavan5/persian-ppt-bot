@@ -18,7 +18,7 @@ KBOPT = lambda sel=128: "".join(f'<option value="{k}"{" selected" if k == sel el
 FMT = '<div><label for="fmt">قالب خروجی</label><select id="fmt"><option value="wav">WAV (بدون افت کیفیت، پرحجم)</option><option value="mp3">MP3 (کم‌حجم)</option></select></div>'
 KBW = lambda: f'<div id="kbw" hidden><label for="kb">کیفیت MP3</label><select id="kb">{KBOPT()}</select></div>'
 FOOT = '''<progress id="prog" hidden max="100" aria-label="پیشرفت"></progress><div id="msg" class="msg" role="status" aria-live="polite"></div><div id="out"></div>
-<p class="muted gatenote">🆓 رایگان و بدون نیاز به ثبت‌نام؛ نتیجه همان لحظه آماده می‌شود.</p>'''
+<p class="muted gatenote">خروجی آماده برای افزودن به اسلاید و ویدیو.</p>'''
 
 # ------------------------------------------------------------ ۱. ضبط ویس
 tool(
