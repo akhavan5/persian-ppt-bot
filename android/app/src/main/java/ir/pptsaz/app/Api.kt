@@ -375,18 +375,11 @@ object Api {
         return OcrResult(f.optString("text"), f.optInt("pages", 1), strs(tb.optJSONArray("headers")), rows, tb.optInt("count"), xlsx, f.optString("note"))
     }
 
-    /** تمپلیت‌های گاما: (شناسه، نام) */
-    suspend fun gammaThemes(): List<Pair<String, String>> {
-        val a = call("GET", "/api/tools/gamma/themes").optJSONArray("themes") ?: return emptyList()
-        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optString("id") to it.optString("name") }
-    }
-
     class GammaResult(val title: String, val pages: Int, val name: String, val mime: String, val bytes: ByteArray)
 
     /** پاورپوینت گاما: تا freePages صفحه برای همه، بیشتر فقط با پلن (سرور status/needPlan برمی‌گرداند). کار در پس‌زمینه‌ی سرور است. */
-    suspend fun gammaRun(topic: String, pages: Int, lang: String, themeId: String = ""): GammaResult {
+    suspend fun gammaRun(topic: String, pages: Int, lang: String): GammaResult {
         val body = JSONObject().put("topic", topic.trim()).put("pages", pages).put("lang", lang)
-        if (themeId.isNotEmpty()) body.put("themeId", themeId)
         val j = call("POST", "/api/tools/gamma", body)
         val id = j.optString("jobId")
         if (id.isEmpty()) throw ApiException("ساخت پاورپوینت انجام نشد.")

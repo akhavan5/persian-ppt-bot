@@ -51,6 +51,8 @@ export interface Env {
   GAMMA_API_KEY?: string;
   /** اختیاری: آدرس پایه‌ی API Gamma (پیش‌فرض https://public-api.gamma.app/v1.0) */
   GAMMA_API_BASE?: string;
+  /** اختیاری: شناسه‌ی تمپلیت Gamma (پیش‌فرض در gamma.ts) */
+  GAMMA_TEMPLATE_ID?: string;
   /** رله‌ی Gamma: اگر GAMMA_API_BASE به ‎/api‎ رله‌ی Vercel اشاره کند (relay/api/search.js). این رمز اختیاری است و اگر نباشد EXA_RELAY_TOKEN استفاده می‌شود */
   GAMMA_RELAY_TOKEN?: string;
   /** کلیدهای Gemini (هر خط یا «;» یا «,» یک کلید). هر کلید ۳ درخواست می‌گیرد و بعد نوبت کلید بعدی است؛ با هر خطا (۴۲۹، ۴۰۱، ۴۰۳، ۴۰۰، ۵xx، تایم‌اوت) همان درخواست با کلید بعدی تکرار می‌شود. به‌صورت secret بگذارید */

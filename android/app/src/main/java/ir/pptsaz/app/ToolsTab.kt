@@ -306,24 +306,15 @@ private object ToolsModel {
     var gammaFile by mutableStateOf<File?>(null)
     var gammaErr by mutableStateOf<String?>(null)
     var gammaNeedAccount by mutableStateOf(false)
-    var gammaTheme by mutableStateOf("")
-    var gammaThemes by mutableStateOf<List<Pair<String, String>>>(emptyList())
-
-    fun loadGammaThemes() {
-        if (gammaThemes.isNotEmpty()) return
-        scope.launch { try { gammaThemes = Api.gammaThemes() } catch (e: Exception) { /* تمپلیت پیش‌فرض */ } }
-    }
-
     fun runGamma(ctx: Context, vm: AppViewModel) {
         val topic = gammaTopic.trim()
         if (gammaBusy || topic.length < 3) return
         gammaBusy = true; gammaResult = null; gammaErr = null; gammaNeedAccount = false
         val pages = gammaPages
         val lang = gammaLang
-        val themeId = gammaTheme
         scope.launch {
             try {
-                val r = Api.gammaRun(topic, pages, lang, themeId)
+                val r = Api.gammaRun(topic, pages, lang)
                 val dir = File(ctx.cacheDir, "share").also { it.mkdirs() }
                 val f = File(dir, "gamma.pptx")
                 withContext(Dispatchers.IO) { f.writeBytes(r.bytes) }
@@ -1045,11 +1036,6 @@ fun ToolsTab(st: UiState, me: Me, vm: AppViewModel) {
                         listOf("fa" to "فارسی", "en" to "English").forEach { (id, title) ->
                             FilterChip(selected = m.gammaLang == id, enabled = !m.gammaBusy, onClick = { m.gammaLang = id }, label = { Text(title) })
                         }
-                    }
-                    Text("تمپلیت", style = MaterialTheme.typography.labelLarge)
-                    LaunchedEffect(Unit) { m.loadGammaThemes() }
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        m.gammaThemes.forEach { (id, label) -> FilterChip(selected = m.gammaTheme == id, enabled = !m.gammaBusy, onClick = { m.gammaTheme = id }, label = { Text(label) }) }
                     }
                     if (info.gammaNote.isNotBlank()) Text(info.gammaNote, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     if (locked) GradientButton("خرید پلن برای ${m.gammaPages.fa()} صفحه", { vm.setTab(3) }, Modifier.fillMaxWidth())

@@ -15,7 +15,7 @@ import { isEitaaId } from "./eitaa-format";
 import { SEARCH_Q_MAX, normSearchQuery, searchEndSession, searchToolEnabled, type SearchImage, type SearchSource } from "./search";
 import { esc, sendAudio, sendDocument } from "./telegram";
 import { deepgramEnabled } from "./deepgram";
-import { listGammaThemes, normThemeId, GAMMA_FREE_PAGES, GAMMA_MAX_PAGES, GAMMA_PROMPT_MAX, PPTX_MIME, gammaEnabled } from "./gamma";
+import { GAMMA_FREE_PAGES, GAMMA_MAX_PAGES, GAMMA_PROMPT_MAX, PPTX_MIME, gammaEnabled } from "./gamma";
 import { BLOCKED_MSG, checkPlatformPolicy, notifyBlockedTopic } from "./platform-policy";
 import { ttsEnabled } from "./gemini-tts";
 import { POSTERS, POSTER_TEXT_MAX, isPosterTpl, posterCatalog } from "./poster";
@@ -255,17 +255,12 @@ export async function toolsSearchStart(req: Request, env: Env, user: WebUser, pl
 }
 
 // ---------- پاورپوینت گاما ----------
-/** GET /api/tools/gamma/themes ← { themes: [{ id, name }] }  (انتخاب دستی تمپلیت) */
-export async function toolsGammaThemes(env: Env, user: WebUser): Promise<Response> {
-  if (!isAllowed(env, user.id)) return err("این سرویس خصوصی است و دسترسی نداری.", 403);
-  return json({ themes: gammaEnabled(env) ? await listGammaThemes(env) : [] });
-}
 /** POST /api/tools/gamma  بدنه‌ی JSON: { topic, pages, lang? } ← { jobId }. تا ۳ صفحه مثل بقیه‌ی ابزارها (پردازشی)، ۴ تا ۱۰ صفحه با پلن (۱ اعتبار). */
 export async function toolsGammaStart(req: Request, env: Env, user: WebUser, plat?: Platform): Promise<Response> {
   if (!isAllowed(env, user.id)) return err("این سرویس خصوصی است و دسترسی نداری.", 403);
   if (await isBanned(env, user.id)) return err("دسترسی شما مسدود شده است.", 403);
   if (!gammaEnabled(env)) return err("این ابزار فعلاً فعال نیست.", 404);
-  let b: { topic?: unknown; pages?: unknown; lang?: unknown; themeId?: unknown };
+  let b: { topic?: unknown; pages?: unknown; lang?: unknown };
   try { b = (await req.json()) as typeof b; } catch { return err("درخواست نامعتبر است.", 400); }
   const text = typeof b?.topic === "string" ? b.topic.trim() : "";
   if (text.length < 3) return err("موضوع ارائه را بنویس.", 400);
@@ -283,7 +278,7 @@ export async function toolsGammaStart(req: Request, env: Env, user: WebUser, pla
   if (!c.ok) return err(c.error, c.status, { ...(c.noCredit ? { noCredit: true } : {}), ...(c.needPlan ? { needPlan: true } : {}) });
   const jobId = `${user.id}-tool-${randomToken(8).replace(/[^A-Za-z0-9]/g, "x")}`;
   try {
-    await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "gamma", src: "web", ...(plat ? { plat } : {}), uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, credit: c.credit, gamma: { text, pages, lang, themeId: normThemeId(b.themeId) } } });
+    await env.TOOLS_WORKFLOW.create({ id: jobId, params: { tool: "gamma", src: "web", ...(plat ? { plat } : {}), uid: user.id, jobId, unlimited: c.unlimited, creditSpent: c.creditSpent, runsLeft: c.runsLeft, credit: c.credit, gamma: { text, pages, lang } } });
   } catch (e) {
     console.error("tools gamma workflow create", e instanceof Error ? e.message : e);
     await alertToolError(env, "gamma", { user: user.id, detail: "workflow create", reason: e });
