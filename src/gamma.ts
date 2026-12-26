@@ -22,7 +22,7 @@ export const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presenta
 /** ارزان‌ترین مدل تصویر (هزینه‌ی هر تصویر در حساب Gamma) */
 const IMAGE_MODEL = "flux-1-quick";
 /** تمپلیت ثابت ارائه (گامای یک‌صفحه‌ایِ علامت‌خورده به‌عنوان تمپلیت در حساب صاحب کلید)؛ با متغیر GAMMA_TEMPLATE_ID قابل تغییر */
-const TEMPLATE_ID = "g_mt9epakbrfx85j7";
+const TEMPLATE_ID = "g_v3bvrtvjg9cowfi";
 const IMAGE_STYLE = "Modern, vivid and colorful, high contrast, rich saturated gradients, bold lighting, clean professional composition, no text or letters inside the image";
 
 export interface GammaStatus {
@@ -123,8 +123,9 @@ function buildPrompt(text: string, pages: number, lang: "fa" | "en"): string {
     ? "Write ALL text in English, left-to-right."
     : "Write ALL text in Persian (Farsi), right-to-left, right-aligned, with Persian digits and the Vazirmatn font.";
   return [
-    "Create a new presentation from this template about the TOPIC below.",
-    `Make exactly ${pages} card${pages > 1 ? "s" : ""}. Remove unused template cards. The first card is the cover.`,
+    "Create a new presentation about the TOPIC below. Use this template for its visual identity only (theme, colors, style).",
+    "STRUCTURE: you have FULL FREEDOM. Design the best storyline, card order, layouts, smart blocks and images for this topic. Add, remove, repeat, reorder or redesign template cards as you see fit.",
+    `Make exactly ${pages} card${pages > 1 ? "s" : ""}. The first card is the cover.`,
     language,
     "VISUAL STYLE (very important):",
     "- HIGH CONTRAST everywhere: very dark text on light backgrounds, white text on dark or saturated backgrounds. Never light grey or faded text, and never text over a busy image without a solid overlay.",
