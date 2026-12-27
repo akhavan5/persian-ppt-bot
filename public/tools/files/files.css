@@ -1,0 +1,6 @@
+/* ===== ابزارهای فایل‌های پژوهشی (/tools/files/*) ===== */
+.flist li.chap{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px}
+.flist li.chap input{flex:1;min-width:0}
+.flist li.chap .muted{font-size:.82rem;white-space:nowrap}
+.report{margin:8px 0;padding-inline-start:20px}
+@media (max-width:520px){.flist li.chap{flex-wrap:wrap}.flist li.chap input{flex-basis:100%}}
