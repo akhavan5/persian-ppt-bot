@@ -173,6 +173,7 @@ export interface Env {
   /** آدرس ورکر «سامانه‌ی کلاس» (سرویس جدا) که برگشت پرداختش از همین دامنه رله می‌شود؛ پیش‌فرض در src/payment.ts */
   CLASS_PAY_ORIGIN?: string;
   SEARCH_PAY_ORIGIN?: string;
+  BOURSE_PAY_ORIGIN?: string; // آدرس برنامک بورس روی ورسل، برای برگشت پرداخت
   SNAPPPAY_BASE_URL?: string;
   SNAPPPAY_CLIENT_ID?: string;
   SNAPPPAY_CLIENT_SECRET?: string;
