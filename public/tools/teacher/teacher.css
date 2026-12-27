@@ -1,0 +1,31 @@
+/* ===== ابزارهای معلم و مدرسه (/tools/teacher/*) ===== */
+.sheet{background:#fff;color:#000;border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0;overflow-x:auto}
+.sheet h3{margin:0 0 8px;text-align:center;font-size:1.1rem}
+.sheet table{width:100%;border-collapse:collapse;font-size:.9rem}
+.sheet th,.sheet td{border:1px solid #555;padding:5px 7px;text-align:center;color:#000}
+.sheet th{background:#eef2f7}
+.sheet td.nm{text-align:right;white-space:nowrap}
+.sheet .meta{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.ws{display:grid;gap:18px 24px;direction:ltr}
+.ws div{font-size:1.15rem;white-space:nowrap;text-align:left}
+.ws .n{display:inline-block;min-width:2.2em;font-size:.8rem;color:#555}
+.groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.groups section{border:1px solid #555;border-radius:8px;padding:8px 12px}
+.groups h4{margin:0 0 4px}
+.groups ol{margin:0;padding-inline-start:20px;list-style-type:persian}
+.sched input{width:100%;min-width:76px;border:0;background:transparent;text-align:center;font:inherit;color:#000;padding:4px 2px}
+.wheelbox{position:relative;max-width:420px;margin:10px auto}
+.wheelbox canvas{width:100%;height:auto;display:block}
+.wheelbox .pin{position:absolute;top:-6px;left:50%;transform:translateX(-50%);border-inline:12px solid transparent;border-top:22px solid #111;width:0;height:0}
+.winner{font-size:1.6rem;font-weight:800;text-align:center;min-height:2.4rem;margin:8px 0}
+.certbox canvas{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:8px}
+#printroot{display:none}
+@media print{
+  body>*:not(#printroot){display:none!important}
+  body{background:#fff!important}
+  #printroot{display:block;direction:rtl}
+  #printroot .sheet{border:0;margin:0;padding:0;overflow:visible}
+  #printroot .page-break{break-before:page}
+  #printroot tr,#printroot .ws div,#printroot .groups section{break-inside:avoid}
+  #printroot thead{display:table-header-group}
+}
