@@ -1,0 +1,9 @@
+/* ===== ابزارهای پروپوزال (/tools/proposal/*) — روی tools.css، persian.css و thesis.css اضافه می‌شود ===== */
+.grow{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px 12px;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));align-items:end}
+.grow label{margin:0 0 2px;font-size:.82rem;color:var(--muted)}
+.grow .wide{grid-column:1/-1}
+.grow textarea{min-height:60px;padding:8px 12px}
+.grow input,.grow select{padding:8px 12px}
+.grow .del{justify-self:end}
+.chartbox{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:#fff;margin-top:10px}
+.chartbox svg{display:block;min-width:640px;width:100%;height:auto}

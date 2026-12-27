@@ -3,6 +3,7 @@
 
 برای هر صفحه: PNG ۱۲۰۰×۶۳۰ (og:image، twitter:image و داده‌ی ساخت‌یافته) و برای هر ابزار یک WebP «مراحل کار» زیر بخش «چطور استفاده کنم؟».
 اجرا (از ریشه‌ی پروژه):  python3 scripts/gen-tool-images.py
+برای ساخت تصویر فقط بخشی از صفحه‌ها:  --only <پیشوند> (مثل proposal یا index؛ قابل تکرار)
 بعد از هر بار اجرای gen-*-tools.py دوباره اجرا شود (تولیدکننده‌ها صفحه را از نو می‌سازند). اجرای تکراری بی‌خطر است.
 نیازمندی‌ها: playwright (با chromium)، Pillow و یک قلم ایموجی رنگی. فقط درج در HTML بدون ساخت تصویر:  --inject-only
 """
@@ -18,7 +19,7 @@ PUB = S.PUB
 OUT = PUB / "img" / "tools"
 SITE = "https://pptsaz.ir"
 CATS = {"": ("ابزارهای رایگان", "🧰"), "pdf": ("ابزارهای PDF", "📄"), "image": ("ابزارهای عکس", "🖼️"), "office": ("ابزارهای آفیس", "📂"),
-        "persian": ("ابزارهای متن فارسی", "🔤"), "presenter": ("ابزارهای ارائه‌دهنده", "🎤"), "audio": ("ابزارهای صدا", "🎧"), "thesis": ("ابزارهای پایان‌نامه", "🎓")}
+        "persian": ("ابزارهای متن فارسی", "🔤"), "presenter": ("ابزارهای ارائه‌دهنده", "🎤"), "audio": ("ابزارهای صدا", "🎧"), "thesis": ("ابزارهای پایان‌نامه", "🎓"), "proposal": ("ابزارهای پروپوزال", "📝")}
 
 
 def text(s):
@@ -102,7 +103,8 @@ def main():
                 pg.wait_for_timeout(60)
                 return Image.open(io.BytesIO(pg.screenshot()))
 
-            for x in pages:
+            only = [sys.argv[i + 1] for i, a in enumerate(sys.argv[:-1]) if a == "--only"]
+            for x in [x for x in pages if not only or any(x["key"] == o or x["key"].startswith(o + "/") for o in only)]:
                 S.save(shot(hero_html(x["label"], x["title"], x["lead"], x["icon"], x["theme"])), OUT / x["key"], png=True, webp=False)
                 if x["steps"]:
                     S.save(shot(S.steps_html(1200, 630, x["title"], x["steps"], x["theme"])), OUT / (x["key"] + "-steps"))
