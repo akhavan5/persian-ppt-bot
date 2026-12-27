@@ -1,0 +1,14 @@
+/* ===== ابزارهای نمودار و جدول (/tools/charts/*) ===== */
+.chartbox{margin:12px 0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px;overflow-x:auto}
+.chartbox svg{display:block;width:100%;height:auto;min-width:300px}
+.tbl3{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
+.tbl3 table{width:100%;border-collapse:collapse;border-top:2px solid #000;border-bottom:2px solid #000;color:#000}
+.tbl3 thead th{border-bottom:1px solid #000}
+.tbl3 th,.tbl3 td{padding:6px 10px;text-align:center}
+.tbl3 th:first-child,.tbl3 td:first-child{text-align:right}
+.tbl3 .cap{font-weight:700;margin:0 0 8px;color:#000}
+.tbl3 .fnote{font-size:.88rem;margin:6px 0 0;color:#000}
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:10px 0}
+.swatches figure{margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;text-align:center;font-size:.9rem}
+.swatches svg{display:block;width:100%;height:60px}
+.swatches figcaption{padding:6px}
