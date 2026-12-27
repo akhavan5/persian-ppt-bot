@@ -1,0 +1,7 @@
+/* ===== ابزارهای آمار پژوهش (/tools/stats/*) ===== */
+.res h3{margin:18px 0 6px;font-size:1rem}
+.res table{width:100%;border-collapse:collapse;background:#fff;font-size:.93rem}
+.res th,.res td{border:1px solid var(--line);padding:7px 10px;text-align:right;vertical-align:top}
+.res th{background:#eef4ff}
+.res .note{color:var(--muted);font-size:.9rem;margin:6px 0}
+.big{font-size:2rem;font-weight:800;color:var(--blue,#2563eb);text-align:center;margin:10px 0}
