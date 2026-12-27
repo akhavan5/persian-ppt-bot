@@ -63,7 +63,7 @@ ADS_TAIL = '''<div id="mediaad-3e9jx" ></div>
 def head(title, desc, url, og, ld):
     h = G.head(title, desc, url, og, ld)
     h = h.replace('</head>', ADS_HEAD + '</head>', 1)
-    return h.replace('<link rel="stylesheet" href="/tools/tools.css">', '<link rel="stylesheet" href="/tools/tools.css">\n<link rel="stylesheet" href="/tools/persian/persian.css">\n<link rel="stylesheet" href="/tools/proposal/thesis.css">\n<link rel="stylesheet" href="/tools/proposal/proposal.css">')
+    return h.replace('<link rel="stylesheet" href="/tools/tools.css">', '<link rel="stylesheet" href="/tools/tools.css">\n<link rel="stylesheet" href="/tools/persian/persian.css">\n<link rel="stylesheet" href="/tools/thesis/thesis.css">\n<link rel="stylesheet" href="/tools/proposal/proposal.css">')
 
 
 def tool_page(t):
