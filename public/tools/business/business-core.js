@@ -17,7 +17,14 @@
       box.textContent = "";
       list.forEach(function (it, i) {
         var row = PX.el("div", { "class": "irow" }, cols.map(function (c) {
-          return TX.input(it[c.k] || "", c.label, c.wide ? "w2" : "", function (v) { it[c.k] = v; changed(); });
+          if (c.opts) {
+            var sel = PX.el("select", { "aria-label": c.label }, c.opts.map(function (o) { return PX.el("option", { value: o[0], text: o[1] }); }));
+            if (c.cls) sel.className = c.cls;
+            sel.value = it[c.k] || c.opts[0][0];
+            sel.addEventListener("change", function () { it[c.k] = sel.value; changed(); });
+            return sel;
+          }
+          return TX.input(it[c.k] || "", c.label, [c.wide ? "w2" : "", c.cls || ""].join(" ").trim(), function (v) { it[c.k] = v; changed(); });
         }).concat([TX.btn("✕", "حذف ردیف", function () { list.splice(i, 1); if (!list.length) list.push(blank()); draw(); changed(); })]));
         row.style.setProperty("--cols", units);
         box.appendChild(row);
@@ -29,7 +36,7 @@
       add: function () { list.push(blank()); draw(); changed(); },
       set: function (next) { list = next.length ? next.map(function (x) { return Object.assign(blank(), x); }) : [blank()]; draw(); changed(); },
       // فقط ردیف‌هایی که چیزی در آن‌ها نوشته شده
-      get: function () { return list.filter(function (it) { return cols.some(function (c) { return String(it[c.k] || "").trim(); }); }); },
+      get: function () { return list.filter(function (it) { return cols.some(function (c) { return !c.opts && String(it[c.k] || "").trim(); }); }); },
     };
   };
   BZ.el = function (tag, cls, text) { var a = {}; if (cls) a["class"] = cls; if (text != null) a.text = text; return PX.el(tag, a); };

@@ -11,11 +11,22 @@
 .doc .sec{font-weight:800;margin:12px 0 4px}
 .doc ol{margin:0;padding-inline-start:26px;list-style-type:persian}
 .doc td.nm{white-space:normal}
-.irow{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr)) auto;gap:6px;margin-bottom:6px}
-.irow .w2{grid-column:span 2}
-.irow input{min-width:0;width:100%}
-@media (max-width:640px){.irow{grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:10px;padding:8px}.irow .w2{grid-column:span 2}}
+.irow{display:flex;gap:6px;margin-bottom:6px}
+.irow input,.irow select{flex:1 1 0;min-width:0;width:auto}
+.irow .w2{flex-grow:2}
+.irow button{flex:none}
+@media (max-width:640px){.irow{flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:8px}.irow input,.irow select{flex:1 1 40%}.irow .w2{flex-basis:100%}}
 .cardbox canvas{width:100%;max-width:520px;height:auto;display:block;margin:10px auto;border:1px solid var(--line);border-radius:6px}
 #printroot .doc{font-size:11pt}
 #printroot .signs div,#printroot .sign{break-inside:avoid}
 @media screen and (max-width:640px){.doc .dhead{flex-wrap:wrap}.doc .dmeta{min-width:0;flex:1}.doc .dhead h3{order:-1;flex-basis:100%}.doc table{font-size:.75rem}.doc th,.doc td{padding:4px 3px}}
+.maker [hidden]{display:none!important}
+.checkbox-list{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0;font-size:.9rem}
+.checkbox-list ul{margin:6px 0 0}
+@media screen and (min-width:641px){.irow input,.irow select{font-size:.85rem}}
+#printroot .sheet.doc{font-size:10pt;line-height:1.7;padding:0 1mm}
+#printroot .doc .sec{margin:6px 0 2px}
+#printroot .doc table{font-size:9pt}
+#printroot .doc th,#printroot .doc td{padding:3px 4px}
+#printroot .doc .signs{margin-top:8px}
+#printroot .doc .signs div{min-height:52px}
