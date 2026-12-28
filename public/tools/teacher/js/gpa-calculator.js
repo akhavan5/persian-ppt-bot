@@ -14,7 +14,11 @@
     });
     return { units: units, avg: units ? sum / units : null, linear: units ? lin / units : null, stepped: units ? stp / units : null, passed: passed, bad: bad };
   }
-  PX.logic.gpa = { compute: compute, num: num, step: step };
+  // معدل کل با سابقه‌ی قبلی، و معدلی که در واحدهای باقی‌مانده لازم است
+  function total(prevAvg, prevUnits, avg, units) { var u = prevUnits + units; return u ? { units: u, avg: (prevAvg * prevUnits + (avg || 0) * units) / u } : null; }
+  function need(target, cum, remaining) { return (target * (cum.units + remaining) - cum.avg * cum.units) / remaining; }
+  var PROBATION = { ba: 12, ma: 14 };
+  PX.logic.gpa = { compute: compute, num: num, step: step, total: total, need: need };
 
   if (typeof document === "undefined" || !PX.$("rows")) return;
   var $ = PX.$, rows = TX.load("gpa") || [];
@@ -26,7 +30,21 @@
     var r = compute(rows, steps);
     PX.msg(r.bad.length ? "سطر " + r.bad.map(PX.fa).join("، ") + " نمره یا واحد نامعتبر دارد." : "", "err");
     $("big").textContent = r.avg === null ? "" : "معدل: " + fmt(r.avg);
+    extra(r);
     PX.stats("stat", [["واحد", PX.fa(r.units)], ["واحد قبول‌شده", PX.fa(r.passed)], ["از ۴ (خطی)", fmt(r.linear)], ["از ۴ (پله‌ای)", fmt(r.stepped)]]);
+  }
+  function extra(r) {
+    var out = [], level = $("level").value, limit = PROBATION[level];
+    if (limit && r.avg !== null) out.push(r.avg < limit ? "⚠ معدل این نیم‌سال زیر " + PX.fa(limit) + " است (مشروطی)." : "معدل این نیم‌سال بالاتر از مرز مشروطی (" + PX.fa(limit) + ") است.");
+    var pa = num($("pavg").value), pu = num($("punits").value);
+    var cum = pa !== null && pu > 0 && pa <= 20 ? total(pa, pu, r.avg, r.units) : r.avg !== null ? { units: r.units, avg: r.avg } : null;
+    if (pa !== null && pu > 0 && cum) out.push("معدل کل: " + fmt(cum.avg) + " با " + PX.fa(cum.units) + " واحد.");
+    var t = num($("target").value), rem = num($("remain").value);
+    if (t !== null && t <= 20 && rem > 0 && cum) {
+      var x = need(t, cum, rem);
+      out.push(x > 20 ? "با " + PX.fa(rem) + " واحد باقی‌مانده رسیدن به معدل " + fmt(t) + " ممکن نیست (معدل لازم بیش از ۲۰ است)." : x <= 0 ? "معدل هدف از همین حالا تضمین است." : "برای معدل کل " + fmt(t) + " باید در " + PX.fa(rem) + " واحد بعدی معدل دست‌کم " + fmt(Math.ceil(x * 100 - 1e-9) / 100) + " بگیری.");
+    }
+    var box = $("extra"); box.textContent = ""; out.forEach(function (line) { box.appendChild(PX.el("p", { text: line })); });
   }
   function draw() {
     var box = $("rows"); box.textContent = "";
@@ -41,6 +59,8 @@
   $("clr").onclick = function () { rows = [blank(), blank(), blank()]; draw(); go(); };
   if (!rows.length) rows = [blank(), blank(), blank()];
   TX.persist("gpa-steps", ["s4", "s3", "s2", "s1"]);
-  PX.watch(["s4", "s3", "s2", "s1"], go, 150);
+  TX.persist("gpa-extra", ["level", "pavg", "punits", "target", "remain"]);
+  PX.watch(["s4", "s3", "s2", "s1", "level", "pavg", "punits", "target", "remain"], go, 150);
+  $("level").addEventListener("change", go);
   draw(); go();
 })();

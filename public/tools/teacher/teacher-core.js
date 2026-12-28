@@ -51,7 +51,7 @@
   TE.documentXml = function (blocks, landscape) {
     var W = landscape ? 16838 : 11906, H = landscape ? 11906 : 16838, inner = W - 1440;
     var body = blocks.map(function (b) {
-      if (b.title != null) return para(b.title, { size: 30, bold: true, center: true, after: 160 });
+      if (b.title != null) return para(b.title, { size: 30, bold: true, center: true, after: 160, br: b.br });
       if (b.p != null) return para(b.p, { after: 80, bold: b.bold, center: b.center, indent: b.indent });
       var rel = b.widths || b.head.map(function () { return 1; }), sum = rel.reduce(function (s, x) { return s + x; }, 0);
       var w = rel.map(function (x) { return Math.floor(inner * x / sum); });
@@ -66,6 +66,31 @@
     }).join("");
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + body +
       '<w:sectPr><w:pgSz w:w="' + W + '" w:h="' + H + '"' + (landscape ? ' w:orient="landscape"' : "") + '/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="360" w:gutter="0"/><w:bidi/></w:sectPr></w:body></w:document>';
+  };
+  // کلاس‌های ذخیره‌شده: یک بار فهرست را وارد کن، در همه‌ی ابزارهای معلم انتخابش کن
+  TE.classes = function (areaId) {
+    var area = PX.$(areaId); if (!area) return;
+    function all() { var x = TX.load("classes"); return x && typeof x === "object" ? x : {}; }
+    var sel = PX.el("select", { "aria-label": "کلاس‌های ذخیره‌شده" });
+    function fill(cur) {
+      sel.textContent = "";
+      sel.appendChild(PX.el("option", { value: "", text: "— کلاس‌های ذخیره‌شده —" }));
+      Object.keys(all()).forEach(function (n) { sel.appendChild(PX.el("option", { value: n, text: n })); });
+      sel.value = cur || "";
+    }
+    sel.addEventListener("change", function () { var t = all()[sel.value]; if (t != null) { area.value = t; PX.fire(area); } });
+    var bar = PX.el("div", { "class": "classbar" }, [sel,
+      TX.btn("💾 ذخیره‌ی کلاس", "این فهرست را با نام ذخیره کن", function () {
+        if (!area.value.trim()) return PX.msg("اول نام‌ها را وارد کن.", "err");
+        var name = (window.prompt("نام کلاس:", sel.value || "") || "").trim(); if (!name) return;
+        var x = all(); x[name] = area.value; TX.save("classes", x); fill(name); PX.msg("کلاس «" + name + "» ذخیره شد ✓", "ok");
+      }),
+      TX.btn("حذف", "حذف کلاس انتخاب‌شده", function () {
+        if (!sel.value || !window.confirm("کلاس «" + sel.value + "» حذف شود؟")) return;
+        var x = all(); delete x[sel.value]; TX.save("classes", x); fill("");
+      })]);
+    area.parentNode.insertBefore(bar, area);
+    fill("");
   };
   TE.save = function (name, blob) {
     var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a);

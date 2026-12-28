@@ -74,6 +74,16 @@
   };
   $("cp").onclick = function () { history.length ? PX.copy(history.join("\n")) : PX.msg("هنوز برنده‌ای نیست.", "err"); };
   $("reset").onclick = function () { history = []; log(); $("winner").textContent = ""; };
+  TE.classes("src");
+  $("full").onclick = function () {
+    var s = $("stage");
+    if (document.fullscreenElement) return document.exitFullscreen();
+    if (!s.requestFullscreen) return PX.msg("این مرورگر نمایش تمام‌صفحه ندارد.", "err");
+    s.requestFullscreen().catch(function () { PX.msg("نمایش تمام‌صفحه ممکن نشد.", "err"); });
+  };
+  // در تمام‌صفحه با کلیک روی چرخ یا کلید فاصله بچرخان
+  c.addEventListener("click", spin);
+  document.addEventListener("keydown", function (e) { if (document.fullscreenElement && (e.key === " " || e.key === "Enter")) { e.preventDefault(); spin(); } });
   TX.persist("wheel", ["src", "remove"]);
   if (!$("src").value) $("src").value = "آرمان\nبهار\nپریا\nحسین\nزهرا\nعلی";
   PX.watch(["src"], function () { if (!spinning) paint(names()); }, 150);

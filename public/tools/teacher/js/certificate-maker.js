@@ -3,7 +3,7 @@
   "use strict";
   if (typeof document === "undefined" || !PX.$("cert")) return;
   var $ = PX.$, W = 2480, H = 1754, images = {}, busy = false;
-  var FIELDS = ["org", "heading", "body", "date", "signer", "role", "template", "color", "font", "names"];
+  var FIELDS = ["org", "heading", "body", "date", "signer", "role", "template", "color", "font", "names", "serial"];
   var fontsReady = {};
   function font() {
     var f = $("font").value;
@@ -36,7 +36,8 @@
       x.lineWidth = 8; x.setLineDash([30, 22]); x.strokeRect(130, 130, W - 260, H - 260); x.setLineDash([]);
     }
   }
-  function render(c, name, fam) {
+  function render(c, person, fam, index) {
+    var name = person ? person.name : "";
     c.width = W; c.height = H;
     var x = c.getContext("2d"), color = $("color").value, mid = W / 2 - ($("template").value === "modern" ? 90 : 0);
     frame(x, $("template").value, color);
@@ -49,19 +50,29 @@
     var rest = y + 360;
     if (name) { line(name, rest, 110, true); x.fillStyle = color; x.fillRect(mid - 420, rest + 90, 840, 5); }
     x.font = "400 62px " + fam + ",Tahoma,sans-serif";
-    var body = $("body").value.replace(/\{نام\}/g, name), lines = wrap(x, body, W - 640);
+    var body = $("body").value.replace(/\{نام\}/g, name).replace(/\{دلیل\}/g, person && person.why ? person.why : ""), lines = wrap(x, body, W - 640);
     var size = lines.length > 5 ? 50 : 62;
     x.font = "400 " + size + "px " + fam + ",Tahoma,sans-serif"; lines = wrap(x, body, W - 640).slice(0, 8);
     lines.forEach(function (t, i) { line(t, rest + 200 + i * size * 1.75, size); });
+    var serial = Math.floor(TX.num($("serial").value, 0));
+    if (serial > 0) { x.font = "400 40px " + fam + ",Tahoma,sans-serif"; x.fillStyle = "#1f2937"; x.fillText("شماره: " + PX.fa(serial + (index || 0)), mid - 800, 210, 400); }
     var by = H - 320, right = mid + 620, left = mid - 620;
     x.font = "400 52px " + fam + ",Tahoma,sans-serif"; x.fillStyle = "#1f2937";
     if ($("date").value.trim()) x.fillText("تاریخ: " + PX.fa($("date").value.trim()), right, by + 60, 600);
     if (images.sign) { var g = images.sign, k = Math.min(170 / g.height, 420 / g.width); x.drawImage(g, left - g.width * k / 2, by - 180, g.width * k, g.height * k); }
     x.fillText($("signer").value.trim(), left, by + 30, 600); x.fillText($("role").value.trim(), left, by + 110, 600);
   }
-  function names() { return TE.names($("names").value).slice(0, 200); }
+  // هر خط: «نام» یا «نام | دلیل» (ستون‌های کپی‌شده از Excel هم خوانده می‌شوند)
+  function people() { return TE.names($("names").value).slice(0, 200).map(function (l) { var a = l.split(/\s*[|\t]\s*/); return { name: a[0], why: a.slice(1).join(" ").trim() }; }); }
+  var PRESETS = {
+    thanks: ["لوح تقدیر", "بدین‌وسیله از تلاش و پشتکار ارزشمند شما در سال تحصیلی جاری قدردانی می‌شود. برایتان آرزوی موفقیت روزافزون داریم."],
+    top: ["لوح تقدیر", "کسب رتبه‌ی برتر {دلیل} را به شما تبریک می‌گوییم و برایتان موفقیت‌های بیشتر آرزو داریم."],
+    course: ["گواهی پایان دوره", "گواهی می‌شود {نام} دوره‌ی «{دلیل}» را با موفقیت به پایان رسانده است."],
+    join: ["گواهی شرکت", "از حضور و مشارکت فعال شما در {دلیل} سپاسگزاریم."],
+    teacher: ["لوح سپاس", "معلم گرامی، از زحمت‌های دلسوزانه‌ی شما صمیمانه سپاسگزاریم."],
+  };
   var seq = 0;
-  function preview() { var mine = ++seq; font().then(function (fam) { if (mine === seq && !busy) render($("cert"), names()[0] || "", fam); }); }
+  function preview() { var mine = ++seq; font().then(function (fam) { if (mine === seq && !busy) render($("cert"), people()[0], fam, 0); }); }
   function file(id) {
     $(id).addEventListener("change", function () {
       var f = this.files[0]; if (!f) { delete images[id]; return preview(); }
@@ -77,11 +88,11 @@
     if (busy) return;
     busy = true; ["png", "pdf", "zip"].forEach(function (b) { $(b).disabled = true; });
     try {
-      var fam = await font(), list = names(), c = document.createElement("canvas");
-      if (!list.length) list = [""];
+      var fam = await font(), list = people(), c = document.createElement("canvas");
+      if (!list.length) list = [{ name: "", why: "" }];
       for (var i = 0; i < list.length; i++) {
         PX.msg("ساخت " + PX.fa(i + 1) + " از " + PX.fa(list.length) + "…");
-        render(c, list[i], fam); await each(c, list[i], i, list.length);
+        render(c, list[i], fam, i); await each(c, list[i].name, i, list.length);
         await new Promise(function (r) { setTimeout(r, 0); });
       }
       return list.length;
@@ -89,8 +100,8 @@
   }
   function fail(e) { PX.msg((e && e.message) || "ساخت فایل ناموفق بود.", "err"); }
   $("png").onclick = async function () {
-    var fam = await font(), c = document.createElement("canvas"), name = names()[0] || "";
-    render(c, name, fam); TE.save(safe(name || "certificate") + ".png", await PT.canvasBlob(c, "image/png")); PX.msg("تصویر PNG آماده شد ✓", "ok");
+    var fam = await font(), c = document.createElement("canvas"), first = people()[0], name = first ? first.name : "";
+    render(c, first, fam, 0); TE.save(safe(name || "certificate") + ".png", await PT.canvasBlob(c, "image/png")); PX.msg("تصویر PNG آماده شد ✓", "ok");
   };
   $("pdf").onclick = async function () {
     try {
@@ -109,6 +120,11 @@
       if (n) { TE.save("certificates.zip", await zip.generateAsync({ type: "blob" })); PX.msg(PX.fa(n) + " تصویر در فایل ZIP آماده شد ✓", "ok"); }
     } catch (e) { fail(e); }
   };
+  $("preset").addEventListener("change", function () {
+    var p = PRESETS[$("preset").value]; if (!p) return;
+    $("heading").value = p[0]; $("body").value = p[1]; PX.fire($("heading")); PX.fire($("body"));
+  });
+  TE.classes("names");
   TX.persist("certificate", FIELDS);
   PX.watch(FIELDS, preview, 300);
   preview();
