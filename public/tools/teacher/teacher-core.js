@@ -26,7 +26,7 @@
   TE.names = function (text) { return PX.lines(text).map(function (s) { return s.replace(/^\s*[\d۰-۹]+[.)\-]\s*/, "").trim(); }).filter(Boolean); };
 
   // فقط بخش خواسته‌شده چاپ می‌شود؛ «ذخیره به‌صورت PDF» در پنجره‌ی چاپ مرورگر است
-  TE.print = function (nodes, landscape) {
+  TE.print = function (nodes, landscape, paper) {
     var old = document.getElementById("printroot"); if (old) old.remove();
     var root = PX.el("div", { id: "printroot" });
     nodes.forEach(function (n, i) {
@@ -35,7 +35,7 @@
       for (var k = 0; k < to.length; k++) to[k].replaceWith(document.createTextNode(from[k].value));
       c.removeAttribute("id"); c.hidden = false; if (i) c.classList.add("page-break"); root.appendChild(c);
     });
-    var st = PX.el("style", { text: "@page{size:A4 " + (landscape ? "landscape" : "portrait") + ";margin:12mm}" });
+    var st = PX.el("style", { text: "@page{size:" + (paper || "A4") + " " + (landscape ? "landscape" : "portrait") + ";margin:12mm}" });
     root.appendChild(st); document.body.appendChild(root);
     window.print();
   };
@@ -44,15 +44,15 @@
   function esc(s) { return String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
   function para(text, o) {
     o = o || {};
-    return "<w:p><w:pPr>" + (o.br ? "<w:pageBreakBefore/>" : "") + '<w:bidi/><w:spacing w:after="' + (o.after || 0) + '"/>' + (o.center ? '<w:jc w:val="center"/>' : "") + '</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="B Nazanin"/>' +
+    return "<w:p><w:pPr>" + (o.br ? "<w:pageBreakBefore/>" : "") + '<w:bidi/><w:spacing w:after="' + (o.after || 0) + '"/>' + (o.indent ? '<w:ind w:start="' + o.indent + '"/>' : "") + (o.center ? '<w:jc w:val="center"/>' : "") + '</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="B Nazanin"/>' +
       (o.bold ? "<w:b/><w:bCs/>" : "") + '<w:rtl/><w:sz w:val="' + (o.size || 22) + '"/><w:szCs w:val="' + (o.size || 22) + '"/></w:rPr><w:t xml:space="preserve">' + esc(text) + "</w:t></w:r></w:p>";
   }
-  // blocks: {title} | {p} | {head, rows, widths(نسبی)}
+  // blocks: {title} | {p, bold, center, indent(twip از راست)} | {head, rows, widths(نسبی)}
   TE.documentXml = function (blocks, landscape) {
     var W = landscape ? 16838 : 11906, H = landscape ? 11906 : 16838, inner = W - 1440;
     var body = blocks.map(function (b) {
       if (b.title != null) return para(b.title, { size: 30, bold: true, center: true, after: 160 });
-      if (b.p != null) return para(b.p, { after: 80 });
+      if (b.p != null) return para(b.p, { after: 80, bold: b.bold, center: b.center, indent: b.indent });
       var rel = b.widths || b.head.map(function () { return 1; }), sum = rel.reduce(function (s, x) { return s + x; }, 0);
       var w = rel.map(function (x) { return Math.floor(inner * x / sum); });
       var row = function (r, head) {

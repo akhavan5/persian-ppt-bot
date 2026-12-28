@@ -286,3 +286,9 @@
 - [برش فایل صوتی](https://pptsaz.ir/tools/audio/audio-trimmer): بخشی از فایل صوتی را روی شکل موج انتخاب و ببُر؛ پیش‌شنود، حذف بازه و محو شدن.
 - [تند و کند کردن صدا](https://pptsaz.ir/tools/audio/audio-speed-changer): سرعت صدا را بدون تغییر زیروبمی تند یا کند کن؛ ضریب ۰٫۵ تا ۲ برابر، خروجی MP3 یا WAV.
 - [چسباندن چند فایل صوتی](https://pptsaz.ir/tools/audio/merge-audio-files): چند فایل صوتی را به ترتیب دلخواه، با مکث اختیاری، به یک فایل MP3 یا WAV بچسبان.
+- [ابزارهای اداری و دفتری رایگان](https://pptsaz.ir/tools/business): فهرست پنج ابزار
+- [صورت‌جلسه‌ساز](https://pptsaz.ir/tools/business/meeting-minutes): حاضران، مصوبات، مسئول و مهلت؛ Word و PDF.
+- [نامه‌ی اداری با شماره و تاریخ شمسی](https://pptsaz.ir/tools/business/official-letter): شماره و تاریخ خودکار، A4 و A5، Word.
+- [فاکتور و پیش‌فاکتور (PDF)](https://pptsaz.ir/tools/business/invoice-maker): جمع خودکار، مبلغ به حروف، PDF، Word و CSV.
+- [ماشین‌حساب ساعت کاری](https://pptsaz.ir/tools/business/work-hours-calculator): کارکرد، اضافه‌کاری و مزد با نرخ خودت.
+- [کارت ویزیت](https://pptsaz.ir/tools/business/business-card-maker): سه قالب، لوگو، QR، PNG و PDF چاپی.
