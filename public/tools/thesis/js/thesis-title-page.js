@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   var $ = PX.$, W = 595.28, H = 841.89, logo = null, busy = false;
-  var IDS = ["uni", "fac", "dep", "deg", "major", "branch", "ttl", "sup", "adv", "author", "date", "kind", "font", "color", "frame", "bism"];
+  var IDS = ["uni", "fac", "dep", "deg", "major", "branch", "ttl", "sup", "adv", "author", "date", "kind", "font", "color", "frame", "bism", "enTitle", "enAuthor", "enSup", "enUni", "enFac", "enMajor", "enDate", "mt", "mr", "mb", "ml"];
   var FONTS = { nazanin: ["ThNazanin", "ThTitr"], vazir: ["Vazirmatn", "Vazirmatn"] };
   var loading = null;
   function loadFonts() {
@@ -112,6 +112,18 @@
   }
   $("pdf").onclick = function () { pdf([$("kind").value], fileName($("kind").value)); };
   $("both").onclick = function () { pdf(["cover", "title"], "thesis-cover-and-title"); };
+  $("word").onclick = function () {
+    if (busy) return;
+    var m = {}, bad = false;
+    [["top", "mt", 3], ["right", "mr", 3.5], ["bottom", "mb", 2.5], ["left", "ml", 2.5]].forEach(function (x) { m[x[0]] = TX.num(val(x[1]), x[2]); if (!(m[x[0]] >= 0.5 && m[x[0]] <= 7)) bad = true; });
+    if (bad) return PX.msg("حاشیه‌ها را به سانتی‌متر (بین ۰٫۵ تا ۷) بنویس.", "err");
+    var info = { uni: val("uni"), fac: val("fac"), dep: val("dep"), deg: $("deg").value, major: val("major"), branch: val("branch"), title: val("ttl"), sup: names("sup"), adv: names("adv"), author: val("author"), date: val("date"), m: m,
+      en: { title: val("enTitle"), author: val("enAuthor"), sup: val("enSup"), uni: val("enUni"), fac: val("enFac"), major: val("enMajor"), date: val("enDate") } };
+    busy = true; PX.msg("در حال ساخت…");
+    PT.zip().then(function (Z) { return TD.fill(new Z(), info).generateAsync({ type: "blob", compression: "DEFLATE", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }); })
+      .then(function (b) { save("thesis-template.docx", b); PX.msg("قالب Word آماده شد ✓ در Word پیام به‌روزرسانی فیلدها را «Yes» بزن تا فهرست‌ها ساخته شوند.", "ok"); }, function (e) { PX.msg((e && e.message) || "ساخت فایل ناموفق بود.", "err"); })
+      .then(function () { busy = false; });
+  };
   $("logo").addEventListener("change", function () {
     var f = this.files[0]; if (!f) return;
     var img = new Image(), u = URL.createObjectURL(f);

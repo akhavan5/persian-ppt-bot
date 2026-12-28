@@ -23,13 +23,28 @@
     }
     return { spans: spans, weeks: weeks, days: days };
   }
-  PX.logic.planner = { plan: plan };
+  // رویدادهای تمام‌روز؛ ev: [{name, from, to}] با شماره‌ی روز. هر خط حداکثر ۷۵ بایت (RFC 5545)
+  function ics(ev, stamp) {
+    var day = function (d) { return new Date(d * 864e5).toISOString().slice(0, 10).replace(/-/g, ""); };
+    var fold = function (line) {
+      var out = "", n = 0;
+      Array.from(line).forEach(function (c) { var b = new TextEncoder().encode(c).length; if (n + b > 75) { out += "\r\n "; n = 1; } out += c; n += b; });
+      return out;
+    };
+    var o = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//pptsaz.ir//thesis-planner//FA", "CALSCALE:GREGORIAN"];
+    ev.forEach(function (e, i) {
+      o.push("BEGIN:VEVENT", "UID:thesis-" + e.from + "-" + i + "@pptsaz.ir", "DTSTAMP:" + stamp, "DTSTART;VALUE=DATE:" + day(e.from), "DTEND;VALUE=DATE:" + day(e.to + 1), "SUMMARY:" + e.name.replace(/[\\;,]/g, "\\$&"),
+        "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:reminder", "TRIGGER:-P1D", "END:VALARM", "END:VEVENT");
+    });
+    return o.concat("END:VCALENDAR").map(fold).join("\r\n") + "\r\n";
+  }
+  PX.logic.planner = { plan: plan, ics: ics };
 
   if (typeof document === "undefined" || !PX.$("start")) return;
-  var $ = PX.$, items = TX.load("planner-items") || DEF.map(function (x) { return x.slice(); }), rows = [];
+  var $ = PX.$, items = TX.load("planner-items") || DEF.map(function (x) { return x.slice(); }), rows = [], events = [];
   function go() {
     TX.save("planner-items", items);
-    rows = []; $("chapters").textContent = ""; $("weeks").textContent = ""; $("stat").textContent = "";
+    rows = []; events = []; $("chapters").textContent = ""; $("weeks").textContent = ""; $("stat").textContent = "";
     var s = TX.parseJ($("start").value), e = TX.parseJ($("defense").value);
     if (s == null || e == null) return PX.msg("تاریخ‌ها را شمسی و به شکل ۱۴۰۶/۰۳/۳۱ بنویس.", "err");
     var buf = Math.max(0, Math.floor(TX.num($("buffer").value, 0))), p = plan(s, e, buf, items);
@@ -39,6 +54,8 @@
     var ch = p.spans.map(function (x) { return [x.name, TX.fmtDay(x.from), TX.fmtDay(x.to), PX.fa(x.to - x.from + 1)]; });
     var wk = p.weeks.map(function (w) { return ["هفته " + PX.fa(w.n), TX.fmtDay(w.from), TX.fmtDay(w.to), w.tasks.join("، ")]; });
     if (buf) wk.push(["بازبینی", TX.fmtDay(e - buf), TX.fmtDay(e - 1), "بازبینی استاد، اصلاحات و آماده‌سازی اسلاید دفاع"]);
+    events = p.spans.map(function (x) { return { name: "پایان‌نامه: " + x.name, from: x.from, to: x.to }; });
+    events.push({ name: "جلسه‌ی دفاع", from: e, to: e });
     wk.push(["دفاع", TX.fmtDay(e), TX.fmtDay(e), "جلسه‌ی دفاع"]);
     TX.table("chapters", ["بخش", "شروع", "پایان", "روز"], ch);
     TX.table("weeks", ["هفته", "از", "تا", "کار هفته"], wk);
@@ -53,5 +70,9 @@
   PX.watch(["start", "defense", "buffer"], go, 150);
   $("cp").onclick = function () { rows.length ? PX.copy(rows.map(function (r) { return r.join("\t"); }).join("\n")) : PX.msg("ابتدا برنامه را کامل کن.", "err"); };
   $("dl").onclick = function () { if (!rows.length) return PX.msg("ابتدا برنامه را کامل کن.", "err"); PX.download("thesis-plan.csv", TX.csv(rows), "text/csv", true); };
+  $("ics").onclick = function () {
+    if (!events.length) return PX.msg("ابتدا برنامه را کامل کن.", "err");
+    PX.download("thesis-plan.ics", PX.logic.planner.ics(events, new Date().toISOString().replace(/[-:]|\.\d+/g, "")), "text/calendar");
+  };
   go();
 })();

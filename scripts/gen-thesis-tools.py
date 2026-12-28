@@ -2,7 +2,7 @@
 """ساخت صفحه‌های HTML ابزارهای پایان‌نامه‌ی سایت: public/tools/thesis/index.html و یک صفحه برای هر ابزار.
 اجرا (از ریشه‌ی پروژه):  python3 scripts/gen-thesis-tools.py
 محتوا و فرم هر ابزار در scripts/thesis_tools_data.py است؛ منطق هر ابزار در public/tools/thesis/js/<slug>.js و کمک‌تابع‌ها در thesis-core.js.
-کتابخانه‌های لازم هر ابزار با کلید libs مشخص می‌شود (pdf = pdf-core.js، date = مبدل تاریخ شمسی).
+کتابخانه‌های لازم هر ابزار با کلید libs مشخص می‌شود (pdf = pdf-core.js، docx = thesis-docx.js، date = مبدل تاریخ شمسی).
 ابزار تازه را به TOOL_SLUGS در src/index.ts (sitemap)، public/llms.txt و public/tools/index.html هم اضافه کن."""
 import importlib.util, os, sys
 
@@ -98,6 +98,8 @@ def tool_page(t):
     libs = ["/tools/persian/persian-core.js"]
     if "pdf" in t["libs"]:
         libs.append("/tools/pdf/pdf-core.js")
+    if "docx" in t["libs"]:
+        libs.append("/tools/thesis/thesis-docx.js")
     if "date" in t["libs"]:
         libs.append("/tools/persian/js/shamsi-miladi-date-converter.js")
     libs += ["/tools/thesis/thesis-core.js", f"/tools/thesis/js/{t['js']}.js", "/tools/tools.js"]

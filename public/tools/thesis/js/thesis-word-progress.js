@@ -9,7 +9,19 @@
     list.forEach(function (x) { w += x.count; t += x.target; c += Math.min(x.count, x.target); });
     return { words: w, target: t, pct: t ? Math.floor(c / t * 100) : 0, left: t - c };
   }
-  PX.logic.progress = { words: words, totals: totals };
+  // فصل‌ها از روی سرتیتر سطح ۱ (یا سطرهای کوتاهی که با «فصل» شروع می‌شوند) جدا می‌شوند
+  function chapters(paras) {
+    var byHeading = paras.some(function (p) { return p.level === 1; }), out = [], cur = null;
+    paras.forEach(function (p) {
+      if (p.toc) return;
+      var t = p.text.trim();
+      var head = byHeading ? p.level === 1 : !p.table && t.length < 60 && /^فصل[\s\u200c]/.test(t);
+      if (head && t) { if (/^(منابع|مراجع|فهرست منابع|پیوست)/.test(t)) cur = null; else { cur = { name: t, count: 0 }; out.push(cur); } }
+      if (cur) cur.count += words(p.text);
+    });
+    return out;
+  }
+  PX.logic.progress = { words: words, totals: totals, chapters: chapters };
 
   if (typeof document === "undefined" || !PX.$("list")) return;
   var $ = PX.$;
@@ -44,6 +56,17 @@
     });
     sum();
   }
+  $("docxfile").addEventListener("change", function () {
+    var file = this.files[0], input = this; if (!file) return;
+    PX.msg("در حال شمارش…");
+    TD.read(file).then(function (d) {
+      var found = chapters(d.paras);
+      if (!found.length) return PX.msg("فصلی پیدا نشد؛ عنوان فصل‌ها را با سبک Heading 1 بساز یا با «فصل» شروع کن.", "err");
+      // هدف‌های قبلی به ترتیب فصل‌ها حفظ می‌شود
+      list = found.map(function (c, i) { return { name: c.name, count: c.count, target: list[i] ? list[i].target : 3000 }; });
+      draw(); PX.msg(PX.fa(found.length) + " بخش شمرده شد ✓ (متن پیش از اولین فصل حساب نشده است)", "ok");
+    }, function (e) { PX.msg((e && e.message) || "فایل خوانده نشد.", "err"); }).then(function () { input.value = ""; });
+  });
   $("add").onclick = function () { list.push({ name: "", target: 3000, count: 0 }); draw(); };
   $("reset").onclick = function () { if (window.confirm("همه‌ی فصل‌ها و شمارش‌ها به حالت اولیه برگردد؟")) { list = fresh(); draw(); } };
   $("cp").onclick = function () {
