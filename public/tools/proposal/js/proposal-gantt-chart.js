@@ -34,7 +34,7 @@
   PX.logic.gantt = { svg: svg };
 
   if (typeof document === "undefined" || !PX.$("chart")) return;
-  var $ = PX.$, rows = TX.load("gantt") || DEF.map(function (d) { return { name: d[0], start: PX.fa(d[1]), len: PX.fa(d[2]) }; }), fontCss = null;
+  var $ = PX.$, rows = TX.load("gantt") || DEF.map(function (d) { return { name: d[0], start: PX.fa(d[1]), len: PX.fa(d[2]) }; });
   var COLS = [{ k: "name", label: "فعالیت", type: "text", wide: true }, { k: "start", label: "ماه شروع (۱، ۲، …)", type: "num" }, { k: "len", label: "مدت (ماه)", type: "num" }];
   function tasks() { return rows.map(function (r) { return { name: r.name.trim(), start: TX.num(r.start, 0), len: TX.num(r.len, 0) }; }); }
   function opts(font) { return { title: $("ttl").value.trim(), month: +$("month").value, year: Math.floor(TX.num($("year").value, 1405)), color: $("color").value, font: font }; }
@@ -44,35 +44,18 @@
     $("chart").innerHTML = svg(list, opts(""));
     PX.msg(over ? "نمودار حداکثر ۶۰ ماه را نشان می‌دهد." : "", over ? "err" : "");
   }
-  function loadFont() {
-    if (fontCss) return Promise.resolve(fontCss);
-    return Promise.all(["Regular", "Bold"].map(function (n) {
-      return fetch("/fonts/Vazirmatn-" + n + ".woff2").then(function (r) { if (!r.ok) throw new Error("فونت بارگذاری نشد."); return r.blob(); }).then(function (b) {
-        return new Promise(function (ok, no) { var f = new FileReader(); f.onload = function () { ok(f.result); }; f.onerror = no; f.readAsDataURL(b); });
-      }).then(function (u) { return "@font-face{font-family:GV;font-weight:" + (n === "Bold" ? 700 : 400) + ";src:url(" + u + ") format('woff2')}"; });
-    })).then(function (a) { return (fontCss = a.join("")); });
-  }
   function fail(e) { PX.msg((e && e.message) || "ساخت فایل ناموفق بود.", "err"); }
   $("svg").onclick = function () {
-    loadFont().then(function (f) { PR.save("gantt.svg", new Blob([svg(tasks(), opts(f))], { type: "image/svg+xml" })); PX.msg("فایل SVG آماده‌ی دانلود شد ✓", "ok"); }).catch(fail);
+    PR.font().then(function (f) { PR.save("gantt.svg", new Blob([svg(tasks(), opts(f))], { type: "image/svg+xml" })); PX.msg("فایل SVG آماده‌ی دانلود شد ✓", "ok"); }).catch(fail);
   };
   $("png").onclick = function () {
     PX.msg("در حال ساخت PNG…");
-    loadFont().then(function (f) {
-      return new Promise(function (ok, no) {
-        var img = new Image(), u = URL.createObjectURL(new Blob([svg(tasks(), opts(f))], { type: "image/svg+xml" }));
-        img.onload = function () {
-          // کمی صبر تا قلم جاسازی‌شده داخل تصویر آماده شود
-          setTimeout(function () {
-            var c = document.createElement("canvas"); c.width = img.naturalWidth * 2; c.height = img.naturalHeight * 2;
-            var x = c.getContext("2d"); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
-            c.toBlob(function (b) { b ? ok(b) : no(new Error("ساخت تصویر ناموفق بود.")); }, "image/png");
-          }, 150);
-        };
-        img.onerror = function () { URL.revokeObjectURL(u); no(new Error("ساخت تصویر ناموفق بود.")); };
-        img.src = u;
-      });
-    }).then(function (b) { PR.save("gantt.png", b); PX.msg("فایل PNG آماده‌ی دانلود شد ✓", "ok"); }).catch(fail);
+    PR.font().then(function (f) { return PR.svgPng(svg(tasks(), opts(f))); }).then(function (b) { PR.save("gantt.png", b); PX.msg("فایل PNG آماده‌ی دانلود شد ✓", "ok"); }).catch(fail);
+  };
+  $("docx").onclick = function () {
+    var o = opts(""), t = PR.ganttTable(tasks(), o);
+    if (!t) return PX.msg("دست‌کم یک فعالیت با نام، ماه شروع و مدت بنویس.", "err");
+    PR.docx("gantt.docx", [{ title: o.title || "جدول زمان‌بندی پژوهش" }, { table: t }], true);
   };
   var ed = PR.grid("items", COLS, rows, go);
   $("add").onclick = function () { ed.add(); };

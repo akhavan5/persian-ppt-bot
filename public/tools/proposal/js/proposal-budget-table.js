@@ -24,17 +24,21 @@
     foot.push(["", "جمع کل", "", "", "", money(t.total)]);
     return { t: t, cur: cur, head: head, rows: body.concat(foot) };
   }
+  function summary(t) {
+    return { head: ["دسته", "جمع (" + $("cur").value + ")", "سهم"], rows: CATS.filter(function (c) { return t.by[c]; }).map(function (c) { return [c, money(t.by[c]), PX.fa(Math.round(t.by[c] / t.sum * 100)) + "٪"]; }) };
+  }
   function go() {
     TX.save("budget", rows);
     var d = data();
     PX.stats("stat", [["جمع هزینه‌ها (" + d.cur + ")", money(d.t.sum)], ["پیش‌بینی‌نشده", money(d.t.extra)], ["جمع کل (" + d.cur + ")", money(d.t.total)]]);
     TX.table("view", d.head, d.rows);
+    var s = summary(d.t); TX.table("cats", s.head, s.rows);
   }
   var ed = PR.grid("items", COLS, rows, go);
   $("add").onclick = function () { ed.add(); };
   TX.persist("budget-opt", ["cur", "pct"]);
   PX.watch(["cur", "pct"], go, 80);
-  $("docx").onclick = function () { var d = data(); PR.docx("research-budget.docx", [{ title: "برآورد بودجه‌ی پژوهش" }, { table: { head: d.head, rows: d.rows } }]); };
+  $("docx").onclick = function () { var d = data(); PR.docx("research-budget.docx", [{ title: "برآورد بودجه‌ی پژوهش" }, { table: { head: d.head, rows: d.rows } }, { h: "خلاصه به تفکیک دسته" }, { table: summary(d.t) }]); };
   $("dl").onclick = function () {
     var t = total(rows, $("pct").value);
     // اکسل عدد لاتین بدون جداکننده را عدد می‌شناسد
