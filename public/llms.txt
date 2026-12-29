@@ -235,7 +235,7 @@
 
 ## ابزارهای نمودار و جدول (بدون ثبت‌نام، اجرا در مرورگر)
 - [ابزارهای نمودار و جدول رایگان](https://pptsaz.ir/tools/charts): فهرست چهار ابزار
-- [نمودارساز فارسی با خروجی PNG و SVG](https://pptsaz.ir/tools/charts/chart-maker): چهار نوع نمودار، فونت فارسی، PNG و SVG.
+- [نمودارساز فارسی با خروجی PNG و SVG](https://pptsaz.ir/tools/charts/chart-maker): از Excel پرسش‌نامه تا نمودار و گزارش Word فصل چهارم.
 - [جدول آماری سه‌خطی](https://pptsaz.ir/tools/charts/three-line-table): جدول به سبک APA با خروجی Word و LaTeX.
 - [تبدیل CSV به LaTeX، Word و Markdown](https://pptsaz.ir/tools/charts/csv-to-table): CSV/TSV به LaTeX، DOCX، Markdown و HTML.
 - [پالت سازگار با چاپ سیاه‌وسفید](https://pptsaz.ir/tools/charts/bw-print-palette): خاکستری‌های قابل تفکیک، طرح هاشور و بررسی رنگ.

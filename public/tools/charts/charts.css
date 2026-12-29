@@ -12,3 +12,7 @@
 .swatches figure{margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;text-align:center;font-size:.9rem}
 .swatches svg{display:block;width:100%;height:60px}
 .swatches figcaption{padding:6px}
+.colpick .cols{display:flex;flex-wrap:wrap;gap:8px}
+.colpick label{display:flex;gap:6px;align-items:center;margin:0;padding:4px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;font-weight:400}
+.colpick input{width:auto}
+.bwimg{display:block;max-width:100%;height:auto;margin:10px 0;border:1px solid var(--line);border-radius:10px}

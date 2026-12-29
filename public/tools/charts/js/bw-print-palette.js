@@ -37,6 +37,28 @@
     sheet = { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="650" height="' + (rows * 120 + 10) + '" viewBox="0 0 650 ' + (rows * 120 + 10) + '"><rect width="100%" height="100%" fill="#fff"/><defs>' + defs + "</defs>" + body + "</svg>", h: rows * 120 + 10 };
   }
   PX.watch(["n", "own", "pattern"], draw, 200);
+  var gray = null;
+  $("img").addEventListener("change", function () {
+    var f = this.files[0]; if (!f) return;
+    var img = new Image(), url = URL.createObjectURL(f);
+    img.onload = function () {
+      var k = Math.min(1, 2000 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      var d = x.getImageData(0, 0, c.width, c.height), p = d.data, lut = {};
+      for (var i = 0; i < p.length; i += 4) {
+        var key = (p[i] << 16) | (p[i + 1] << 8) | p[i + 2];
+        if (lut[key] === undefined) lut[key] = parseInt(CH.gray(CH.lstar("#" + (0x1000000 + key).toString(16).slice(1))).slice(1, 3), 16);
+        p[i] = p[i + 1] = p[i + 2] = lut[key];
+      }
+      x.putImageData(d, 0, 0); gray = c; URL.revokeObjectURL(url);
+      c.className = "bwimg"; c.setAttribute("aria-label", "پیش‌نمایش سیاه‌وسفید");
+      $("bwview").textContent = ""; $("bwview").appendChild(c); $("bwdl").hidden = false; PX.msg("");
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); PX.msg("این فایل تصویر قابل‌خواندن نیست.", "err"); };
+    img.src = url;
+  });
+  $("bwdl").onclick = function () { if (gray) PT.canvasBlob(gray, "image/png").then(function (b) { CH.save("grayscale.png", b); }); };
   function copy(text) { colors.length ? PX.copy(text) : PX.msg("رنگی برای کپی نیست.", "err"); }
   $("cp").onclick = function () { copy(colors.join(", ")); };
   $("mpl").onclick = function () { copy("colors = [" + colors.map(function (c) { return '"' + c + '"'; }).join(", ") + ']\nhatches = ["", "//", "..", "--", "xx", "\\\\\\\\", "||", "++"]'); };
