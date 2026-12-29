@@ -93,7 +93,7 @@ def tool_page(t):
     o += f'<section class="card"><h2>ابزارهای دیگر</h2><div class="chips">{other}<a class="chip" href="/tools">همه‌ی ابزارها ←</a></div></section>\n'
     o += '<section class="card"><h2>راهنماهای مرتبط</h2><ul>' + "".join(f'<li><a href="{u}">{E(n)}</a></li>' for u, n in GUIDES) + '</ul></section>\n'
     o += f'<section class="card"><h2>پرسش‌های متداول</h2>{G.faq_html(t["faq"])}</section>\n{CTA}\n</main>\n{FOOTER}\n'
-    libs = ["/tools/pdf/pdf-core.js", "/tools/files/files-core.js", f"/tools/files/js/{t['js']}.js", "/tools/tools.js"]
+    libs = ["/tools/pdf/pdf-core.js"] + t.get("extra_libs", []) + [ "/tools/files/files-core.js", f"/tools/files/js/{t['js']}.js", "/tools/tools.js"]
     o += "".join(f'<script src="{u}" defer></script>\n' for u in libs) + ADS_TAIL + "</body>\n</html>\n"
     return o
 

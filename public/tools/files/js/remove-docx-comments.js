@@ -69,7 +69,62 @@
     FL.all(doc, "tbl").forEach(function (t) { if (!FL.all(t, "tr").length) FL.remove(t); });
     return n;
   }
-  PT.logic = { comments: comments, revisions: revisions };
+  // کامنت‌ها همراه متنی که به آن اشاره دارند و سرتیتر بالای آن؛ پاسخ‌ها زیر نظر اصلی می‌آیند
+  async function collect(zip) {
+    var cf = zip.file("word/comments.xml");
+    if (!cf) return [];
+    var cdoc = FL.parse(await cf.async("string")), byId = {}, byPara = {}, list = [];
+    FL.all(cdoc, "comment").forEach(function (c) {
+      var ps = FL.all(c, "p"), item = { id: c.getAttributeNS(FL.W, "id"), author: c.getAttributeNS(FL.W, "author") || "", text: ps.map(function (p) { return FL.all(p, "t").map(function (t) { return t.textContent; }).join(""); }).join(" ").trim(), quote: "", section: "", replies: [], order: 1e9 };
+      var last = ps[ps.length - 1];
+      if (last) Array.from(last.attributes).forEach(function (a) { if (a.localName === "paraId") byPara[a.value] = item; });
+      byId[item.id] = item; list.push(item);
+    });
+    var ext = zip.file("word/commentsExtended.xml"), parents = new Set();
+    if (ext) Array.from(FL.parse(await ext.async("string")).getElementsByTagName("*")).forEach(function (e) {
+      var v = {}; Array.from(e.attributes).forEach(function (a) { v[a.localName] = a.value; });
+      var child = byPara[v.paraId], parent = byPara[v.paraIdParent];
+      if (child && parent && child !== parent) { parent.replies.push(child); parents.add(child); }
+    });
+    var headings = new Set(), sf = zip.file("word/styles.xml");
+    if (sf) FL.all(FL.parse(await sf.async("string")), "style").forEach(function (s) {
+      var name = FL.kid(s, "name");
+      if (/^(heading|title|سرتیتر|عنوان)/i.test(name ? name.getAttributeNS(FL.W, "val") : "") || FL.all(s, "outlineLvl").length) headings.add(s.getAttributeNS(FL.W, "styleId"));
+    });
+    var order = 0, names = Object.keys(zip.files).filter(function (n) { return /^word\/(document|footnotes|endnotes)\.xml$/.test(n); }).sort();
+    for (var i = 0; i < names.length; i++) {
+      var d = FL.parse(await zip.file(names[i]).async("string")), open = new Set(), section = "";
+      Array.from(d.getElementsByTagName("*")).forEach(function (e) {
+        if (e.namespaceURI !== FL.W) return;
+        var k = e.localName, item = byId[e.getAttributeNS(FL.W, "id")];
+        if (k === "p") {
+          var st = FL.all(e, "pStyle")[0], text = FL.all(e, "t").map(function (t) { return t.textContent; }).join("").trim();
+          if (text && ((st && headings.has(st.getAttributeNS(FL.W, "val"))) || FL.all(e, "outlineLvl").length)) section = text;
+          open.forEach(function (c) { c.quote += " "; });
+        } else if (k === "commentRangeStart" && item) { open.add(item); item.section = section; item.order = Math.min(item.order, order++); }
+        else if (k === "commentRangeEnd" && item) open.delete(item);
+        else if (k === "t") open.forEach(function (c) { if (c.quote.length < 300) c.quote += e.textContent; });
+        else if (k === "commentReference" && item && item.order === 1e9) {
+          var p = e; while (p && p.localName !== "p") p = p.parentNode;
+          item.section = section; item.order = order++;
+          if (p) item.quote = FL.all(p, "t").map(function (t) { return t.textContent; }).join("").slice(0, 300);
+        }
+      });
+    }
+    return list.filter(function (c) { return !parents.has(c); }).sort(function (a, b) { return a.order - b.order; });
+  }
+  function table(list) {
+    var cut = function (s) { s = s.replace(/\s+/g, " ").trim(); return s.length > 220 ? s.slice(0, 217) + "…" : s; };
+    return {
+      head: ["ردیف", "بخش", "متن مورد اشاره", "نظر", "صاحب نظر", "پاسخ و اقدام انجام‌شده", "صفحه"],
+      widths: [0.8, 1.6, 2.6, 3.1, 1.2, 2.7, 0.9], size: 20,
+      rows: list.map(function (c, i) {
+        var text = [c.text].concat(c.replies.map(function (r) { return "↳ " + (r.author ? r.author + ": " : "") + r.text; })).join("\n");
+        return [PT.fa(i + 1), cut(c.section), cut(c.quote), text, c.author, "", ""];
+      }),
+    };
+  }
+  PT.logic = { comments: comments, revisions: revisions, collect: collect, table: table };
 
   if (!PT.$("run")) return;
   var $ = PT.$, cur = null;
@@ -79,6 +134,15 @@
       cur = files[0]; $("fname").textContent = cur.name + " — " + PT.bytes(cur.size);
       $("opts").hidden = false; PT.runOff(false); $("out").textContent = "";
     },
+  });
+  $("reply").addEventListener("click", function () {
+    if (!cur) return PT.msg("ابتدا فایل DOCX را انتخاب کن.", "err");
+    PT.run(async function () {
+      var list = await collect(await FL.open(cur));
+      if (!list.length) return PT.msg("این فایل کامنتی ندارد.", "err");
+      await PR.docx("response-to-comments.docx", [{ h: "پاسخ به نظرهای استاد و داوران" }, { p: "فایل: " + cur.name }, { table: table(list) }], true);
+      PT.msg("جدول " + PT.fa(list.length) + " نظر ساخته شد؛ ستون‌های «پاسخ» و «صفحه» را پر کن.", "ok");
+    });
   });
   $("run").addEventListener("click", function () {
     if (!cur) return PT.msg("ابتدا فایل DOCX را انتخاب کن.", "err");

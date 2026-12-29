@@ -46,7 +46,7 @@
         if (!text || (LATIN.test(text) && !FA.test(text))) return;
         var rPr = FL.kid(r, "rPr"); if (!rPr) { rPr = doc.createElementNS(FL.W, "w:rPr"); r.insertBefore(rPr, r.firstChild); }
         FL.ensure(rPr, "rtl", RPR).removeAttributeNS(FL.W, "val");
-        if (o.font) FL.ensure(rPr, "rFonts", RPR).setAttributeNS(FL.W, "w:cs", o.font);
+        if (o.font) { var f = FL.ensure(rPr, "rFonts", RPR); f.removeAttributeNS(FL.W, "cstheme"); f.setAttributeNS(FL.W, "w:cs", o.font); }
       });
     });
     if (o.rtl && o.tables) FL.all(doc, "tbl").forEach(function (t) {
@@ -56,7 +56,27 @@
     if (o.rtl && FA.test(doc.documentElement.textContent)) FL.all(doc, "sectPr").forEach(function (s) { if (s.parentNode.localName !== "sectPrChange") FL.ensure(s, "bidi", SECT); });
     return stat;
   }
-  PT.logic = { fix: fix, digits: digits };
+  // فونت لاتین همه‌جا و اندازه‌ی متن عادی (سرتیتر، عنوان، زیرنویس، فهرست و جدول دست نمی‌خورند)
+  function restyle(doc, o, skip) {
+    var n = 0;
+    FL.all(doc, "p").forEach(function (p) {
+      var pPr = FL.kid(p, "pPr"), st = pPr && FL.kid(pPr, "pStyle"), body = o.size > 0 && !(st && skip.has(st.getAttributeNS(FL.W, "val"))) && !(pPr && FL.kid(pPr, "outlineLvl"));
+      for (var a = p.parentNode; body && a; a = a.parentNode) if (a.localName === "tbl" || a.localName === "txbxContent") body = false;
+      var sized = false;
+      FL.all(p, "r").forEach(function (r) {
+        if (!FL.all(r, "t").length) return;
+        var rPr = FL.kid(r, "rPr"); if (!rPr) { rPr = doc.createElementNS(FL.W, "w:rPr"); r.insertBefore(rPr, r.firstChild); }
+        if (o.latin) {
+          var f = FL.ensure(rPr, "rFonts", RPR);
+          ["ascii", "hAnsi"].forEach(function (k) { f.removeAttributeNS(FL.W, k + "Theme"); f.setAttributeNS(FL.W, "w:" + k, o.latin); });
+        }
+        if (body) { ["sz", "szCs"].forEach(function (k) { FL.ensure(rPr, k, RPR).setAttributeNS(FL.W, "w:val", String(o.size * 2)); }); sized = true; }
+      });
+      if (sized) n++;
+    });
+    return n;
+  }
+  PT.logic = { fix: fix, digits: digits, restyle: restyle };
 
   if (!PT.$("run")) return;
   var $ = PT.$, cur = null;
@@ -70,11 +90,22 @@
   $("run").addEventListener("click", function () {
     if (!cur) return PT.msg("ابتدا فایل DOCX را انتخاب کن.", "err");
     PT.run(async function () {
-      var o = { rtl: $("rtl").checked, digits: $("digits").checked, letters: $("letters").checked, tables: $("tables").checked, font: $("font").value };
+      var o = { rtl: $("rtl").checked, digits: $("digits").checked, letters: $("letters").checked, tables: $("tables").checked, font: $("font").value, latin: $("latin").value, size: +$("size").value || 0 };
       var zip = await FL.open(cur), sum = { p: 0, digits: 0, letters: 0, tables: 0 }, parts = FL.storyParts(zip);
       for (var i = 0; i < parts.length; i++) await FL.edit(zip, parts[i], function (d) { var s = fix(d, o); for (var k in s) sum[k] += s[k]; });
+      var sized = 0;
+      if (o.latin || o.size) {
+        var skip = new Set(), sf = zip.file("word/styles.xml");
+        if (sf) FL.all(FL.parse(await sf.async("string")), "style").forEach(function (s) {
+          var name = FL.kid(s, "name");
+          if (/heading|title|caption|toc|footnote|header|footer|عنوان|سرتیتر|فهرست/i.test(name ? name.getAttributeNS(FL.W, "val") : "") || FL.all(s, "outlineLvl").length) skip.add(s.getAttributeNS(FL.W, "styleId"));
+        });
+        for (var j = 0; j < parts.length; j++) await FL.edit(zip, parts[j], function (d) {
+          var n = restyle(d, { latin: o.latin, size: /document/.test(parts[j]) ? o.size : 0 }, skip); sized += n;
+        });
+      }
       var box = PT.done([{ blob: await FL.save(zip), name: FL.fileName(cur, "-rtl") }], "فایل اصلاح‌شده");
-      box.appendChild(PT.el("ul", { "class": "report" }, [["پاراگراف راست‌چین‌شده", sum.p], ["رقم فارسی‌شده", sum.digits], ["بخش متن با «ی» و «ک» اصلاح‌شده", sum.letters], ["جدول راست‌به‌چپ‌شده", sum.tables]].map(function (x) { return PT.el("li", { text: x[0] + ": " + PT.fa(x[1]) }); })));
+      box.appendChild(PT.el("ul", { "class": "report" }, [["پاراگراف راست‌چین‌شده", sum.p], ["رقم فارسی‌شده", sum.digits], ["بخش متن با «ی» و «ک» اصلاح‌شده", sum.letters], ["جدول راست‌به‌چپ‌شده", sum.tables]].concat(o.size ? [["پاراگراف با اندازه‌ی تازه", sized]] : []).map(function (x) { return PT.el("li", { text: x[0] + ": " + PT.fa(x[1]) }); })));
     });
   });
   PT.runOff(true);

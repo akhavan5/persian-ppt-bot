@@ -227,11 +227,11 @@
 
 ## ابزارهای فایل‌های پژوهشی (بدون ثبت‌نام، اجرا در مرورگر)
 - [ابزارهای فایل‌های پژوهشی رایگان](https://pptsaz.ir/tools/files): فهرست ابزارها
-- [ادغام فصل‌ها در یک PDF](https://pptsaz.ir/tools/files/merge-chapters): مرتب‌سازی فصل‌ها، نشانک و شروع از صفحه‌ی فرد.
-- [کم‌حجم کردن PDF برای سامانه](https://pptsaz.ir/tools/files/compress-for-upload): تا رسیدن به سقف حجم، با حفظ متن در حد امکان.
-- [حذف نام نویسنده برای داوری دوسوکور](https://pptsaz.ir/tools/files/anonymize-for-review): پاک‌کردن متادیتا و گزارش نام‌های مانده در متن.
+- [ادغام فصل‌ها در یک PDF](https://pptsaz.ir/tools/files/merge-chapters): ادغام PDF فصل‌ها و عکس صفحه‌های امضاشده، با نشانک.
+- [کم‌حجم کردن PDF برای سامانه](https://pptsaz.ir/tools/files/compress-for-upload): تا رسیدن به سقف حجم؛ در صورت نیاز تقسیم به چند فایل.
+- [حذف نام نویسنده برای داوری دوسوکور](https://pptsaz.ir/tools/files/anonymize-for-review): پاک‌کردن متادیتا و جایگزینی نام‌ها در Word.
 - [راست‌چین‌سازی و اصلاح ارقام DOCX](https://pptsaz.ir/tools/files/docx-rtl-fixer): راست‌به‌چپ، ارقام فارسی و اصلاح «ی» و «ک».
-- [حذف کامنت و تغییرات ردیابی‌شده](https://pptsaz.ir/tools/files/remove-docx-comments): حذف کامنت‌ها؛ پذیرفتن یا رد همه‌ی تغییرات.
+- [حذف کامنت و تغییرات ردیابی‌شده](https://pptsaz.ir/tools/files/remove-docx-comments): جدول پاسخ به نظرهای استاد؛ حذف کامنت‌ها و تغییرات.
 
 ## ابزارهای نمودار و جدول (بدون ثبت‌نام، اجرا در مرورگر)
 - [ابزارهای نمودار و جدول رایگان](https://pptsaz.ir/tools/charts): فهرست چهار ابزار
