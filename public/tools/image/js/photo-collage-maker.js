@@ -32,7 +32,16 @@
       var px = cx + r[0] * cw + gap / 2, py = cy + r[1] * ch + gap / 2, w = r[2] * cw - gap, h = r[3] * ch - gap, im = list[i].o; if (w <= 1 || h <= 1) return;
       var k = (cover ? Math.max : Math.min)(w / im.w, h / im.h), dw = im.w * k, dh = im.h * k;
       x.save(); IT.rr(x, c, px, py, w, h, rad); x.clip(); x.imageSmoothingQuality = "high";
-      x.drawImage(im.img, px + (w - dw) / 2, py + (h - dh) / 2, dw, dh); x.restore();
+      x.drawImage(im.img, px + (w - dw) / 2, py + (h - dh) / 2, dw, dh);
+      var tag = $("tags").value;
+      if (tag) {
+        var txt = tag === "fa" ? ["الف", "ب", "ج", "د", "ه", "و", "ز", "ح", "ط", "ی", "ک", "ل"][i] : tag === "num" ? PT.fa(i + 1) : "abcdefghijkl"[i];
+        var fs = Math.max(10, Math.min(W, H) * 0.035);
+        x.font = "700 " + fs + "px Vazirmatn,Tahoma,Arial,sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.direction = "rtl";
+        var tw = Math.max(fs * 1.6, x.measureText(txt).width + fs * 0.8);
+        x.fillStyle = "rgba(255,255,255,.9)"; x.fillRect(px + w - tw, py, tw, fs * 1.6); x.fillStyle = "#000"; x.fillText(txt, px + w - tw / 2, py + fs * 0.85);
+      }
+      x.restore();
     });
   }
   function draw() {
@@ -40,7 +49,7 @@
   }
   function update() { fill(); $("pvbox").hidden = !items().length; draw(); }
   function ui() { $("g-custom").hidden = $("size").value !== "custom"; $("g-q").hidden = $("fmt").value === "png"; draw(); }
-  ["layout", "size", "fit", "bg", "gap", "margin", "rad", "cw", "ch", "fmt"].forEach(function (id) { $(id).addEventListener("input", ui); $(id).addEventListener("change", ui); });
+  ["tags", "layout", "size", "fit", "bg", "gap", "margin", "rad", "cw", "ch", "fmt"].forEach(function (id) { $(id).addEventListener("input", ui); $(id).addEventListener("change", ui); });
   IT.slider("gap", "gapv", " پیکسل"); IT.slider("margin", "marv", " پیکسل"); IT.slider("rad", "radv", " پیکسل"); IT.slider("q", "qv", "٪");
   $("run").addEventListener("click", function () {
     if (!items().length) return;

@@ -3,6 +3,7 @@
   var $ = PT.$;
   var L = IT.files({ list: "list", info: "info", multiple: true, noun: "عکس" });
   IT.slider("q", "qv", "٪");
+  [].forEach.call(document.querySelectorAll("[data-kb]"), function (b) { b.addEventListener("click", function () { $("target").value = b.getAttribute("data-kb"); }); });
   function srcFmt(f) { return /png/i.test(f.type) || /\.png$/i.test(f.name) ? "png" : /webp/i.test(f.type) || /\.webp$/i.test(f.name) ? "webp" : /jpe?g/i.test(f.type) || /\.jpe?g$/i.test(f.name) ? "jpg" : "other"; }
   async function one(file, o) {
     var im = await IT.load(file), w = im.w, h = im.h, sf = srcFmt(file), notes = [];

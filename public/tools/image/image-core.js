@@ -127,7 +127,13 @@
       if (o.info) PT.$(o.info).textContent = items.length ? PT.fa(items.length) + " " + (o.noun || "عکس") + " انتخاب شده است." : "";
     }
     function mv(i, d) { var j = i + d; if (j < 0 || j >= items.length) return; var t = items[i]; items[i] = items[j]; items[j] = t; sync(); if (o.onChange) o.onChange(items); }
-    PT.drop({
+    var opts;
+    // چسباندن عکس (مثلاً اسکرین‌شات) با Ctrl+V
+    document.addEventListener("paste", function (e) {
+      var fs = [].slice.call((e.clipboardData && e.clipboardData.files) || []).filter(function (f) { return /^image\//.test(f.type); });
+      if (fs.length && !PT.working) { e.preventDefault(); opts.onFiles(fs); }
+    });
+    PT.drop(opts = {
       zone: "drop", input: "file", pick: "pick", multiple: !!o.multiple, accept: IT.types, bad: IT.bad,
       onFiles: function (files) {
         if (!o.multiple) { items.forEach(function (it) { URL.revokeObjectURL(it.url); }); items = []; }
@@ -173,6 +179,26 @@
   IT.save = function (blob, name) {
     var u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a);
     setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+  };
+
+  /* ---------- سقف حجم و وضوح چاپ ---------- */
+  // کیفیت (و در صورت لزوم ابعاد) را کم می‌کند تا JPG/WebP از max بایت نگذرد
+  IT.under = async function (c, fmt, q, max) {
+    var b = await IT.encode(c, fmt, q), cur = c, k = q;
+    for (var i = 0; max && b.size > max && i < 24; i++) {
+      if (fmt !== "png" && k > 0.35) k -= 0.1;
+      else { var n = IT.resample(cur, cur.width, cur.height, cur.width * 0.88, cur.height * 0.88); if (cur !== c) PT.free(cur); cur = n; k = 0.6; }
+      b = await IT.encode(cur, fmt, k);
+    }
+    var r = { blob: b, w: cur.width, h: cur.height, ok: !max || b.size <= max };
+    if (cur !== c) PT.free(cur);
+    return r;
+  };
+  // عدد DPI را در سرآیند JFIF می‌نویسد تا برنامه‌ی چاپ اندازه‌ی سانتی‌متری درست را ببیند
+  IT.dpi = async function (blob, dpi) {
+    var u = new Uint8Array(await PT.readBuf(blob));
+    if (u[0] === 0xff && u[1] === 0xd8 && u[2] === 0xff && u[3] === 0xe0) { u[13] = 1; u[14] = dpi >> 8; u[15] = dpi & 255; u[16] = dpi >> 8; u[17] = dpi & 255; }
+    return new Blob([u], { type: "image/jpeg" });
   };
 
   /* ---------- رنگ ---------- */

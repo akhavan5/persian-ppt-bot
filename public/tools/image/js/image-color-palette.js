@@ -67,6 +67,22 @@
       b.addEventListener("click", function () { IT.copy(hex).then(function () { PT.msg("✅ " + hex + " کپی شد.", "ok"); }); });
       box.appendChild(b);
     });
+    // ترکیب‌های خوانا برای اسلاید: رنگ‌های پالت به‌علاوه‌ی سفید و تیره، تضاد دست‌کم ۴٫۵
+    var cols = pal.map(function (p) { return p.rgb; }).concat([[255, 255, 255], [17, 24, 39]]), pairs = [];
+    cols.forEach(function (bg, i) {
+      cols.forEach(function (fg, j) {
+        if (i === j || (i >= pal.length && j >= pal.length)) return;
+        var a = IT.lum(bg), b = IT.lum(fg), cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        if (cr >= 4.5) pairs.push({ bg: IT.hex(bg[0], bg[1], bg[2]), fg: IT.hex(fg[0], fg[1], fg[2]), cr: cr });
+      });
+    });
+    pairs.sort(function (a, b) { return b.cr - a.cr; });
+    var pb = $("pairs"); pb.textContent = "";
+    pairs.slice(0, 8).forEach(function (p) {
+      var el = PT.el("button", { type: "button", "data-nogate": "", "data-noresume": "", "aria-label": "کپی رنگ‌ها", style: "background:" + p.bg + ";color:" + p.fg + ";border:1px solid #ccc;border-radius:10px;padding:10px 14px;font:inherit;cursor:pointer" }, [PT.el("b", { text: "عنوان اسلاید" }), PT.el("br"), PT.el("span", { dir: "ltr", style: "font-size:.75rem", text: p.fg + " / " + p.bg })]);
+      el.onclick = function () { IT.copy("زمینه " + p.bg + " · نوشته " + p.fg).then(function () { PT.msg("✅ رنگ زمینه و نوشته کپی شد.", "ok"); }); };
+      pb.appendChild(el);
+    });
     var hexes = pal.map(function (p) { return IT.hex(p.rgb[0], p.rgb[1], p.rgb[2]); });
     $("code").value = ":root {\n" + hexes.map(function (h, i) { return "  --color-" + (i + 1) + ": " + h + ";"; }).join("\n") + "\n}\n\n/* " + hexes.join(", ") + " */";
   }

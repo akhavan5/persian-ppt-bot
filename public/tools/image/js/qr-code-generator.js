@@ -38,6 +38,16 @@
     }
     return c;
   }
+  // متن زیر کد برای برگه‌ی چاپی («برای اتصال اسکن کنید»)
+  function withCaption(c, o) {
+    var t = v("cap"); if (!t) return c;
+    var w = c.width, fs = w * 0.065, n = IT.canvas(w, w + Math.round(fs * 2.2)), x = n.getContext("2d");
+    if (!o.transp) { x.fillStyle = o.bg; x.fillRect(0, 0, n.width, n.height); }
+    x.drawImage(c, 0, 0); x.fillStyle = o.fg; x.textAlign = "center"; x.textBaseline = "middle"; x.direction = "rtl";
+    x.font = "700 " + fs + "px Vazirmatn,Tahoma,Arial,sans-serif";
+    var tw = x.measureText(t).width; if (tw > w * 0.94) x.font = "700 " + fs * w * 0.94 / tw + "px Vazirmatn,Tahoma,Arial,sans-serif";
+    x.fillText(t, w / 2, w + fs * 0.9); PT.free(c); return n;
+  }
   async function make() {
     var text = payload(), m = PT.$("msg"), pv = $("pv"), o = view();
     PT.msg(""); $("dls").hidden = !text; $("warn").textContent = "";
@@ -47,7 +57,8 @@
     var a = IT.rgb(o.fg), b = IT.rgb(o.bg), la = IT.lum(a), lb = IT.lum(b), cr = (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
     if (!o.transp && cr < 3) $("warn").textContent = "⚠ تضاد رنگ کم است و ممکن است اسکن نشود.";
     else if (!o.transp && la > lb) $("warn").textContent = "⚠ رنگ QR روشن‌تر از زمینه است؛ بعضی اسکنرها آن را نمی‌خوانند.";
-    var c = drawQr(q, o, 360); pv.width = 360; pv.height = 360; pv.getContext("2d").drawImage(c, 0, 0); PT.free(c);
+    if (v("cap") && document.fonts) { try { await document.fonts.load("700 24px Vazirmatn", v("cap")); } catch (e) {} }
+    var c = withCaption(drawQr(q, o, 360), o); pv.width = c.width; pv.height = c.height; pv.getContext("2d").drawImage(c, 0, 0); PT.free(c);
     $("pv").className = "pv" + (o.transp ? " checker" : "");
     last = { q: q, o: o, text: text };
     $("qinfo").textContent = "نسخه‌ی " + PT.fa(q.getModuleCount() ? (q.getModuleCount() - 17) / 4 : 1) + " · " + PT.fa(q.getModuleCount()) + "×" + PT.fa(q.getModuleCount()) + " ماژول" + (logo ? " · تصحیح خطای H (به‌خاطر لوگو)" : "");
@@ -63,6 +74,12 @@
       cx.drawImage(logo.img, 0, 0, cv.width, cv.height);
       s += '<rect x="' + (lx - p) + '" y="' + (lx - p) + '" width="' + (ls + 2 * p) + '" height="' + (ls + 2 * p) + '" rx="' + ls * 0.15 + '" fill="' + (o.transp ? "#ffffff" : o.bg) + '"/><image x="' + (tot - w) / 2 + '" y="' + (tot - h) / 2 + '" width="' + w + '" height="' + h + '" href="' + cv.toDataURL("image/png") + '"/>';
     }
+    var cap = v("cap");
+    if (cap) {
+      var H = tot * 1.143, fsz = tot * 0.065, esc2 = cap.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      s = s.replace('viewBox="0 0 ' + tot + " " + tot + '"', 'viewBox="0 0 ' + tot + " " + H + '"').replace('height="' + o.size + '"', 'height="' + Math.round(o.size * 1.143) + '"').replace('<rect width="100%" height="100%"', '<rect width="100%" height="100%"');
+      s += '<text x="' + tot / 2 + '" y="' + (tot + fsz * 1.2) + '" text-anchor="middle" direction="rtl" font-family="Vazirmatn,Tahoma,sans-serif" font-weight="700" font-size="' + Math.min(fsz, tot * 1.6 / cap.length) + '" fill="' + o.fg + '">' + esc2 + "</text>";
+    }
     return s + "</svg>";
   }
   $("type").addEventListener("change", ui);
@@ -75,10 +92,10 @@
   });
   $("lclear").addEventListener("click", function () { if (logo) IT.release(logo); logo = null; $("lname").textContent = ""; this.hidden = true; make(); });
   $("dl-png").addEventListener("click", async function () {
-    if (!last) return; var c = drawQr(last.q, last.o, last.o.size), b = await IT.encode(c, "png"); PT.free(c); IT.save(b, "qr-code.png");
+    if (!last) return; var c = withCaption(drawQr(last.q, last.o, last.o.size), last.o), b = await IT.encode(c, "png"); PT.free(c); IT.save(b, "qr-code.png");
   });
   $("dl-jpg").addEventListener("click", async function () {
-    if (!last) return; var c = IT.flat(drawQr(last.q, last.o, last.o.size), last.o.bg), b = await IT.encode(c, "jpg", 0.95); PT.free(c); IT.save(b, "qr-code.jpg");
+    if (!last) return; var c = IT.flat(withCaption(drawQr(last.q, last.o, last.o.size), last.o), last.o.bg), b = await IT.encode(c, "jpg", 0.95); PT.free(c); IT.save(b, "qr-code.jpg");
   });
   $("dl-svg").addEventListener("click", function () { if (last) IT.save(new Blob([svg(last)], { type: "image/svg+xml" }), "qr-code.svg"); });
   ui();

@@ -6,14 +6,20 @@
   function mode() { return $("mode").value; }
   function ui() {
     var m = mode();
-    $("g-px").hidden = m !== "px"; $("g-px2").hidden = m !== "px"; $("g-lock").hidden = m !== "px"; $("g-pct").hidden = m !== "pct"; $("g-pre").hidden = m !== "pre";
-    $("g-fit").hidden = !(m === "pre" || (m === "px" && !$("lock").checked));
+    $("g-px").hidden = m !== "px"; $("g-px2").hidden = m !== "px"; $("g-lock").hidden = m !== "px"; $("g-pct").hidden = m !== "pct"; $("g-pre").hidden = m !== "pre"; $("g-cm").hidden = m !== "cm";
+    $("g-fit").hidden = !(m === "cm" || m === "pre" || (m === "px" && !$("lock").checked));
     $("g-bg").hidden = $("g-fit").hidden || $("fit").value !== "contain"; show();
   }
   function target(w, h) {
     var m = mode(), tw, th;
     if (m === "pct") { var p = IT.num("pct", 50, 1, 1000) / 100; return { w: Math.round(w * p), h: Math.round(h * p), fit: "stretch" }; }
     if (m === "pre") { var a = $("pre").value.split("x"); return { w: +a[0], h: +a[1], fit: $("fit").value }; }
+    if (m === "cm") {
+      var dpi = +$("dpi").value, cw = IT.num("cmw", 0, 0, 200), ch = IT.num("cmh", 0, 0, 200);
+      if (!cw && !ch) return null;
+      var pw = Math.round(cw / 2.54 * dpi), ph = Math.round(ch / 2.54 * dpi);
+      return { w: pw || Math.round(w * ph / h), h: ph || Math.round(h * pw / w), fit: cw && ch ? $("fit").value : "stretch", dpi: dpi };
+    }
     tw = IT.num("w", 0, 0, 20000); th = IT.num("h", 0, 0, 20000);
     if (!tw && !th) return null;
     if ($("lock").checked) {
@@ -30,8 +36,8 @@
       e.textContent = "اندازه‌ی اصلی: " + PT.fa(im.naturalWidth) + "×" + PT.fa(im.naturalHeight) + (t ? " ← خروجی: " + PT.fa(t.w) + "×" + PT.fa(t.h) : "");
     }; im.src = it.url;
   }
-  ["mode", "lock", "fit", "pre"].forEach(function (id) { $(id).addEventListener("change", ui); });
-  ["w", "h", "pct"].forEach(function (id) { $(id).addEventListener("input", show); });
+  ["mode", "lock", "fit", "pre", "dpi"].forEach(function (id) { $(id).addEventListener("change", ui); });
+  ["w", "h", "pct", "cmw", "cmh"].forEach(function (id) { $(id).addEventListener("input", show); });
   async function one(file, fmtSel, q, bgc, transp) {
     var im = await IT.load(file), t = target(im.w, im.h);
     if (!t) throw new Error("عرض یا ارتفاع را بنویس.");
@@ -45,8 +51,9 @@
       var part = IT.resample(im.img, im.w, im.h, dw, dh);
       x.drawImage(part, (t.w - dw) / 2, (t.h - dh) / 2, dw, dh); PT.free(part); c = cv;
     }
-    var blob = await IT.encode(c, fmt, q); var dim = c.width + "×" + c.height; PT.free(c); IT.release(im);
-    return { blob: blob, fmt: fmt, dim: dim };
+    var r = await IT.under(c, fmt, q, IT.num("maxkb", 0, 0, 100000) * 1024), blob = r.blob; PT.free(c); IT.release(im);
+    if (t.dpi && fmt === "jpg") blob = await IT.dpi(blob, Math.round(t.dpi * r.w / t.w)); // اگر برای سقف حجم کوچک شد، اندازه‌ی سانتی‌متری ثابت بماند
+    return { blob: blob, fmt: fmt, dim: r.w + "×" + r.h };
   }
   $("run").addEventListener("click", function () {
     var items = L.items(); if (!items.length) return;

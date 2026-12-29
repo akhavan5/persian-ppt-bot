@@ -4,13 +4,30 @@
   var stage = $("stage"), sin = $("sin"), sel = $("sel");
   var L = IT.files({ list: "list", info: "info", multiple: false, onChange: function (it) { if (it.length) open(it[0].file); else close(); } });
   IT.slider("q", "qv", "٪");
-  function ratio() { var v = $("ratio").value; if (v === "free") return 0; var a = v.split(":"); return a[0] / a[1]; }
+  function ratio() { var o = outSize(); if (o) return o[0] / o[1]; var v = $("ratio").value; if (v === "free") return 0; var a = v.split(":"); return a[0] / a[1]; }
+  function outSize() { var w = Math.round(IT.num("ow", 0, 0, 8000)), h = Math.round(IT.num("oh", 0, 0, 8000)); return w >= 10 && h >= 10 ? [w, h] : null; }
+  var hist = [], flat = null; // hist: برای بازگشت؛ flat: نسخه‌ی پیش از صاف‌کردن
+  function forget() { hist = []; flat = null; $("angle").value = 0; $("anglev").textContent = PT.fa(0) + "°"; $("undo").disabled = true; }
+  function show(c) { sin.replaceChild(c, src); src = c; layout(); }
+  function clone(c) { var n = IT.canvas(c.width, c.height); n.getContext("2d").drawImage(c, 0, 0); return n; }
+  function push() { hist.push(clone(src)); if (hist.length > 6) hist.shift(); flat = null; $("angle").value = 0; $("anglev").textContent = PT.fa(0) + "°"; $("undo").disabled = false; }
+  function redact(blur) {
+    if (!src) return;
+    var x0 = Math.round(R.x), y0 = Math.round(R.y), w = Math.round(R.w), h = Math.round(R.h);
+    if (w >= src.width && h >= src.height) return PT.msg("اول کادر را روی بخشی که باید پوشانده شود کوچک کن.", "err");
+    push(); var x = src.getContext("2d");
+    if (blur) { // کاشی درشت: جزئیات از بین می‌رود، نه فقط تار
+      var s = Math.max(8, Math.round(Math.max(w, h) / 10)), t = IT.canvas(Math.max(1, Math.ceil(w / s)), Math.max(1, Math.ceil(h / s)));
+      t.getContext("2d").drawImage(src, x0, y0, w, h, 0, 0, t.width, t.height); x.imageSmoothingEnabled = false; x.drawImage(t, x0, y0, w, h); x.imageSmoothingEnabled = true; PT.free(t);
+    } else { x.fillStyle = "#000"; x.fillRect(x0, y0, w, h); }
+    PT.msg("پوشانده شد. بخش بعدی را انتخاب کن یا «انتخاب کل عکس» و بعد دانلود.", "ok");
+  }
   function close() { src = null; $("opts").hidden = true; PT.runOff(true); }
   async function open(f) {
     try {
       var im = await IT.load(f); src = IT.toCanvas(im); IT.release(im); base = IT.base(f.name);
       var old = sin.querySelector("canvas"); if (old) sin.removeChild(old); sin.insertBefore(src, sel);
-      $("opts").hidden = false; PT.runOff(false); resetRect(); layout();
+      $("opts").hidden = false; PT.runOff(false); forget(); resetRect(); layout();
     } catch (e) { PT.msg(e.message, "err"); close(); }
   }
   function layout() { if (!src) return; scale = src.clientWidth / src.width || 1; draw(); }
@@ -73,18 +90,61 @@
   function rot(dir) {
     if (!src) return; var c = IT.canvas(src.height, src.width), x = c.getContext("2d");
     x.translate(c.width / 2, c.height / 2); x.rotate(dir * Math.PI / 2); x.drawImage(src, -src.width / 2, -src.height / 2);
-    sin.replaceChild(c, src); PT.free(src); src = c; resetRect(); layout();
+    sin.replaceChild(c, src); PT.free(src); src = c; forget(); resetRect(); layout();
   }
   $("rl").addEventListener("click", function () { rot(-1); }); $("rr").addEventListener("click", function () { rot(1); });
   $("all").addEventListener("click", resetRect);
+  $("cover").addEventListener("click", function () { redact(false); });
+  $("pixel").addEventListener("click", function () { redact(true); });
+  $("undo").addEventListener("click", function () { var c = hist.pop(); if (!c) return; show(c); flat = null; $("undo").disabled = !hist.length; });
+  $("angle").addEventListener("input", function () { $("anglev").textContent = PT.fa(this.value) + "°"; });
+  $("angle").addEventListener("change", function () {
+    if (!src) return; if (!flat) flat = clone(src);
+    var a = +this.value * Math.PI / 180, c = IT.canvas(flat.width, flat.height), x = c.getContext("2d");
+    // کمی بزرگ‌نمایی تا گوشه‌ی خالی نماند
+    var k = Math.abs(Math.cos(a)) + Math.abs(Math.sin(a)) * Math.max(c.width / c.height, c.height / c.width);
+    x.translate(c.width / 2, c.height / 2); x.rotate(a); x.scale(k, k); x.imageSmoothingQuality = "high"; x.drawImage(flat, -c.width / 2, -c.height / 2); show(c); draw();
+  });
+  $("preset").addEventListener("change", function () {
+    var p = this.value.split("x");
+    $("ow").value = p[0] || ""; $("oh").value = p[1] || ""; $("maxkb").value = p[0] ? "100" : ""; if (p[0]) $("fmt").value = "jpg"; if (src) resetRect();
+  });
+  ["ow", "oh"].forEach(function (k) { $(k).addEventListener("change", function () { if (src) resetRect(); }); });
+  function cut(w, h, fmt) {
+    var c = IT.canvas(Math.round(R.w), Math.round(R.h)), x = c.getContext("2d");
+    if (fmt === "jpg") { x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); }
+    x.drawImage(src, Math.round(R.x), Math.round(R.y), c.width, c.height, 0, 0, c.width, c.height);
+    if (w === c.width && h === c.height) return c;
+    var out = IT.resample(c, c.width, c.height, w, h, fmt === "jpg" ? "#ffffff" : null); PT.free(c); return out;
+  }
+  // برگه‌ی ۱۰×۱۵ سانتی‌متر (۳۰۰ DPI) با چند عکس پرسنلی و خط برش
+  $("sheet").addEventListener("click", function () {
+    if (!src) return;
+    PT.run(async function () {
+      var sz = $("psize").value.split("x"), pw = Math.round(sz[0] / 2.54 * 300), ph = Math.round(sz[1] / 2.54 * 300);
+      var one = cut(Math.round(R.w), Math.round(R.h), "jpg"), W = 1181, H = 1772, gap = 24;
+      var cols = Math.floor((W + gap) / (pw + gap)), rows = Math.floor((H + gap) / (ph + gap)), c = IT.canvas(W, H), x = c.getContext("2d");
+      x.fillStyle = "#fff"; x.fillRect(0, 0, W, H);
+      var ox = (W - cols * pw - (cols - 1) * gap) / 2, oy = (H - rows * ph - (rows - 1) * gap) / 2;
+      var k = Math.max(pw / one.width, ph / one.height), sw = pw / k, sh = ph / k;
+      for (var r = 0; r < rows; r++) for (var q = 0; q < cols; q++) {
+        var px = ox + q * (pw + gap), py = oy + r * (ph + gap);
+        x.imageSmoothingQuality = "high"; x.drawImage(one, (one.width - sw) / 2, (one.height - sh) / 2, sw, sh, px, py, pw, ph);
+        x.strokeStyle = "#999"; x.lineWidth = 1; x.strokeRect(px - 0.5, py - 0.5, pw + 1, ph + 1);
+      }
+      var b = await IT.dpi(await IT.encode(c, "jpg", 0.95), 300); PT.free(c); PT.free(one);
+      PT.done([{ blob: b, name: base + "-print-10x15.jpg" }], PT.fa(cols * rows) + " عکس " + PT.fa(sz[0]) + "×" + PT.fa(sz[1]) + " روی برگه‌ی ۱۰×۱۵" + (Math.round(R.w) < pw ? " — ⚠ عکس اصلی کم‌وضوح است" : ""));
+    });
+  });
   $("run").addEventListener("click", function () {
     if (!src) return;
     PT.run(async function () {
-      var fmt = $("fmt").value, w = Math.round(R.w), h = Math.round(R.h), c = IT.canvas(w, h), x = c.getContext("2d");
-      if (fmt === "jpg") { x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); }
-      x.drawImage(src, Math.round(R.x), Math.round(R.y), w, h, 0, 0, w, h);
-      var b = await IT.encode(c, fmt, +$("q").value / 100); PT.free(c);
-      PT.done([{ blob: b, name: IT.fname($("outname").value, base + "-crop") + "." + IT.ext(fmt) }], PT.fa(w) + "×" + PT.fa(h));
+      var fmt = $("fmt").value, o = outSize(), w = o ? o[0] : Math.round(R.w), h = o ? o[1] : Math.round(R.h), c = cut(w, h, fmt);
+      var r = await IT.under(c, fmt, +$("q").value / 100, IT.num("maxkb", 0, 0, 100000) * 1024); PT.free(c);
+      var box = PT.done([{ blob: r.blob, name: IT.fname($("outname").value, base + "-crop") + "." + IT.ext(fmt) }], PT.fa(r.w) + "×" + PT.fa(r.h) + " · " + PT.bytes(r.blob.size));
+      if (!r.ok) box.appendChild(PT.el("p", { "class": "msg err", text: "به سقف حجم نرسید؛ JPG را انتخاب کن." }));
+      else if (r.w !== w) box.appendChild(PT.el("p", { "class": "msg err", text: "⚠ برای رسیدن به سقف حجم، ابعاد هم کوچک شد؛ سقف را بیشتر کن." }));
+      if (o && R.w < w) box.appendChild(PT.el("p", { "class": "muted", text: "⚠ بخش انتخاب‌شده از اندازه‌ی خروجی کوچک‌تر است و عکس بزرگ‌نمایی شد؛ اگر می‌توانی عکس باکیفیت‌تری بده." }));
     });
   });
 })();

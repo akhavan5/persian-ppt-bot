@@ -37,6 +37,7 @@ tool(
 {Q().replace('value="85"','value="75"')}
 <div><label for="maxd">حداکثر ابعاد (ضلع بلندتر)</label><select id="maxd"><option value="0">بدون تغییر ابعاد</option><option value="4096">۴۰۹۶ پیکسل</option><option value="2560">۲۵۶۰ پیکسل</option><option value="1920">۱۹۲۰ پیکسل</option><option value="1280">۱۲۸۰ پیکسل</option><option value="1024">۱۰۲۴ پیکسل</option></select></div>
 <div><label for="target">حجم هدف به کیلوبایت (اختیاری)</label><input id="target" inputmode="numeric" dir="ltr" placeholder="مثلاً 100" autocomplete="off"></div></div>
+<div class="btns"><span class="muted">سقف‌های رایج:</span><button type="button" class="mini alt" data-kb="50" data-nogate>۵۰ کیلوبایت</button><button type="button" class="mini alt" data-kb="100" data-nogate>۱۰۰</button><button type="button" class="mini alt" data-kb="200" data-nogate>۲۰۰</button><button type="button" class="mini alt" data-kb="500" data-nogate>۵۰۰</button><button type="button" class="mini alt" data-kb="1024" data-nogate>۱ مگابایت</button></div>
 <p class="muted">اگر «حجم هدف» را بنویسی، ابزار خودش کیفیت را (و در صورت نیاز ابعاد را) کم می‌کند تا عکس از آن حجم کوچک‌تر شود؛ در این حالت PNG به JPG تبدیل می‌شود.</p>
 <div class="btns"><button id="run" data-run disabled>🗜️ کم‌حجم کن</button>{CLEAR}{CANCEL}</div>
 {FOOT}''',
@@ -69,7 +70,9 @@ tool(
     audience="مناسب: شبکه‌های اجتماعی، وب‌سایت، عکس ۳×۴ و بارگذاری مدارک",
     maker=f'''{IMG_DROP(True)}{LIST}
 <p class="muted" id="calc" aria-live="polite"></p>
-<div class="opts"><div><label for="mode">روش تغییر اندازه</label><select id="mode"><option value="px">بر اساس پیکسل</option><option value="pct">بر اساس درصد</option><option value="pre">اندازه‌ی آماده</option></select></div>
+<div class="opts"><div><label for="mode">روش تغییر اندازه</label><select id="mode"><option value="px">بر اساس پیکسل</option><option value="pct">بر اساس درصد</option><option value="pre">اندازه‌ی آماده</option><option value="cm">سانتی‌متر (برای چاپ)</option></select></div>
+<div id="g-cm" hidden><label for="cmw">عرض × ارتفاع (سانتی‌متر)</label><div style="display:flex;gap:6px"><input id="cmw" inputmode="decimal" dir="ltr" placeholder="10" autocomplete="off"><input id="cmh" inputmode="decimal" dir="ltr" placeholder="15" aria-label="ارتفاع به سانتی‌متر" autocomplete="off"></div><label for="dpi">وضوح</label><select id="dpi"><option value="300">۳۰۰ DPI (چاپ)</option><option value="200">۲۰۰ DPI</option><option value="150">۱۵۰ DPI (پوستر)</option></select></div>
+<div><label for="maxkb">سقف حجم هر عکس (کیلوبایت، اختیاری)</label><input id="maxkb" inputmode="numeric" dir="ltr" autocomplete="off"></div>
 <div id="g-pct"><label for="pct">درصد اندازه‌ی جدید</label><input id="pct" inputmode="numeric" dir="ltr" value="50" autocomplete="off"></div>
 <div id="g-pre"><label for="pre">اندازه‌ی آماده</label><select id="pre"><option value="1080x1080">۱۰۸۰×۱۰۸۰ — پست مربع اینستاگرام</option><option value="1080x1350">۱۰۸۰×۱۳۵۰ — پست عمودی اینستاگرام (۴:۵)</option><option value="1080x1920">۱۰۸۰×۱۹۲۰ — استوری و ریلز</option><option value="1200x630">۱۲۰۰×۶۳۰ — پیش‌نمایش لینک (OG)</option><option value="1920x1080">۱۹۲۰×۱۰۸۰ — فول‌اچ‌دی</option><option value="1280x720">۱۲۸۰×۷۲۰ — HD و کاور ویدیو</option><option value="300x400">۳۰۰×۴۰۰ — عکس ۳×۴</option><option value="150x200">۱۵۰×۲۰۰ — عکس ۳×۴ کوچک</option><option value="512x512">۵۱۲×۵۱۲ — آواتار و آیکون</option></select></div>
 <div id="g-px"><label for="w">عرض (پیکسل)</label><input id="w" inputmode="numeric" dir="ltr" placeholder="مثلاً 800" autocomplete="off"></div>
@@ -110,9 +113,11 @@ tool(
     audience="مناسب: وب‌سایت، چاپ، فرم‌های اداری و عکس‌های WebP که باز نمی‌شوند",
     maker=f'''{IMG_DROP(True)}{LIST}
 <div class="opts">{FMT3("fmt","jpg")}{Q()}<div id="g-bg"><label for="bg">رنگ زمینه‌ی بخش شفاف (برای JPG)</label><input id="bg" type="color" value="#ffffff"></div></div>
+<div id="g-sign" hidden><label class="chk"><input type="checkbox" id="white"> <span>امضا یا مهر روی کاغذ: زمینه‌ی روشن شفاف و دورش بریده شود</span></label>
+<div class="opts" id="g-th" hidden><div><label for="th">آستانه‌ی روشنی کاغذ: <span id="thv"></span></label><input id="th" type="range" min="80" max="250" value="180"></div><div><label for="ink">رنگ جوهر</label><select id="ink"><option value="">رنگ خود عکس</option><option value="blue">آبی</option><option value="black">مشکی</option></select></div></div></div>
 <div class="btns"><button id="run" data-run disabled>🔁 تبدیل کن</button>{CLEAR}{CANCEL}</div>
 {FOOT}''',
-    steps=["عکس‌ها را انتخاب کن یا رها کن؛ هر فرمتی که مرورگر باز می‌کند قبول است.", "فرمت خروجی را انتخاب کن (PNG، JPG یا WebP)؛ برای JPG و WebP کیفیت را هم تنظیم کن.", "«تبدیل کن» را بزن و فایل یا ZIP را دانلود کن."],
+    steps=["عکس‌ها را انتخاب کن یا رها کن؛ هر فرمتی که مرورگر باز می‌کند قبول است.", "فرمت خروجی را انتخاب کن (PNG، JPG یا WebP)؛ برای امضا یا مهر، PNG و گزینه‌ی «زمینه‌ی روشن شفاف» را بزن.", "«تبدیل کن» را بزن و فایل یا ZIP را دانلود کن."],
     sections=[
         ("کدام فرمت را انتخاب کنم؟", "<ul><li><strong>JPG:</strong> برای عکس‌های معمولی؛ سبک و سازگار با همه‌ی برنامه‌ها و سامانه‌ها، ولی شفافیت ندارد.</li><li><strong>PNG:</strong> برای لوگو، متن روی تصویر و عکس شفاف؛ بدون افت کیفیت ولی سنگین‌تر.</li><li><strong>WebP:</strong> فرمت امروزی وب؛ معمولاً از JPG و PNG کم‌حجم‌تر و دارای شفافیت. بعضی برنامه‌های قدیمی آن را باز نمی‌کنند.</li></ul>"),
         ("نکته‌ها و محدودیت‌ها", "<ul><li>تبدیل JPG به PNG کیفیت را بهتر نمی‌کند؛ فقط فرمت عوض می‌شود و حجم بیشتر می‌شود.</li><li>تبدیل PNG شفاف به JPG، شفافیت را با رنگ زمینه جایگزین می‌کند.</li><li>GIF متحرک فقط اولین فریم را می‌دهد.</li><li>HEIC آیفون فقط در مرورگرهایی که آن را بخوانند (مثل Safari) باز می‌شود.</li><li>ذخیره‌ی WebP در مرورگرهای خیلی قدیمی ممکن نیست.</li></ul>"),
@@ -142,15 +147,21 @@ tool(
     audience="مناسب: عکس پروفایل، عکس ۳×۴، پست اینستاگرام و حذف حاشیه",
     maker=f'''{IMG_DROP(False)}<ul class="flist" id="list" hidden></ul><p class="muted" id="info" aria-live="polite"></p>
 <div id="opts" hidden>
+<div class="opts"><div><label for="preset">آماده</label><select id="preset"><option value="">—</option><option value="300x400">عکس پرسنلی ۳×۴ برای سامانه (۳۰۰×۴۰۰)</option><option value="600x800">عکس پرسنلی ۳×۴ باکیفیت (۶۰۰×۸۰۰)</option></select></div>
+<div><label for="ow">اندازه‌ی خروجی (عرض × ارتفاع، اختیاری)</label><div style="display:flex;gap:6px"><input id="ow" inputmode="numeric" dir="ltr" autocomplete="off"><input id="oh" inputmode="numeric" dir="ltr" aria-label="ارتفاع خروجی" autocomplete="off"></div></div>
+<div><label for="maxkb">سقف حجم (کیلوبایت، اختیاری)</label><input id="maxkb" inputmode="numeric" dir="ltr" autocomplete="off"></div></div>
 <div class="opts"><div><label for="ratio">نسبت کادر</label><select id="ratio"><option value="free">آزاد</option><option value="1:1">۱:۱ (مربع)</option><option value="4:3">۴:۳</option><option value="3:4">۳:۴ (عکس پرسنلی)</option><option value="3:2">۳:۲</option><option value="2:3">۲:۳</option><option value="16:9">۱۶:۹ (افقی)</option><option value="9:16">۹:۱۶ (استوری)</option></select></div>
 {FMT3("fmt","jpg")}{Q()}<div><label for="outname">نام فایل خروجی</label><input id="outname" value="cropped" maxlength="80" autocomplete="off"></div></div>
 {STAGE}
 <p class="muted" id="info2" aria-live="polite"></p>
 <div class="opts4"><div><label for="in-x">X</label><input id="in-x" inputmode="numeric" dir="ltr"></div><div><label for="in-y">Y</label><input id="in-y" inputmode="numeric" dir="ltr"></div><div><label for="in-w">عرض</label><input id="in-w" inputmode="numeric" dir="ltr"></div><div><label for="in-h">ارتفاع</label><input id="in-h" inputmode="numeric" dir="ltr"></div></div>
-<div class="btns"><button type="button" class="alt" id="rl">↺ چرخش به چپ</button><button type="button" class="alt" id="rr">↻ چرخش به راست</button><button type="button" class="alt" id="all">انتخاب کل عکس</button></div></div>
+<div class="btns"><button type="button" class="alt" id="rl">↺ چرخش به چپ</button><button type="button" class="alt" id="rr">↻ چرخش به راست</button><button type="button" class="alt" id="all">انتخاب کل عکس</button></div>
+<div class="opts"><div><label for="angle">صاف‌کردن کجی: <span id="anglev"></span></label><input id="angle" type="range" min="-15" max="15" step="0.5" value="0"></div></div>
+<div class="btns"><span class="muted">بخش داخل کادر:</span><button type="button" class="alt" id="cover" data-nogate>⬛ بپوشان</button><button type="button" class="alt" id="pixel" data-nogate>▦ شطرنجی کن</button><button type="button" class="alt" id="undo" data-nogate disabled>↩ بازگشت</button></div>
+<div class="btns"><label for="psize">برای چاپ عکس پرسنلی:</label><select id="psize" style="width:auto"><option value="3x4">۳×۴ سانتی‌متر</option><option value="4x6">۴×۶ سانتی‌متر</option></select><button type="button" class="alt" id="sheet" data-nogate>🖨 برگه‌ی ۱۰×۱۵</button></div></div>
 <div class="btns"><button id="run" data-run disabled>✂️ برش و دانلود</button>{CANCEL}</div>
 {FOOT}''',
-    steps=["عکس را انتخاب کن؛ کادر برش روی آن می‌آید.", "کادر را بکش و با دستگیره‌های گوشه و کناره‌ها اندازه‌اش را تنظیم کن؛ در صورت نیاز نسبت آماده را انتخاب کن.", "فرمت را انتخاب کن و «برش و دانلود» را بزن."],
+    steps=["عکس را انتخاب کن؛ کادر برش روی آن می‌آید.", "کادر را بکش و با دستگیره‌های گوشه و کناره‌ها اندازه‌اش را تنظیم کن؛ در صورت نیاز نسبت آماده را انتخاب کن.", "برای عکس پرسنلی، «آماده» را انتخاب و اندازه و سقف حجم را طبق راهنمای سامانه تنظیم کن؛ بعد «برش و دانلود» را بزن."],
     sections=[
         ("این ابزار به چه کاری می‌آید؟", "<ul><li>برش مربعی برای عکس پروفایل و پست اینستاگرام</li><li>درآوردن عکس ۳×۴ از یک عکس بزرگ‌تر برای فرم‌ها</li><li>حذف حاشیه، تاریخ یا بخش‌های اضافه‌ی عکس و اسکرین‌شات</li><li>چرخاندن عکس خوابیده و برش هم‌زمان</li></ul>"),
         ("نکته‌ها و محدودیت‌ها", "<ul><li>خروجی با اندازه‌ی واقعی همان بخش از عکس اصلی ساخته می‌شود؛ پیکسل‌ها دست نمی‌خورند و تصویر محو نمی‌شود.</li><li>روی گوشی کادر را با انگشت بکش؛ برای دقت بیشتر از ورودی‌های X، Y، عرض و ارتفاع استفاده کن.</li><li>برای تغییر اندازه‌ی بخش برش‌خورده از <a href=\"/tools/image/resize-image\">تغییر اندازه‌ی عکس</a> کمک بگیر.</li><li>عکس‌های بسیار بزرگ (بیش از ۱۶ میلیون پیکسل) پیش از برش کمی کوچک می‌شوند.</li></ul>"),
@@ -181,7 +192,8 @@ tool(
 <div id="pvbox" class="pvwrap" hidden><canvas id="pv" class="pv checker" width="1" height="1" aria-label="پیش‌نمایش"></canvas></div>
 <div class="opts"><div><label for="rad">گردی گوشه‌ها: <span id="radv"></span></label><input id="rad" type="range" min="0" max="50" value="15"></div>
 {FMT3("fmt","png")}{Q()}
-<div id="g-bg"><label for="bg">رنگ زمینه</label><input id="bg" type="color" value="#ffffff"></div></div>
+<div id="g-bg"><label for="bg">رنگ زمینه</label><input id="bg" type="color" value="#ffffff"></div>
+<div><label for="bw">ضخامت حاشیه: <span id="bwv"></span></label><input id="bw" type="range" min="0" max="10" step="0.5" value="0"></div><div><label for="bc">رنگ حاشیه</label><input id="bc" type="color" value="#2563eb"></div></div>
 <div class="inline"><label><input type="checkbox" id="circle"> دایره‌ای (برش مربع از وسط عکس)</label><label><input type="checkbox" id="transp" checked> زمینه‌ی شفاف (PNG/WebP)</label></div>
 <div class="btns"><button id="run" data-run disabled>⭕ ساخت و دانلود</button>{CLEAR}{CANCEL}</div>
 {FOOT}''',
@@ -253,6 +265,7 @@ tool(
 <div id="g-sms" hidden><div class="opts"><div><label for="sms">شماره‌ی گیرنده</label><input id="sms" inputmode="tel" dir="ltr" autocomplete="off"></div><div><label for="smsb">متن پیامک</label><input id="smsb" dir="auto" autocomplete="off"></div></div></div>
 <div id="g-mail" hidden><div class="opts"><div><label for="mail">ایمیل گیرنده</label><input id="mail" type="email" dir="ltr" autocomplete="off"></div><div><label for="msub">موضوع</label><input id="msub" dir="auto" autocomplete="off"></div></div><label for="mbody">متن ایمیل</label><textarea id="mbody" dir="auto" style="min-height:70px"></textarea></div>
 <div id="g-vcard" hidden><div class="opts"><div><label for="vn">نام</label><input id="vn" autocomplete="off"></div><div><label for="vf">نام خانوادگی</label><input id="vf" autocomplete="off"></div><div><label for="vo">شرکت یا سازمان</label><input id="vo" autocomplete="off"></div><div><label for="vt">موبایل</label><input id="vt" inputmode="tel" dir="ltr" autocomplete="off"></div><div><label for="ve">ایمیل</label><input id="ve" type="email" dir="ltr" autocomplete="off"></div><div><label for="vu">وب‌سایت</label><input id="vu" dir="ltr" autocomplete="off"></div></div></div>
+<div class="opts"><div><label for="cap">متن زیر QR (برای برگه‌ی چاپی، اختیاری)</label><input id="cap" maxlength="60" placeholder="مثلاً: برای اتصال به وای‌فای اسکن کنید" autocomplete="off"></div></div>
 <div class="opts"><div><label for="size">اندازه‌ی خروجی PNG (پیکسل)</label><input id="size" inputmode="numeric" dir="ltr" value="1024"></div><div><label for="ecc">تصحیح خطا</label><select id="ecc"><option value="L">کم (L) — QR ساده‌تر</option><option value="M" selected>متوسط (M)</option><option value="Q">بالا (Q)</option><option value="H">خیلی بالا (H)</option></select></div><div><label for="quiet">حاشیه‌ی سفید (ماژول)</label><input id="quiet" inputmode="numeric" dir="ltr" value="4"></div>
 {COLOR("fg", "#000000", "رنگ QR")}{COLOR("bg", "#ffffff", "رنگ زمینه")}</div>
 <div class="inline"><label><input type="checkbox" id="transp"> زمینه‌ی شفاف</label><button type="button" class="alt" id="lchoose" onclick="document.getElementById('logo').click()" data-nogate data-noresume>🖼️ افزودن لوگو وسط QR</button><input class="sr" id="logo" type="file" accept="image/*" tabindex="-1" aria-label="لوگو"><span class="muted" id="lname"></span><button type="button" class="alt" id="lclear" hidden data-nogate>حذف لوگو</button></div>
@@ -292,6 +305,7 @@ tool(
 <div class="pvwrap"><canvas id="pv" class="pv" width="1" height="1" style="cursor:crosshair" aria-label="عکس؛ برای انتخاب رنگ کلیک کن"></canvas><p class="muted">برای برداشتن رنگ دقیق یک نقطه، روی عکس کلیک کن.</p></div>
 <div class="opts"><div><label for="count">تعداد رنگ‌ها</label><select id="count"><option>3</option><option>4</option><option>5</option><option selected>6</option><option>8</option><option>10</option><option>12</option></select></div></div>
 <div class="pal" id="pal" aria-label="پالت رنگ"></div>
+<p><strong>ترکیب‌های خوانا برای اسلاید</strong> <span class="muted">(زمینه و نوشته با تضاد کافی؛ بزن تا کپی شود)</span></p><div class="btns" id="pairs"></div>
 <div class="btns"><button type="button" class="alt" id="cp-hex" data-nogate>کپی همه‌ی HEXها</button><button type="button" class="alt" id="cp-css" data-nogate>کپی CSS</button><button type="button" class="alt" id="cp-json" data-nogate>کپی JSON</button><button type="button" class="alt" id="dl-img" data-nogate>⬇ دانلود تصویر پالت</button></div>
 <label for="code">کد CSS</label><textarea id="code" class="codebox" readonly></textarea></div>
 <div class="btns"><button id="run" data-run disabled>🔄 استخراج دوباره</button></div>
@@ -368,6 +382,7 @@ tool(
 <div class="opts"><div><label for="layout">چیدمان</label><select id="layout"></select></div>
 <div><label for="size">اندازه‌ی کلاژ</label><select id="size"><option value="sq">۱۰۸۰×۱۰۸۰ — پست مربع</option><option value="p45">۱۰۸۰×۱۳۵۰ — پست عمودی (۴:۵)</option><option value="st">۱۰۸۰×۱۹۲۰ — استوری</option><option value="ls">۱۹۲۰×۱۰۸۰ — افقی</option><option value="a4">۱۶۵۴×۲۳۳۹ — A4 (چاپ)</option><option value="custom">اندازه‌ی دلخواه</option></select></div>
 <div id="g-custom" hidden><label for="cw">عرض × ارتفاع</label><div style="display:flex;gap:6px"><input id="cw" inputmode="numeric" dir="ltr" value="1080"><input id="ch" inputmode="numeric" dir="ltr" value="1080"></div></div>
+<div><label for="tags">برچسب روی هر عکس (برای شکل مقاله)</label><select id="tags"><option value="">ندارد</option><option value="fa">الف، ب، ج</option><option value="num">۱، ۲، ۳</option><option value="en">a, b, c</option></select></div>
 <div><label for="fit">جا دادن عکس‌ها</label><select id="fit"><option value="cover">پر کردن قاب (برش از وسط)</option><option value="contain">کل عکس دیده شود</option></select></div>
 <div><label for="gap">فاصله‌ی بین عکس‌ها: <span id="gapv"></span></label><input id="gap" type="range" min="0" max="60" value="12"></div>
 <div><label for="margin">حاشیه‌ی بیرونی: <span id="marv"></span></label><input id="margin" type="range" min="0" max="100" value="12"></div>
