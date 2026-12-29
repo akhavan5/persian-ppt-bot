@@ -1,3 +1,5 @@
 /* ===== ابزارهای مقاله و منابع (/tools/research/*) ===== */
 .reflist{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}
 .reflist li{border:1px solid var(--line);border-radius:10px;background:#fff;padding:10px 12px;overflow-wrap:anywhere;line-height:1.9}
+.intext{display:inline-block;border:1px dashed var(--line);border-radius:10px;padding:6px 14px;min-width:120px;min-height:2.2em}
+.doibox{border:1px solid var(--line);border-radius:12px;background:#f3f6fc;padding:10px 12px;margin-bottom:10px}

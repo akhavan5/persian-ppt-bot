@@ -15,9 +15,24 @@
   function go() {
     var c = current();
     RF.show("view", c ? [c] : []);
+    $("intext").textContent = c ? RF.inText(record(), $("style").value, saved.length + 1) : "";
     RF.show("saved", all());
     $("count").textContent = PX.fa(saved.length);
   }
+  $("getdoi").onclick = function () {
+    var doi = RF.doiOf($("doiq").value), btn = this;
+    if (!doi) return PX.msg("DOI درست نیست؛ با «10.» شروع می‌شود، مثل 10.1000/xyz123.", "err");
+    btn.disabled = true; PX.msg("در حال دریافت…");
+    RF.fetchDoi(doi).then(function (r) {
+      $("type").value = r.type; PX.fire($("type"));
+      var lines = function (l) { return l.map(function (a) { return a.given ? a.family + ", " + a.given : a.family; }).join("\n"); };
+      $("authors").value = lines(r.authors); $("editors").value = lines(r.editors); $("url").value = ""; $("accessed").value = "";
+      ["title", "container", "publisher", "year", "volume", "issue", "pages", "doi"].forEach(function (k) { $(k).value = r[k]; });
+      IDS.forEach(function (k) { PX.fire($(k)); });
+      PX.msg("مشخصات پر شد ✓ پیش از استفاده با خود منبع تطبیق بده.", "ok");
+    }).catch(function (e) { PX.msg(e.message, "err"); }).then(function () { btn.disabled = false; });
+  };
+  $("cpin").onclick = function () { $("intext").textContent ? PX.copy($("intext").textContent) : PX.msg("دست‌کم عنوان منبع را بنویس.", "err"); };
   TX.persist("citation-form", ["type", "style"].concat(IDS));
   PX.watch(["type", "style"].concat(IDS), go, 120);
   $("cp").onclick = function () { current() ? RF.copy([current()]) : PX.msg("دست‌کم عنوان منبع را بنویس.", "err"); };

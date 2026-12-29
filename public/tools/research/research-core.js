@@ -154,6 +154,43 @@
     return o;
   };
 
+  /* ---------- ارجاع درون‌متنی ---------- */
+  R.inText = function (rec, style, n) {
+    var r = R.record(rec), a = r.authors.map(function (x) { return x.family; });
+    if (style === "ieee") return "[" + n + "]";
+    if (style === "vancouver") return "(" + n + ")";
+    var short = a[0] || r.title.split(/\s+/).slice(0, 4).join(" ");
+    if (R.isFa(r)) {
+      var who = a.length > 2 ? a[0] + " و همکاران" : a.length === 2 ? a[0] + " و " + a[1] : short;
+      return "(" + who + (style === "mla" ? "" : "، " + PX.fa(r.year || "بی‌تا")) + ")";
+    }
+    var max = style === "harvard" ? 3 : 2, and = style === "apa" ? " & " : " and ";
+    var names = a.length > max ? a[0] + " et al." : a.length > 1 ? a.slice(0, -1).join(", ") + and + a[a.length - 1] : short;
+    return "(" + names + (style === "mla" ? "" : ", " + (r.year || (style === "apa" ? "n.d." : "no date"))) + ")";
+  };
+
+  /* ---------- دریافت مشخصات از DOI (Crossref) ---------- */
+  R.doiOf = function (s) { var m = /10\.\d{4,9}\/\S+/.exec(PX.en(String(s))); return m ? m[0].replace(/[.,;)\]]+$/, "") : ""; };
+  R.fromCrossref = function (m) {
+    var T = { "journal-article": "article", book: "book", monograph: "book", "edited-book": "book", "reference-book": "book", "book-chapter": "chapter", "proceedings-article": "inproceedings", dissertation: "phdthesis" };
+    var one = function (x) {
+      var s = String((Array.isArray(x) ? x[0] : x) || "").replace(/<[^>]*>/g, "");
+      return s.replace(/&(amp|lt|gt|quot|#39);/g, function (_, c) { return { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" }[c]; }).replace(/\s+/g, " ").trim();
+    };
+    var person = function (p) { return { family: one(p.family || p.name), given: one(p.given) }; };
+    var d = ((m.issued || {})["date-parts"] || [[]])[0];
+    return R.record({ type: T[m.type] || "web", authors: (m.author || []).map(person).filter(function (p) { return p.family; }), editors: (m.editor || []).map(person),
+      title: one(m.title) + (m.subtitle && m.subtitle[0] ? ": " + one(m.subtitle) : ""), container: one(m["container-title"]), publisher: one(m.publisher), year: d && d[0] ? String(d[0]) : "",
+      volume: one(m.volume), issue: one(m.issue), pages: one(m.page), doi: one(m.DOI) });
+  };
+  R.fetchDoi = function (doi) {
+    return fetch("https://api.crossref.org/works/" + encodeURIComponent(doi)).then(function (r) {
+      if (r.status === 404) throw new Error("این DOI در Crossref پیدا نشد.");
+      if (!r.ok) throw new Error("پاسخ Crossref دریافت نشد.");
+      return r.json();
+    }, function () { throw new Error("اتصال به Crossref برقرار نشد؛ اینترنت یا فیلترشکن را بررسی کن."); }).then(function (j) { return R.fromCrossref(j.message); });
+  };
+
   /* ---------- BibTeX ---------- */
   var ACC = { '"': "\u0308", "'": "\u0301", "`": "\u0300", "^": "\u0302", "~": "\u0303", c: "\u0327", v: "\u030c", "=": "\u0304" };
   function detex(s) {
