@@ -40,7 +40,9 @@
     var cum = 0;
     var rows = items.map(function (x) { cum += x.count; return [x.value, PX.fa(x.count), ST.f(x.count / list.length * 100, 1), ST.f(cum / list.length * 100, 1)]; });
     rows.push(["جمع", PX.fa(list.length), "۱۰۰", ""]);
-    ST.render([{ title: "جدول فراوانی", head: [first, "فراوانی", "درصد", "درصد تجمعی"], rows: rows }]);
+    var top = items.reduce(function (a, b) { return b.count > a.count ? b : a; });
+    ST.render([{ title: "جدول فراوانی", head: [first, "فراوانی", "درصد", "درصد تجمعی"], rows: rows },
+      ST.report(["از مجموع " + PX.fa(list.length) + " مورد، بیشترین فراوانی «" + (head || "متغیر") + "» مربوط به «" + top.value + "» با " + PX.fa(top.count) + " مورد (" + ST.f(top.count / list.length * 100, 1) + " درصد) بود."])]);
   }
   PX.watch(["src", "mode", "order", "k", "header"], go, 250);
   ST.wire("frequency-table");

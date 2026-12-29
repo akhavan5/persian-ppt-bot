@@ -23,20 +23,32 @@
     var m = ST.matrix($("src").value);
     // یک سطرِ تنها یعنی فهرست اعداد یک متغیر
     if (m.rows.length === 1 && m.k > 1) m = { names: ["متغیر ۱"], rows: m.rows[0].map(function (v) { return [v]; }), k: 1, bad: m.bad };
-    var cols = [], names = [];
+    var cols = [], names = [], raw = [];
     for (var j = 0; j < m.k; j++) {
       var c = m.rows.map(function (r) { return r[j]; }).filter(function (v) { return v !== null; });
-      if (c.length) { cols.push(describe(c)); names.push(m.names[j]); }
+      if (c.length) { cols.push(describe(c)); names.push(m.names[j]); raw.push(c); }
     }
     PX.msg(m.bad ? PX.fa(m.bad) + " خانه عدد نبود و کنار گذاشته شد." : "", "err");
     if (!cols.length) return ST.render([]);
     var list = [["تعداد", "n", 0], ["مجموع", "sum"], ["میانگین", "mean"], ["میانه", "median"], ["مد", "mode"], ["انحراف معیار", "sd"], ["واریانس", "variance"], ["کمینه", "min"], ["بیشینه", "max"], ["دامنه‌ی تغییرات", "range"], ["چارک اول", "q1"], ["چارک سوم", "q3"], ["خطای معیار میانگین", "se"], ["ضریب تغییرات (٪)", "cv"], ["چولگی", "skew"], ["کشیدگی", "kurt"]];
-    ST.render([{ title: "آمار توصیفی", head: ["شاخص"].concat(names), rows: list.map(function (l) {
+    var out = [{ title: "آمار توصیفی", head: ["شاخص"].concat(names), rows: list.map(function (l) {
       return [l[0]].concat(cols.map(function (d) {
         if (l[1] !== "mode") return ST.f(d[l[1]], l[2]);
         return !d.mode.length ? "ندارد" : d.mode.slice(0, 5).map(function (x) { return ST.f(x); }).join(" ، ") + (d.mode.length > 5 ? " …" : "");
       }));
-    }), note: "واریانس و انحراف معیار نمونه‌ای (n−1) است؛ چولگی و کشیدگی مانند SPSS محاسبه می‌شوند." }]);
+    }), note: "واریانس و انحراف معیار نمونه‌ای (n−1) است؛ چولگی و کشیدگی مانند SPSS محاسبه می‌شوند." }];
+    var tests = raw.map(function (v) { return ST.shapiro(v); });
+    out.push({ title: "آزمون نرمال‌بودن (شاپیرو–ویلک)", head: ["متغیر", "n", "W", "p", "نتیجه در ۰٫۰۵"], rows: tests.map(function (t, i) {
+      return t ? [names[i], PX.fa(t.n), ST.f(t.W), ST.p(t.p), t.p >= 0.05 ? "انحراف معنادار از نرمال دیده نشد" : "نرمال نیست"] : [names[i], PX.fa(raw[i].length), "—", "—", "۳ تا ۵۰۰۰ داده‌ی غیرثابت لازم است"];
+    }), note: "در نمونه‌ی بزرگ این آزمون به انحراف‌های کوچک هم حساس است؛ چولگی، کشیدگی و نمودار را هم ببین." });
+    var text = [];
+    cols.slice(0, 15).forEach(function (d, i) {
+      var t = tests[i];
+      text.push("میانگین «" + names[i] + "» برابر " + ST.f(d.mean, 2) + " با انحراف معیار " + ST.f(d.sd, 2) + " بود (کمینه " + ST.f(d.min, 2) + "، بیشینه " + ST.f(d.max, 2) + "، n = " + PX.fa(d.n) + ").");
+      if (t) text.push("آزمون شاپیرو–ویلک " + (t.p >= 0.05 ? "انحراف معناداری از توزیع نرمال نشان نداد" : "نشان داد توزیع این متغیر نرمال نیست") + " (W = " + ST.f(t.W) + "، " + ST.pText(t.p) + ").");
+    });
+    out.push(ST.report(text));
+    ST.render(out);
   }
   PX.watch(["src"], go, 200);
   ST.wire("descriptive-statistics");

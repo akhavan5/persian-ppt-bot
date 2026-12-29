@@ -247,7 +247,7 @@
 - [محاسبه CVR و CVI (لاوشه)](https://pptsaz.ir/tools/stats/cvr-cvi-calculator): CVR لاوشه و I-CVI و S-CVI با نتیجه‌ی هر گویه.
 - [آمار توصیفی: میانگین، میانه، انحراف معیار](https://pptsaz.ir/tools/stats/descriptive-statistics): شانزده شاخص توصیفی برای چند متغیر.
 - [همبستگی پیرسون و اسپیرمن](https://pptsaz.ir/tools/stats/correlation-calculator): r، مقدار p و شدت رابطه برای همه‌ی جفت‌ها.
-- [آزمون t مستقل و کای‌دو](https://pptsaz.ir/tools/stats/t-test-chi-square): t مستقل با لون و ولچ؛ کای‌دو با V کرامر.
+- [آزمون t، ANOVA و کای‌دو](https://pptsaz.ir/tools/stats/t-test-chi-square): سه نوع آزمون t، ANOVA و کای‌دو با متن گزارش.
 - [تبدیل مقیاس لیکرت](https://pptsaz.ir/tools/stats/likert-scale-converter): متن به عدد، تغییر طیف و نمره‌گذاری معکوس.
 - [جدول فراوانی از داده](https://pptsaz.ir/tools/stats/frequency-table): فراوانی، درصد تجمعی و طبقه‌بندی عددی.
 

@@ -47,6 +47,14 @@
       }
     });
     if (rows.length < m.rows.length) out.push({ note: PX.fa(m.rows.length - rows.length) + " سطرِ دارای خانه‌ی خالی کنار گذاشته شد." });
+    var use = $("method").value === "spearman" ? spearman : pearson, label = use === spearman ? "اسپیرمن" : "پیرسون";
+    out.push(ST.report(pairs.slice(0, 15).map(function (q) {
+      var c = use(cols[q[0]], cols[q[1]]), a = "«" + m.names[q[0]] + "»", b = "«" + m.names[q[1]] + "»";
+      if (!isFinite(c.r)) return "برای " + a + " و " + b + " ضریب همبستگی قابل محاسبه نیست.";
+      var stats = " (r = " + ST.f(c.r) + "، " + ST.pText(c.p) + "، n = " + PX.fa(c.n) + ")";
+      return c.p < 0.05 ? "بر اساس آزمون همبستگی " + label + "، بین " + a + " و " + b + " رابطه‌ی " + (c.r > 0 ? "مثبت" : "منفی") + "، " + strength(c.r) + " و معناداری وجود دارد" + stats + "."
+        : "بر اساس آزمون همبستگی " + label + "، بین " + a + " و " + b + " رابطه‌ی معناداری مشاهده نشد" + stats + ".";
+    })));
     ST.render(out);
   }
   PX.watch(["src", "method"], go, 250);
