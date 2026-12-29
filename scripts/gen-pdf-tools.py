@@ -109,7 +109,8 @@ def tool_page(t):
     gl = EXTRA_GUIDES.get(t["slug"], []) + GUIDES
     o += '<section class="card"><h2>راهنماهای مرتبط</h2><ul>' + "".join(f'<li><a href="{u}">{E(n)}</a></li>' for u, n in gl) + '</ul></section>\n'
     o += f'<section class="card"><h2>پرسش‌های متداول</h2>{faq_html(t["faq"])}</section>\n{CTA}\n</main>\n{FOOTER}\n'
-    o += f'<script src="/tools/pdf/pdf-core.js" defer></script>\n<script src="/tools/pdf/js/{t["js"]}.js" defer></script>\n<script src="/tools/tools.js" defer></script>\n</body>\n</html>\n'
+    extra = '<script src="/tools/persian/persian-docx.js" defer></script>\n' if t["slug"] == "extract-pdf-text" else ""
+    o += f'<script src="/tools/pdf/pdf-core.js" defer></script>\n{extra}<script src="/tools/pdf/js/{t["js"]}.js" defer></script>\n<script src="/tools/tools.js" defer></script>\n</body>\n</html>\n'
     return o
 
 

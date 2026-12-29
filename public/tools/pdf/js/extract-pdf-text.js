@@ -77,7 +77,17 @@
       var cp = PT.el("button", { type: "button", "class": "alt", "data-nogate": "1", text: "کپی متن" });
       cp.onclick = function () { ta.select(); try { navigator.clipboard.writeText(last); } catch (e) { document.execCommand("copy"); } PT.msg("کپی شد.", "ok"); };
       var dl = PT.el("a", { "class": "btn", href: PT.blobUrl(new Blob(["\ufeff" + last], { type: "text/plain;charset=utf-8" })), download: PT.fname(PT.base(cur.file.name), "text") + ".txt", text: "⬇ دانلود TXT" });
-      box.appendChild(ta); box.appendChild(PT.el("div", { "class": "btns" }, [dl, cp]));
+      var wd = PT.el("button", { type: "button", "data-nogate": "1", text: "⬇ دانلود Word" });
+      wd.onclick = async function () {
+        // هر خط یک بند؛ متن خام است و نشانه‌گذاری تعبیر نمی‌شود
+        var blocks = [];
+        parts.forEach(function (x, k) {
+          if (sep) blocks.push({ type: "h", level: 3, runs: [{ t: "صفحه " + PT.fa(k + 1) }] });
+          x.split("\n").forEach(function (l) { l = l.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, ""); if (l.trim()) blocks.push({ type: "p", runs: [{ t: l }] }); });
+        });
+        try { PD.save(PT.fname(PT.base(cur.file.name), "text") + ".docx", await PD.blocksDocx(blocks, "B Nazanin")); } catch (e) { PT.msg(PT.err(e), "err"); }
+      };
+      box.appendChild(ta); box.appendChild(PT.el("div", { "class": "btns" }, [wd, dl, cp]));
       if (empty) box.appendChild(PT.el("p", { "class": "muted", text: "صفحه‌های بدون متن احتمالاً عکس یا اسکن‌اند و OCR نمی‌شوند." }));
       res.appendChild(box);
     });

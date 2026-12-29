@@ -78,7 +78,7 @@
   PT.progress = function (i, n, label) {
     var p = PT.$("prog");
     if (p) { if (i == null) { p.hidden = true; } else { p.hidden = false; p.max = n || 100; p.value = i; } }
-    if (label) PT.msg(label);
+    if (label) PT.msg(label, "busy");
   };
   PT.tick = function () { if (PT.stop) { var c = new Error("cancel"); c.cancel = true; throw c; } };
   // هر پردازش با PT.run اجرا شود تا دکمه‌ها قفل شوند، خطا نشان داده شود و «لغو» کار کند
@@ -95,6 +95,7 @@
       PT.msg(PT.err(e), "err");
     }).then(function () {
       PT.working = false; PT.progress(null);
+      var me = PT.$("msg"); if (me && /\bbusy\b/.test(me.className)) PT.msg(""); // پیام پیشرفت بعد از پایان نماند
       runs.forEach(function (b) { b.disabled = !!b.dataset.prev; });
       if (c) c.hidden = true;
     });
@@ -291,6 +292,64 @@
         img.src = url;
       });
     });
+  };
+
+  /* ---------- حجم هدف، پیش‌نمایش و تاریخ ---------- */
+  PT.num = function (id, def) { var e = PT.$(id), v = e ? parseFloat(PT.en(e.value).replace("٫", ".")) : NaN; return isNaN(v) ? def : v; };
+  PT.today = function () {
+    try { return new Intl.DateTimeFormat("fa-IR-u-ca-persian", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); } catch (e) { return ""; }
+  };
+  PT.gray = function (c) {
+    var x = c.getContext("2d"), im = x.getImageData(0, 0, c.width, c.height), a = im.data;
+    for (var k = 0; k < a.length; k += 4) a[k] = a[k + 1] = a[k + 2] = (a[k] * 0.299 + a[k + 1] * 0.587 + a[k + 2] * 0.114) | 0;
+    x.putImageData(im, 0, 0);
+  };
+  PT.jpegBytes = function (c, q) {
+    return PT.canvasBlob(c, "image/jpeg", q).then(function (b) { return PT.readBuf(b); }).then(function (b) { return new Uint8Array(b); });
+  };
+  // سطح‌های کیفیت از خوب به کم‌حجم: [DPI, کیفیت JPEG]
+  PT.LEVELS = [[170, 0.75], [150, 0.65], [135, 0.55], [120, 0.5], [105, 0.45], [95, 0.4], [85, 0.35], [72, 0.3], [60, 0.28], [50, 0.25]];
+  // صفحه‌های یک سند PDF.js را عکس می‌کند و PDF تازه می‌سازد. o: {dpi, q, gray, label}
+  PT.rasterPdf = async function (js, o) {
+    var L = await PT.pdfLib(), d = await L.PDFDocument.create();
+    for (var i = 1; i <= js.numPages; i++) {
+      PT.progress(i - 1, js.numPages, (o.label || "") + "صفحه " + PT.fa(i) + " از " + PT.fa(js.numPages) + "…");
+      var r = await PT.renderPage(js, i, { scale: o.dpi / 72, maxPx: 12000000 });
+      if (o.gray) PT.gray(r.canvas);
+      var img = await d.embedJpg(await PT.jpegBytes(r.canvas, o.q)); PT.free(r.canvas);
+      d.addPage([r.w, r.h]).drawImage(img, { x: 0, y: 0, width: r.w, height: r.h });
+      PT.tick(); await new Promise(function (ok) { setTimeout(ok, 0); });
+    }
+    d.setProducer("pptsaz.ir");
+    return d.save();
+  };
+  // build(level) بایت‌های خروجی را می‌سازد؛ اولین سطحی که زیر max بایت شود برگردانده می‌شود
+  PT.fit = async function (build, max) {
+    // جست‌وجوی دودویی: باکیفیت‌ترین سطحی که زیر سقف بماند
+    var lo = 0, hi = PT.LEVELS.length - 1, best = null, small = null, i = 2;
+    while (lo <= hi) {
+      var out = await build(PT.LEVELS[i], i);
+      if (!small || out.length < small.bytes.length) small = { bytes: out, level: i, ok: false };
+      if (out.length <= max) { best = { bytes: out, level: i, ok: true }; hi = i - 1; } else lo = i + 1;
+      i = (lo + hi) >> 1;
+    }
+    return best || small;
+  };
+  // پیش‌نمایش یک صفحه از فایل ساخته‌شده داخل عنصر box
+  PT.preview = async function (bytes, no, box) {
+    var js = await PT.openJs(bytes.buffer ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) : bytes);
+    try {
+      var r = await PT.renderPage(js, no, { width: 640, maxPx: 2000000 });
+      r.canvas.style.cssText = "max-width:100%;height:auto;display:block;margin:10px auto;box-shadow:0 1px 8px rgba(15,27,51,.3)";
+      box.textContent = ""; box.appendChild(r.canvas);
+    } finally { js.destroy(); }
+  };
+  // صفحه‌ای تازه A4 که عکس در آن جا می‌گیرد (برای پذیرفتن عکس کنار PDF)
+  PT.addImagePage = async function (doc, file, margin) {
+    var ib = await PT.imageBytes(file), img = ib.kind === "png" ? await doc.embedPng(ib.bytes) : await doc.embedJpg(ib.bytes);
+    var land = img.width > img.height, W = land ? 841.89 : 595.28, H = land ? 595.28 : 841.89, m = margin == null ? 20 : margin;
+    var k = Math.min((W - 2 * m) / img.width, (H - 2 * m) / img.height), w = img.width * k, h = img.height * k;
+    doc.addPage([W, H]).drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
   };
 
   document.addEventListener("DOMContentLoaded", function () {

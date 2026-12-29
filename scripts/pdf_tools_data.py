@@ -30,15 +30,18 @@ tool(
     quick="برای ادغام PDF، فایل‌ها را انتخاب کن، با دکمه‌های ↑ و ↓ ترتیبشان را درست کن و «ادغام» را بزن. صفحه‌ها همان‌طور که هستند (با فونت فارسی و تصویرها) در یک فایل جدید کنار هم می‌نشینند.",
     short_desc="چند فایل PDF را به ترتیب دلخواه در یک فایل ادغام کن.",
     audience="مناسب: ادغام فصل‌های پایان‌نامه، مدارک ثبت‌نام و اسکن‌های جداگانه",
-    maker=f'''{PDF_DROP(True)}
+    maker=f'''{DROP(("📄", "PDF و عکس‌ها را اینجا رها کن یا انتخاب کن", "انتخاب فایل‌ها"), True, "application/pdf,.pdf,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp")}
 <ul class="flist" id="list" aria-label="فهرست فایل‌ها"></ul>
 <p class="muted" id="info" aria-live="polite"></p>
-<div class="opts"><div><label for="outname">نام فایل خروجی</label><input id="outname" value="merged" maxlength="80" autocomplete="off"></div></div>
+<div class="opts"><div><label for="mode">نوع ادغام</label><select id="mode"><option value="normal">پشت‌سرهم</option><option value="duplex">اسکن دورو با اسکنر یک‌رو (روها + پشت‌ها)</option></select></div>
+<div><label for="outname">نام فایل خروجی</label><input id="outname" value="merged" maxlength="80" autocomplete="off"></div></div>
+<div id="dbox" hidden><label class="chk"><input type="checkbox" id="revback" checked> <span>پشت‌ها از آخر به اول اسکن شده‌اند (دسته را برگردانده‌ام)</span></label></div>
+<div id="obox"><label class="chk"><input type="checkbox" id="oddstart"> <span>هر فایل از روی برگه‌ی تازه شروع شود (برای چاپ دورو)</span></label></div>
 <div class="btns"><button id="run" data-run disabled>🧩 ادغام فایل‌ها</button><button class="alt" id="clear" type="button">پاک کردن فهرست</button>{CANCEL}</div>
 {FOOT}''',
     steps=["فایل‌های PDF را با دکمه‌ی انتخاب یا با کشیدن و رها کردن اضافه کن؛ هر چند فایل که می‌خواهی.", "با ↑ و ↓ ترتیب فایل‌ها را همان‌طور که می‌خواهی در خروجی بیایند بچین.", "«ادغام فایل‌ها» را بزن و فایل PDF یکپارچه را دانلود کن."],
     sections=[
-        ("این ابزار به چه کاری می‌آید؟", """<ul><li>چسباندن فصل‌های جداگانه‌ی پایان‌نامه، گزارش یا مقاله به یک فایل برای ارسال به استاد</li><li>جمع‌کردن مدارک ثبت‌نام، اسکن شناسنامه و کارت ملی در یک PDF برای بارگذاری در سامانه‌ها</li><li>ترکیب خروجی PDF چند برنامه (ورد، پاورپوینت، اکسل) در یک فایل</li><li>اضافه‌کردن جلد یا ضمیمه به ابتدا یا انتهای یک PDF موجود</li></ul>"""),
+        ("این ابزار به چه کاری می‌آید؟", """<ul><li>گذاشتن عکس مدارک (JPG، PNG) کنار PDFها در یک فایل</li><li>مرتب‌کردن اسکن دورو وقتی اسکنر فقط یک طرف برگه را می‌خواند: اول همه‌ی روها، بعد همه‌ی پشت‌ها</li><li>چسباندن فصل‌های جداگانه‌ی پایان‌نامه، گزارش یا مقاله به یک فایل برای ارسال به استاد</li><li>جمع‌کردن مدارک ثبت‌نام، اسکن شناسنامه و کارت ملی در یک PDF برای بارگذاری در سامانه‌ها</li><li>ترکیب خروجی PDF چند برنامه (ورد، پاورپوینت، اکسل) در یک فایل</li><li>اضافه‌کردن جلد یا ضمیمه به ابتدا یا انتهای یک PDF موجود</li></ul>"""),
         ("نکته‌ها و محدودیت‌ها", """<ul><li>فایل رمزدار را نمی‌شود ادغام کرد؛ ابتدا رمزش را بردار.</li><li>فهرست و بوکمارک‌های فایل‌های اصلی به فایل ادغام‌شده منتقل نمی‌شود؛ صفحه‌ها و لینک‌های داخل صفحه می‌مانند.</li><li>امضای دیجیتال بعد از ادغام معتبر نمی‌ماند چون فایل تازه ساخته می‌شود.</li><li>فرم‌های پرشدنی ممکن است در فایل ادغام‌شده قابل‌ویرایش نباشند.</li><li>حداکثر حجم هر فایل ۱۵۰ مگابایت است؛ در گوشی‌های کم‌حافظه فایل‌های سنگین ممکن است کند شود.</li></ul>"""),
     ],
     faq=[
@@ -65,7 +68,8 @@ tool(
     audience="مناسب: جداکردن فصل‌ها، فاکتورها و برگه‌های یک اسکن چندصفحه‌ای",
     maker=f'''{PDF_DROP()}{FNAME}
 <div id="opts" hidden>
-<div class="opts"><div><label for="mode">روش جدا کردن</label><select id="mode"><option value="each">هر صفحه یک فایل</option><option value="every">هر N صفحه یک فایل</option><option value="ranges">بازه‌های دلخواه</option></select></div>
+<div class="opts"><div><label for="mode">روش جدا کردن</label><select id="mode"><option value="each">هر صفحه یک فایل</option><option value="every">هر N صفحه یک فایل</option><option value="ranges">بازه‌های دلخواه</option><option value="size">بر اساس سقف حجم هر فایل (برای سامانه‌ها)</option></select></div>
+<div id="sbox"><label for="max">حداکثر حجم هر فایل (مگابایت)</label><input id="max" inputmode="decimal" value="2" autocomplete="off"></div>
 <div id="nbox"><label for="n">تعداد صفحه در هر فایل</label><input id="n" inputmode="numeric" value="2" autocomplete="off"></div>
 <div id="rbox"><label for="ranges">بازه‌ها (با ویرگول)</label><input id="ranges" dir="ltr" placeholder="1-3, 4-6, 7-" autocomplete="off"></div></div>
 <p class="muted">هر بازه یک فایل جدا می‌شود؛ «7-» یعنی از صفحه‌ی ۷ تا آخر.</p></div>
@@ -73,7 +77,7 @@ tool(
 {FOOT}''',
     steps=["فایل PDF را انتخاب کن؛ تعداد صفحه‌ها نشان داده می‌شود.", "روش را انتخاب کن: هر صفحه، هر N صفحه یا بازه‌های دلخواه مثل 1-3, 4-6.", "«جدا کن» را بزن و ZIP فایل‌های جداشده را دانلود کن."],
     sections=[
-        ("روش‌های جدا کردن", """<div class="tablewrap"><table><thead><tr><th>روش</th><th>نتیجه</th><th>مثال</th></tr></thead><tbody><tr><td>هر صفحه یک فایل</td><td>به‌تعداد صفحه‌ها فایل می‌گیری</td><td>اسکن چندبرگی که هر برگ سند جدایی است</td></tr><tr><td>هر N صفحه</td><td>فایل‌های هم‌اندازه</td><td>N=۱۰ ← بخش‌های ۱۰ صفحه‌ای</td></tr><tr><td>بازه‌های دلخواه</td><td>هر بازه یک فایل</td><td>1-3, 4-9, 10- ← سه فصل</td></tr></tbody></table></div>"""),
+        ("روش‌های جدا کردن", """<div class="tablewrap"><table><thead><tr><th>روش</th><th>نتیجه</th><th>مثال</th></tr></thead><tbody><tr><td>هر صفحه یک فایل</td><td>به‌تعداد صفحه‌ها فایل می‌گیری</td><td>اسکن چندبرگی که هر برگ سند جدایی است</td></tr><tr><td>هر N صفحه</td><td>فایل‌های هم‌اندازه</td><td>N=۱۰ ← بخش‌های ۱۰ صفحه‌ای</td></tr><tr><td>بر اساس حجم</td><td>تکه‌های پشت‌سرهم که هیچ‌کدام از سقف بزرگ‌تر نیست</td><td>سامانه فقط فایل تا ۲ مگابایت می‌پذیرد</td></tr><tr><td>بازه‌های دلخواه</td><td>هر بازه یک فایل</td><td>1-3, 4-9, 10- ← سه فصل</td></tr></tbody></table></div>"""),
         ("نکته‌ها و محدودیت‌ها", """<ul><li>فایل رمزدار را نمی‌شود جدا کرد؛ ابتدا رمز را بردار.</li><li>اگر فقط یک بازه بنویسی خروجی یک PDF ساده است، نه ZIP.</li><li>برای نگه‌داشتن فقط چند صفحه در یک فایل از ابزار <a href="/tools/pdf/extract-pdf-pages">استخراج صفحه</a> استفاده کن.</li><li>بوکمارک و فهرست فایل اصلی در فایل‌های جداشده نمی‌آید.</li></ul>"""),
     ],
     faq=[
@@ -102,13 +106,14 @@ tool(
 <div id="opts" hidden>
 <div class="opts"><div><label for="mode">کار</label><select id="mode"><option value="extract">نگه‌داشتن فقط این صفحه‌ها</option><option value="delete">حذف این صفحه‌ها</option><option value="odd">فقط صفحه‌های فرد (۱، ۳، ۵…)</option><option value="even">فقط صفحه‌های زوج (۲، ۴، ۶…)</option></select></div>
 <div id="rbox"><label for="ranges">صفحه‌ها</label><input id="ranges" dir="ltr" placeholder="2-5, 9, 12-" autocomplete="off"></div></div>
-<p class="muted">ترتیبی که می‌نویسی حفظ می‌شود؛ مثلاً «5, 1-3» ابتدا صفحه‌ی ۵ و بعد ۱ تا ۳ را می‌آورد.</p></div>
+<p class="muted">روی تصویر صفحه‌ها بزن تا انتخاب شوند، یا شماره‌شان را بنویس. ترتیبی که می‌نویسی حفظ می‌شود؛ مثلاً «5, 1-3» ابتدا صفحه‌ی ۵ و بعد ۱ تا ۳ را می‌آورد.</p>
+<div class="pgrid" id="grid" aria-label="انتخاب صفحه از روی تصویر"></div></div>
 <div class="btns"><button id="run" data-run disabled>📑 اعمال و ساخت فایل</button>{CANCEL}</div>
 {FOOT}''',
     steps=["فایل PDF را انتخاب کن.", "«نگه‌داشتن» یا «حذف» را انتخاب کن و شماره‌ی صفحه‌ها را مثل 2-5, 9 بنویس.", "«اعمال» را بزن و فایل جدید را دانلود کن."],
     sections=[
         ("کاربردها", """<ul><li>برداشتن چند صفحه‌ی مورد نیاز از یک کتاب یا جزوه‌ی بزرگ</li><li>حذف صفحه‌ی جلد، صفحه‌ی خالی یا ضمیمه‌ی اضافه پیش از ارسال</li><li>جدا کردن صفحه‌های فرد و زوج برای چاپ دورو</li><li>تغییر ترتیب چند صفحه با نوشتن شماره‌ها به ترتیب دلخواه</li></ul>"""),
-        ("نکته‌ها و محدودیت‌ها", """<ul><li>فایل رمزدار را نمی‌شود پردازش کرد.</li><li>اگر همه‌ی صفحه‌ها را حذف کنی خروجی نمی‌ماند و ابزار هشدار می‌دهد.</li><li>برای دیدن تصویر صفحه‌ها پیش از حذف از ابزار <a href="/tools/pdf/rotate-sort-pdf-pages">چرخاندن و مرتب‌سازی صفحه</a> استفاده کن؛ آن‌جا پیش‌نمایش داری.</li></ul>"""),
+        ("نکته‌ها و محدودیت‌ها", """<ul><li>فایل رمزدار را نمی‌شود پردازش کرد.</li><li>اگر همه‌ی صفحه‌ها را حذف کنی خروجی نمی‌ماند و ابزار هشدار می‌دهد.</li><li>تصویر ۴۰۰ صفحه‌ی اول برای انتخاب نشان داده می‌شود؛ صفحه‌های بعدی را با شماره بنویس. برای چرخاندن صفحه‌ها از ابزار <a href="/tools/pdf/rotate-sort-pdf-pages">چرخاندن و مرتب‌سازی صفحه</a> استفاده کن.</li></ul>"""),
     ],
     faq=[
         ("چطور چند صفحه از PDF را جدا کنم؟", "ابزار را باز کن، فایل را بده، «نگه‌داشتن فقط این صفحه‌ها» را انتخاب کن و بازه را بنویس؛ فایل تازه فقط همان صفحه‌ها را دارد."),
@@ -135,13 +140,14 @@ tool(
     maker=f'''{PDF_DROP()}{FNAME}
 <div id="opts" hidden>
 <div class="btns"><button type="button" class="alt" id="rl">↺ همه به چپ</button><button type="button" class="alt" id="rr">↻ همه به راست</button><button type="button" class="alt" id="rev">⇅ معکوس‌کردن ترتیب</button><button type="button" class="alt" id="reset">بازگردانی همه</button></div>
+<div class="opts"><div><label for="addfile">صفحه‌ی جاافتاده دارد؟ از PDF یا عکس دیگر اضافه کن</label><input id="addfile" type="file" accept="application/pdf,.pdf,image/jpeg,image/png,.jpg,.jpeg,.png"></div></div>
 <p class="muted" id="info" aria-live="polite"></p>
 <div class="pgrid" id="grid" aria-label="صفحه‌های فایل"></div></div>
 <div class="btns"><button id="run" data-run disabled>🔄 ساخت فایل</button>{CANCEL}</div>
 {FOOT}''',
     steps=["فایل PDF را انتخاب کن؛ پیش‌نمایش صفحه‌ها می‌آید.", "با دکمه‌های زیر هر صفحه آن را بچرخان، یک جا جلو یا عقب ببر یا حذفش کن.", "«ساخت فایل» را بزن و PDF مرتب‌شده را دانلود کن."],
     sections=[
-        ("کارهایی که می‌شود کرد", """<ul><li>چرخاندن یک صفحه یا همه‌ی صفحه‌ها به چپ و راست (۹۰ درجه‌ای)</li><li>جابه‌جا کردن صفحه‌ها با دکمه‌های جلو و عقب، یا معکوس کردن کل فایل</li><li>حذف صفحه‌های اضافه و بازگرداندن آن‌ها پیش از ساخت فایل</li><li>پیش‌نمایش هر صفحه برای اطمینان قبل از ذخیره</li></ul>"""),
+        ("کارهایی که می‌شود کرد", """<ul><li>چرخاندن یک صفحه یا همه‌ی صفحه‌ها به چپ و راست (۹۰ درجه‌ای)</li><li>جابه‌جا کردن صفحه‌ها با دکمه‌های جلو و عقب، یا معکوس کردن کل فایل</li><li>حذف صفحه‌های اضافه و بازگرداندن آن‌ها پیش از ساخت فایل</li><li>پیش‌نمایش هر صفحه برای اطمینان قبل از ذخیره</li><li>افزودن صفحه‌ی جاافتاده از PDF یا عکس دیگر و کشیدن آن به جای درست (کشیدن با ماوس؛ در گوشی با دکمه‌ها)</li></ul>"""),
         ("نکته‌ها و محدودیت‌ها", """<ul><li>پیش‌نمایش‌ها کوچک‌اند و فقط برای تشخیص جهت و ترتیب‌اند؛ فایل نهایی کیفیت اصلی را دارد.</li><li>چرخش با ویژگی چرخش خود PDF اعمال می‌شود و محتوا بازنویسی نمی‌شود، پس حجم تقریباً ثابت می‌ماند.</li><li>فایل‌های بسیار بزرگ روی گوشی پیش‌نمایش را کندتر می‌سازند؛ پیش‌نمایش فقط برای صفحه‌های نزدیک دید ساخته می‌شود.</li><li>فایل رمزدار پشتیبانی نمی‌شود.</li></ul>"""),
     ],
     faq=[
@@ -169,13 +175,17 @@ tool(
     maker=f'''{DROP(("🖼️", "عکس‌ها را اینجا رها کن یا انتخاب کن", "انتخاب عکس‌ها"), True, "image/*,.jpg,.jpeg,.png,.webp,.gif,.bmp")}
 <ul class="flist" id="list" aria-label="فهرست عکس‌ها"></ul>
 <p class="muted" id="info" aria-live="polite"></p>
-<div class="opts"><div><label for="size">اندازه‌ی صفحه</label><select id="size"><option value="a4">A4</option><option value="letter">Letter</option><option value="fit">هم‌اندازه‌ی عکس</option></select></div>
+<div class="opts"><div><label for="per">چیدمان</label><select id="per"><option value="1">هر عکس یک برگه</option><option value="2">دو عکس در هر برگه A4</option><option value="4">چهار عکس در هر برگه A4</option><option value="card">کارت ملی و مدارک: رو و پشت در اندازه‌ی واقعی</option></select></div>
+<div><label for="effect">بهبود عکس</label><select id="effect"><option value="">بدون تغییر</option><option value="clean">برگه و دست‌نویس: زمینه‌ی سفید، حذف سایه</option><option value="gray">سیاه‌وسفید</option></select></div>
+<div><label for="target">حداکثر حجم فایل (کیلوبایت، اختیاری)</label><input id="target" inputmode="numeric" placeholder="مثلاً 500" autocomplete="off"></div></div>
+<div class="opts" id="sbox"><div><label for="size">اندازه‌ی صفحه</label><select id="size"><option value="a4">A4</option><option value="letter">Letter</option><option value="fit">هم‌اندازه‌ی عکس</option></select></div>
 <div><label for="ori">جهت صفحه</label><select id="ori"><option value="auto">خودکار (بر اساس عکس)</option><option value="port">عمودی</option><option value="land">افقی</option></select></div>
-<div><label for="margin">حاشیه</label><select id="margin"><option value="0">بدون حاشیه</option><option value="20" selected>کم</option><option value="40">متوسط</option></select></div>
+</div>
+<div class="opts"><div id="mbox"><label for="margin">حاشیه</label><select id="margin"><option value="0">بدون حاشیه</option><option value="20" selected>کم</option><option value="40">متوسط</option></select></div>
 <div><label for="outname">نام فایل خروجی</label><input id="outname" value="images" maxlength="80" autocomplete="off"></div></div>
 <div class="btns"><button id="run" data-run disabled>🖼️ ساخت PDF</button><button class="alt" id="clear" type="button">پاک کردن فهرست</button>{CANCEL}</div>
 {FOOT}''',
-    steps=["عکس‌ها را انتخاب کن یا بکش و رها کن؛ هر چند تا که می‌خواهی.", "ترتیب را با ↑ و ↓ بچین و اندازه‌ی صفحه، جهت و حاشیه را انتخاب کن.", "«ساخت PDF» را بزن و فایل را دانلود کن."],
+    steps=["عکس‌ها را انتخاب کن یا بکش و رها کن؛ هر چند تا که می‌خواهی.", "ترتیب را با ↑ و ↓ بچین، عکس کج را با ↻ بچرخان و چیدمان، بهبود عکس یا سقف حجم را در صورت نیاز انتخاب کن.", "«ساخت PDF» را بزن و فایل را دانلود کن."],
     sections=[
         ("اندازه‌ی صفحه چه فرقی می‌کند؟", """<div class="tablewrap"><table><thead><tr><th>گزینه</th><th>نتیجه</th><th>مناسب</th></tr></thead><tbody><tr><td>A4</td><td>عکس وسط صفحه‌ی استاندارد می‌نشیند</td><td>چاپ و ارسال به سامانه‌ها</td></tr><tr><td>Letter</td><td>اندازه‌ی نامه‌ی آمریکایی</td><td>مراجع خارجی</td></tr><tr><td>هم‌اندازه‌ی عکس</td><td>صفحه دقیقاً به نسبت عکس می‌شود</td><td>اسکن و عکس بدون حاشیه‌ی سفید</td></tr></tbody></table></div>"""),
         ("نکته‌ها و محدودیت‌ها", """<ul><li>JPG و PNG بدون فشرده‌سازی دوباره درج می‌شوند، پس کیفیت و حجم عکس حفظ می‌شود؛ حجم PDF تقریباً مجموع حجم عکس‌هاست.</li><li>عکس‌های گوشی که با چرخش EXIF ذخیره شده‌اند صاف نشان داده می‌شوند.</li><li>WebP، GIF و BMP پیش از درج به JPG تبدیل می‌شوند و شفافیتشان به پس‌زمینه‌ی سفید می‌رود؛ از GIF متحرک فقط فریم اول می‌آید.</li><li>متن داخل عکس قابل‌انتخاب نیست؛ برای استخراج متن از عکس به OCR نیاز داری.</li><li>برای حجم کمتر، پس از ساخت از ابزار <a href="/tools/pdf/compress-scanned-pdf">کم‌حجم کردن PDF تصویری</a> کمک بگیر.</li></ul>"""),
@@ -184,7 +194,8 @@ tool(
         ("چطور عکس را به PDF تبدیل کنم؟", "عکس‌ها را در ابزار انتخاب کن، ترتیب را بچین و «ساخت PDF» را بزن؛ هر عکس یک صفحه‌ی PDF می‌شود."),
         ("کدام فرمت‌های عکس پشتیبانی می‌شود؟", "JPG، PNG، WebP، GIF و BMP. JPG و PNG بدون تغییر درج می‌شوند و بقیه با بوم مرورگر آماده می‌شوند."),
         ("کیفیت عکس کم می‌شود؟", "برای JPG و PNG نه؛ عکس همان‌طور که هست درون PDF می‌نشیند. فقط WebP، GIF، BMP و عکس‌هایی که چرخش EXIF دارند دوباره به JPG (با کیفیت ۹۲٪) کدگذاری می‌شوند."),
-        ("می‌شود چند عکس را در یک صفحه گذاشت؟", "نه؛ هر عکس یک صفحه می‌شود. اگر چند عکس در یک صفحه لازم داری، پیش‌تر در برنامه‌ی دیگری کنار هم بگذار."),
+        ("می‌شود چند عکس را در یک صفحه گذاشت؟", "بله؛ در «چیدمان» دو یا چهار عکس در هر برگه A4 را انتخاب کن. برای کارت ملی، عکس رو و پشت کارت (بریده‌شده تا لبه‌ی کارت) را بده و «رو و پشت در اندازه‌ی واقعی» را بزن."),
+        ("سامانه فایل بزرگ قبول نمی‌کند؛ چه کنم؟", "در «حداکثر حجم فایل» سقف را به کیلوبایت بنویس؛ عکس‌ها تا رسیدن به آن حجم کوچک می‌شوند. پیش‌نمایش را ببین که نوشته‌ها خوانا باشند."),
         ("عکس‌هایم آپلود می‌شوند؟", "نه؛ تبدیل در مرورگر خودت انجام می‌شود و عکس‌ها از دستگاهت بیرون نمی‌روند."),
     ],
     related=["compress-scanned-pdf", "merge-pdf", "pdf-to-image", "add-pdf-page-numbers"],

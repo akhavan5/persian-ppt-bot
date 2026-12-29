@@ -75,6 +75,7 @@ button:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
 .fitem .num{display:grid;place-items:center;flex:0 0 28px;height:28px;border-radius:50%;background:var(--soft);color:var(--primary);font-weight:700;font-size:.85rem}
 .fitem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .fitem img{width:48px;height:48px;object-fit:cover;border-radius:8px;flex:0 0 48px}
+@media(max-width:420px){.fitem{gap:5px;padding:8px}}
 .fitem .muted{white-space:nowrap;font-size:.82rem}
 button.mini{padding:2px 10px;border-radius:8px;font-size:.85rem;box-shadow:none;min-width:32px}
 .opts{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-top:6px}

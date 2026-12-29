@@ -165,8 +165,9 @@
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:numbering xmlns:w="' + W + '">' + abs(0, "bullet") + abs(1, "decimal") + '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>' +
       lists.map(function (l) { return '<w:num w:numId="' + l.id + '"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="' + l.start + '"/></w:lvlOverride></w:num>'; }).join("") + "</w:numbering>";
   }
-  PD.markdownDocx = async function (md, font) {
-    var Z = await PT.zip(), z = new Z(), doc = PD.documentXml(PD.blocks(md), font), o = { createFolders: false };
+  PD.markdownDocx = function (md, font) { return PD.blocksDocx(PD.blocks(md), font); };
+  PD.blocksDocx = async function (blocks, font) {
+    var Z = await PT.zip(), z = new Z(), doc = PD.documentXml(blocks, font), o = { createFolders: false };
     var T = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
     var R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
     var rels = function (list) { return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + list.map(function (x, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="' + R + x[0] + '" Target="' + x[1] + '"/>'; }).join("") + "</Relationships>"; };
