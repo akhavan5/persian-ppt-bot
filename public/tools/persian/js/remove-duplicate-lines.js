@@ -29,17 +29,35 @@
     var dupKinds = ent.filter(function (e) { return e.n > 1; }).length;
     return { text: out.join("\n"), total: total, unique: ent.length, removed: total - ent.length, dupKinds: dupKinds, emptyN: emptyN, shown: out.length };
   }
-  PX.logic.dedupe = { run: run };
+  // دو فهرست: مشترک، فقط در اولی، فقط در دومی
+  function compare(a, b, o) {
+    var set = function (text) {
+      var map = new Map();
+      PX.lines(text).forEach(function (l) { if (!l.trim()) return; var k = keyOf(l.trim(), o); if (!map.has(k)) map.set(k, l.trim()); });
+      return map;
+    };
+    var A = set(a), B = set(b), both = [], onlyA = [], onlyB = [];
+    A.forEach(function (v, k) { (B.has(k) ? both : onlyA).push(v); });
+    B.forEach(function (v, k) { if (!A.has(k)) onlyB.push(v); });
+    return { both: both, onlyA: onlyA, onlyB: onlyB };
+  }
+  PX.logic.dedupe = { run: run, compare: compare };
 
   if (typeof document === "undefined" || !PX.$("src")) return;
   var $ = PX.$;
   function go() {
     var o = { ic: $("ic").checked, trim: $("tr").checked, empty: $("ev").checked, nf: $("nf").checked, keep: $("keep").value, mode: $("mode").value };
+    var cmp = /^(both|onlyA|onlyB)$/.test(o.mode);
+    $("secondbox").hidden = !cmp;
+    if (cmp) {
+      var x = compare($("src").value, $("second").value, o); $("dst").value = x[o.mode].join("\n"); PX.msg("");
+      return PX.stats("stat", [["مشترک", PX.fa(x.both.length)], ["فقط در فهرست اول", PX.fa(x.onlyA.length)], ["فقط در فهرست دوم", PX.fa(x.onlyB.length)]]);
+    }
     var r = run($("src").value, o); $("dst").value = r.text; PX.msg("");
     PX.stats("stat", [["سطر ورودی", PX.fa(r.total)], ["سطر یکتا", PX.fa(r.unique)], ["سطر تکراری حذف‌شده", PX.fa(r.removed)], ["سطر دارای تکرار", PX.fa(r.dupKinds)], ["سطر خروجی", PX.fa(r.shown)]]);
     if ($("src").value && !r.removed && o.mode === "dedupe") PX.msg("سطر تکراری پیدا نشد.", "ok");
   }
-  PX.watch(["src", "ic", "tr", "ev", "nf", "keep", "mode"], go, 120);
-  PX.std({ file: "unique-lines.txt", sample: "سیب\nموز\nسیب\nپرتقال\nموز\nسیب\n\nکیوی\nكیوی", clear: function () { $("dst").value = ""; } });
+  PX.watch(["src", "second", "ic", "tr", "ev", "nf", "keep", "mode"], go, 120);
+  PX.std({ file: "unique-lines.txt", sample: "سیب\nموز\nسیب\nپرتقال\nموز\nسیب\n\nکیوی\nكیوی", clear: function () { $("dst").value = ""; $("second").value = ""; } });
   go();
 })();

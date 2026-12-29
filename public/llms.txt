@@ -197,7 +197,7 @@
 
 ## ابزارهای متن فارسی (رایگان و بدون نیاز به ثبت‌نام؛ نتیجه‌ی آنی در مرورگر)
 - [ابزارهای متن فارسی آنلاین رایگان](https://pptsaz.ir/tools/persian): فهرست هشت ابزار تاریخ، عدد، شمارش و ویرایش متن
-- [تبدیل تاریخ شمسی و میلادی](https://pptsaz.ir/tools/persian/shamsi-miladi-date-converter): تاریخ شمسی و میلادی را به هم تبدیل کن؛ با روز هفته، سال کبیسه و فاصله تا امروز.
+- [تبدیل تاریخ شمسی و میلادی](https://pptsaz.ir/tools/persian/shamsi-miladi-date-converter): تبدیل تکی و گروهی تاریخ؛ فاصله‌ی دو تاریخ و محاسبه‌ی مهلت.
 - [تبدیل عدد به حروف فارسی](https://pptsaz.ir/tools/persian/number-to-persian-words): عدد و مبلغ را به حروف فارسی بنویس؛ با تومان، ریال، اعشار، ترتیبی و چند عدد همزمان.
 - [شمارنده‌ی کلمه و نویسه‌ی فارسی](https://pptsaz.ir/tools/persian/word-character-counter): کلمه، کاراکتر، جمله و پاراگراف متن فارسی را بشمار و سقف پیامک و توییت را ببین.
 - [یافتن و جایگزینی متن (Find and Replace)](https://pptsaz.ir/tools/persian/find-and-replace-text): یافتن و جایگزینی در متن فارسی؛ با یکسان‌سازی ی/ک، regex و چند جایگزینی همزمان.

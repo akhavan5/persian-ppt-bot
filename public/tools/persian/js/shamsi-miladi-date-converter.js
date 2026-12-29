@@ -84,7 +84,30 @@
   }
   function fmtJ(j, fa) { var s = j.jy + "/" + PX.pad2(j.jm) + "/" + PX.pad2(j.jd); return fa ? PX.fa(s) : s; }
   function fmtG(g) { return g.gy + "-" + PX.pad2(g.gm) + "-" + PX.pad2(g.gd); }
-  PX.logic.date = { j2g: function (y, m, d) { var g = d2g(j2d(y, m, d)); return [g.gy, g.gm, g.gd]; }, g2j: function (y, m, d) { var j = d2j(g2d(y, m, d)); return [j.jy, j.jm, j.jd]; }, isLeapJ: isLeapJ, parse: parse, convert: convert, jLen: jLen };
+  // تبدیل گروهی: هر سطر یک تاریخ؛ خروجی هم‌ردیف ورودی تا در Excel کنار هم بنشیند
+  function batch(text, mode) {
+    var bad = 0, out = PX.lines(text).map(function (l) {
+      if (!l.trim()) return "";
+      var p = parse(l.trim(), mode);
+      if (p.error) { bad++; return "⚠ نامعتبر"; }
+      var c = convert(p);
+      return p.type === "j" ? fmtG(c.g) : fmtJ(c.j, true);
+    });
+    while (out.length && !out[out.length - 1]) out.pop();
+    return { text: out.join("\n"), n: out.filter(Boolean).length - bad, bad: bad };
+  }
+  // فاصله‌ی دو تاریخ: روز، سال و ماه و روز شمسی، و شمار روزهای غیر جمعه و غیر پنجشنبه‌وجمعه
+  function between(a, b) {
+    var x = a.num <= b.num ? a : b, y = x === a ? b : a, days = y.num - x.num;
+    var months = (y.j.jy - x.j.jy) * 12 + y.j.jm - x.j.jm;
+    function anchor(n) { var t = x.j.jm - 1 + n, jy = x.j.jy + Math.floor(t / 12), jm = (t % 12) + 1; return convert({ type: "j", y: jy, m: jm, d: Math.min(x.j.jd, jLen(jy, jm)) }).num; }
+    if (months && anchor(months) > y.num) months--;
+    var noFri = 0, noThuFri = 0;
+    for (var i = 1; i <= days; i++) { var wd = (x.wd + i) % 7; if (wd !== 5) { noFri++; if (wd !== 4) noThuFri++; } }
+    return { days: days, years: Math.floor(months / 12), months: months % 12, rest: y.num - anchor(months), noFri: noFri, noThuFri: noThuFri, backwards: a.num > b.num };
+  }
+  function addDays(c, n) { var g = new Date((c.num + n) * 864e5 + 432e5); return convert({ type: "g", y: g.getUTCFullYear(), m: g.getUTCMonth() + 1, d: g.getUTCDate() }); }
+  PX.logic.date = { j2g: function (y, m, d) { var g = d2g(j2d(y, m, d)); return [g.gy, g.gm, g.gd]; }, g2j: function (y, m, d) { var j = d2j(g2d(y, m, d)); return [j.jy, j.jm, j.jd]; }, isLeapJ: isLeapJ, parse: parse, convert: convert, jLen: jLen, batch: batch, between: between, addDays: addDays };
 
   if (typeof document === "undefined" || !PX.$("dt")) return;
   var $ = PX.$, last = null;
@@ -116,6 +139,33 @@
     render();
   }
   PX.watch(["dt", "mode"], render, 80);
+  function runBatch() {
+    var r = batch($("list").value, $("mode").value); $("listout").value = r.text;
+    PX.msg(r.bad ? PX.fa(r.bad) + " سطر تاریخ معتبر نبود." : "", r.bad ? "err" : "");
+  }
+  PX.watch(["list", "mode"], runBatch, 150);
+  $("listcp").onclick = function () { $("listout").value ? PX.copy($("listout").value) : PX.msg("اول فهرست تاریخ‌ها را بچسبان.", "err"); };
+  function read(id) { var t = $(id).value.trim(); if (!t) return null; var p = parse(t, "auto"); return p.error ? p : convert(p); }
+  var both = function (c) { return WDF[c.wd] + " " + PX.fa(fmtJ(c.j)) + " (" + fmtG(c.g) + ")"; };
+  function calc() {
+    var box = $("diff"); box.textContent = "";
+    var a = read("from"), b = read("to"), n = PX.en($("add").value).trim().replace("−", "-"), lines = [];
+    if (!a) return;
+    if (a.error) return box.appendChild(PX.el("p", { "class": "msg err", text: a.error }));
+    if (b && b.error) return box.appendChild(PX.el("p", { "class": "msg err", text: b.error }));
+    if (b) {
+      var d = between(a, b);
+      var parts = [[d.years, "سال"], [d.months, "ماه"], [d.rest, "روز"]].filter(function (p) { return p[0]; }).map(function (p) { return PX.fa(p[0]) + " " + p[1]; }).join(" و ") || "صفر روز";
+      lines.push("فاصله: " + PX.fa(d.days) + " روز (" + parts + ")" + (d.backwards ? " — تاریخ دوم قبل از اولی است" : ""));
+      lines.push("بدون جمعه‌ها: " + PX.fa(d.noFri) + " روز · بدون پنجشنبه و جمعه: " + PX.fa(d.noThuFri) + " روز (تعطیلات رسمی کم نشده)");
+    }
+    if (n) {
+      if (!/^-?\d{1,5}$/.test(n)) return box.appendChild(PX.el("p", { "class": "msg err", text: "تعداد روز باید عدد صحیح باشد." }));
+      try { var r = addDays(a, +n); lines.push(PX.fa(Math.abs(+n)) + " روز " + (+n < 0 ? "قبل از " : "بعد از ") + "تاریخ اول: " + both(r)); } catch (e) { return box.appendChild(PX.el("p", { "class": "msg err", text: "نتیجه خارج از بازه‌ی تقویم است." })); }
+    }
+    lines.forEach(function (t) { box.appendChild(PX.el("p", { text: t })); });
+  }
+  PX.watch(["from", "to", "add"], calc, 120);
   $("today").onclick = fillToday;
   $("swap").onclick = function () {
     if (!last) return PX.msg("ابتدا یک تاریخ معتبر بنویس.", "err");

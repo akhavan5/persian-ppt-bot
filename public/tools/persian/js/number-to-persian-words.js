@@ -71,15 +71,27 @@
     var i = PX.sep(p.int.replace(/^0+(?=\d)/, "")), s = (p.neg ? "-" : "") + i + (p.frac ? "." + p.frac : "");
     return { en: s, fa: PX.fa(s).replace(/,/g, "٬").replace(/\./, "٫"), digits: p.int.replace(/^0+(?=\d)/, "").length };
   }
-  PX.logic.n2w = { toWords: toWords, parse: parse, intWords: intWords, pretty: pretty };
+  // شکل رایج قرارداد و چک: «۱٬۲۵۰٬۰۰۰ (یک میلیون و …) ریال، معادل ۱۲۵٬۰۰۰ تومان»
+  function contract(raw, o) {
+    var p = parse(raw); if (p.error) throw new Error(p.error);
+    var unit = o.unit || "", t = pretty(raw).fa + " (" + toWords(raw, { oneK: o.oneK }) + ")" + (unit ? " " + unit : "");
+    if (o.both && (unit === "ریال" || unit === "تومان")) {
+      var digits = (p.int + p.frac).replace(/^0+(?=\d)/, ""), point = p.int.replace(/^0+(?=\d)/, "").length + (unit === "ریال" ? -1 : 1);
+      var full = digits + new Array(Math.max(0, point - digits.length) + 1).join("0");
+      var other = (p.neg ? "-" : "") + (full.slice(0, Math.max(0, point)) || "0") + "." + (new Array(Math.max(0, -point) + 1).join("0") + full.slice(Math.max(0, point)));
+      t += "، معادل " + pretty(other).fa + " " + (unit === "ریال" ? "تومان" : "ریال");
+    }
+    return t;
+  }
+  PX.logic.n2w = { contract: contract, toWords: toWords, parse: parse, intWords: intWords, pretty: pretty };
 
   if (typeof document === "undefined" || !PX.$("src")) return;
   var $ = PX.$, UNITS = { none: "", toman: "تومان", rial: "ریال", dollar: "دلار", euro: "یورو", custom: null };
   function unit() { var u = $("unit").value; $("cu").hidden = u !== "custom"; return u === "custom" ? $("cu").value.trim() : UNITS[u]; }
   function run() {
-    var lines = PX.lines($("src").value).filter(function (l) { return l.trim(); }), out = [], bad = 0, o = { oneK: $("onek").checked, ord: $("ord").checked, unit: unit() };
+    var lines = PX.lines($("src").value).filter(function (l) { return l.trim(); }), out = [], bad = 0, o = { oneK: $("onek").checked, ord: $("ord").checked, unit: unit(), both: $("both").checked }, fmt = $("fmt").value;
     lines.forEach(function (l) {
-      try { out.push(toWords(l, o)); } catch (e) { bad++; out.push("⚠ " + e.message + ": " + l.trim().slice(0, 40)); }
+      try { out.push(fmt === "contract" ? contract(l, o) : fmt === "excel" ? l.trim() + "\t" + toWords(l, o) : toWords(l, o)); } catch (e) { bad++; out.push("⚠ " + e.message + ": " + l.trim().slice(0, 40)); }
     });
     $("dst").value = out.join("\n"); PX.msg("");
     if (lines.length === 1 && !bad) { var pr = pretty(lines[0]); PX.stats("stat", [["با جداکننده (فارسی)", pr.fa], ["با جداکننده (لاتین)", pr.en], ["تعداد ارقام صحیح", PX.fa(pr.digits)]]); }
@@ -87,7 +99,7 @@
     else PX.stats("stat", []);
     if (bad) PX.msg(PX.fa(bad) + " خط عدد معتبر نبود.", "err");
   }
-  PX.watch(["src", "unit", "cu", "onek", "ord"], run);
+  PX.watch(["src", "unit", "cu", "onek", "ord", "fmt", "both"], run);
   PX.std({ file: "number-words.txt", sample: "1250000\n۴۵۰۰۰\n-۷۸۹\n12.5\n1000000000", clear: function () { $("dst").value = ""; PX.stats("stat", []); } });
   run();
 })();

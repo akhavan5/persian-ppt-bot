@@ -59,6 +59,17 @@
     var a = Array.from($("src").value).length, b = Array.from(t).length;
     PX.stats("stat", [["نویسه‌ی ورودی", PX.fa(a)], ["نویسه‌ی خروجی", PX.fa(b)], ["نشانه‌ی حذف‌شده", PX.fa(Math.max(0, a - b))]]);
   }
+  $("docx").onclick = function () {
+    if (!$("src").value.trim()) return PX.msg("اول متن را بچسبان.", "err");
+    PD.markdownDocx($("src").value, $("font").value).then(function (b) { PD.save("document.docx", b); PX.msg("فایل Word آماده‌ی دانلود شد ✓", "ok"); }, function (e) { PX.msg(e.message || "ساخت فایل ناموفق بود.", "err"); });
+  };
+  $("rich").onclick = function () {
+    if (!$("src").value.trim()) return PX.msg("اول متن را بچسبان.", "err");
+    var html = PD.html($("src").value), text = $("dst").value;
+    if (navigator.clipboard && window.ClipboardItem) navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) })])
+      .then(function () { PX.msg("با قالب کپی شد؛ در Word بچسبان ✓", "ok"); }, function () { PX.copy(text); });
+    else PX.copy(text);
+  };
   PX.watch(["src", "urls", "alt", "bul", "code", "tbl", "ent", "blank"], go, 120);
   PX.std({ file: "plain-text.txt", sample: SAMPLE, clear: function () { $("dst").value = ""; } });
   go();

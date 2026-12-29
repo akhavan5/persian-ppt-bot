@@ -42,6 +42,9 @@
     var text = $("src").value, c = count(text, { zwSplit: $("zws").checked }), spd = +$("spd").value, sec = c.words / spd * 60;
     PX.stats("stat", [["کلمه", PX.fa(c.words)], ["نویسه (با فاصله)", PX.fa(c.chars)], ["نویسه (بدون فاصله)", PX.fa(c.charsNoSpace)], ["جمله", PX.fa(c.sentences)], ["پاراگراف", PX.fa(c.paragraphs)], ["خط", PX.fa(c.lines)], ["کلمه‌ی یکتا", PX.fa(c.unique)], [SPEEDS[spd] || "زمان", PX.dur(sec)]]);
     var sm = sms(text), rows = LIM.map(function (l) { return [l[0], c.chars, l[1]]; });
+    var mine = function (id) { return parseInt(PX.en($(id).value), 10) || 0; };
+    if (mine("maxc") > 0) rows.unshift(["سقف نویسه‌ی تو", c.chars, mine("maxc")]);
+    if (mine("maxw") > 0) rows.unshift(["سقف کلمه‌ی تو", c.words, mine("maxw")]);
     var tb = $("lim"); tb.textContent = "";
     rows.forEach(function (r) {
       var over = r[1] > r[2], pct = Math.min(100, Math.round(r[1] / r[2] * 100)), bar = PX.el("div", { "class": "bar" + (over ? " over" : "") }, [PX.el("i", { style: "width:" + pct + "%" })]);
@@ -53,7 +56,14 @@
     else tp.appendChild(PX.el("span", { "class": "muted", text: text.trim() ? "کلمه‌ی تکراری (حداقل ۳ حرفی) پیدا نشد." : "با نوشتن متن، کلمه‌های پرتکرار اینجا می‌آیند." }));
     $("more").textContent = text ? "حروف: " + PX.fa(c.letters) + " · ارقام: " + PX.fa(c.digits) + " · فاصله: " + PX.fa(c.spaces) + " · نیم‌فاصله: " + PX.fa(c.zwnj) + " · خط پرشده: " + PX.fa(c.filled) + " · میانگین طول کلمه: " + PX.fa(c.avg) + " حرف" : "";
   }
-  PX.watch(["src", "spd", "zws"], run, 60);
+  PX.watch(["src", "spd", "zws", "maxw", "maxc"], run, 60);
+  $("file").addEventListener("change", function () {
+    var f = this.files[0], input = this; if (!f) return;
+    if (f.size > 20e6) { input.value = ""; return PX.msg("فایل بزرگ‌تر از ۲۰ مگابایت است.", "err"); }
+    var read = /\.docx$/i.test(f.name) ? PD.text(f) : /\.(txt|md|csv)$/i.test(f.name) ? f.text() : Promise.reject(new Error("فقط فایل DOCX یا TXT؛ برای PDF متن را کپی کن."));
+    read.then(function (t) { $("src").value = t; run(); PX.msg("متن فایل خوانده شد ✓", "ok"); }, function (e) { PX.msg(e.message, "err"); });
+    input.value = "";
+  });
   PX.std({ dst: "src", sample: "پاورپوینت‌ساز فارسی به شما کمک می‌کند ارائه‌ای کامل و آماده‌ی نمایش بسازید. متن خود را اینجا بنویسید یا بچسبانید تا شمار کلمه‌ها، نویسه‌ها و جمله‌ها همین لحظه حساب شود. هر چه متن شما کوتاه‌تر و روشن‌تر باشد، ارائه‌ی بهتری خواهید داشت!" });
   run();
 })();

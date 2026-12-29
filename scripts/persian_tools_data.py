@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """داده‌ی ابزارهای متن فارسی سایت (محتوا، سئو و فرم هر ابزار). خروجی را scripts/gen-persian-tools.py به HTML تبدیل می‌کند."""
 SITE = "https://pptsaz.ir"
-MODIFIED = "2026-12-02"
+MODIFIED = "2026-12-29"
 
 FOOT_T = '''<div id="msg" class="msg" role="status" aria-live="polite"></div>
 <p class="muted gatenote">هماهنگ با نگارش فارسی و آماده برای استفاده در اسلاید.</p>'''
@@ -27,13 +27,22 @@ tool(
     h1="تبدیل تاریخ شمسی به میلادی و میلادی به شمسی",
     lead="تاریخ را با هر قالبی بنویس (۱۴۰۵/۰۳/۱۵ یا 2026-06-05)؛ ابزار خودش می‌فهمد کدام تقویم است و معادلش را با روز هفته و سال کبیسه نشان می‌دهد.",
     quick="برای تبدیل تاریخ، آن را در کادر بنویس. اگر سال کمتر از ۱۷۰۰ باشد، شمسی و در غیر این صورت میلادی فرض می‌شود و معادلش همان لحظه، همراه روز هفته و کبیسه‌بودن سال، دیده می‌شود. مثلاً ۱۴۰۵/۰۳/۱۵ شمسی برابر ۲۰۲۶-۰۶-۰۵ میلادی است.",
-    short_desc="تاریخ شمسی و میلادی را به هم تبدیل کن؛ با روز هفته، سال کبیسه و فاصله تا امروز.",
+    short_desc="تبدیل تکی و گروهی تاریخ؛ فاصله‌ی دو تاریخ و محاسبه‌ی مهلت.",
     audience="مناسب: پر کردن فرم و قرارداد، کار با تاریخ در اکسل و برنامه‌نویسی، برنامه‌ریزی سفر و مهلت‌ها",
     maker=f'''<div class="opts"><div><label for="mode">نوع تبدیل</label><select id="mode"><option value="auto">تشخیص خودکار</option><option value="j2g">شمسی ← میلادی</option><option value="g2j">میلادی ← شمسی</option></select></div>
 <div><label for="dt">تاریخ</label><input id="dt" dir="ltr" autocomplete="off" inputmode="text" placeholder="1405/03/15 یا 2026-06-05" aria-describedby="hint"></div></div>
 <p class="muted" id="hint">قالب‌های درست: ۱۴۰۵/۰۳/۱۵ ، ۱۴۰۵-۳-۱۵ ، 2026-06-05 ، 15/03/2026؛ ارقام فارسی و لاتین هر دو قبول‌اند.</p>
 <div class="btns">{B("today", "📅 تاریخ امروز", False)}{B("swap", "⇄ تبدیل برعکس")}</div>
 <div id="res" aria-live="polite"></div>
+<details class="more"><summary>تبدیل گروهی (ستون تاریخ از Excel)</summary>
+<div class="two"><div><label for="list">تاریخ‌ها (هر سطر یکی)</label><textarea id="list" dir="ltr" class="tall" placeholder="1405/03/15&#10;1405/04/01"></textarea></div>
+<div><label for="listout">تبدیل‌شده (هم‌ردیف)</label><textarea id="listout" dir="ltr" class="tall" readonly></textarea></div></div>
+<div class="btns">{B("listcp", "📋 کپی ستون تبدیل‌شده", False)}</div></details>
+<details class="more"><summary>فاصله‌ی دو تاریخ و مهلت‌ها</summary>
+<div class="opts"><div><label for="from">تاریخ اول</label><input id="from" dir="ltr" autocomplete="off" placeholder="1405/01/15"></div>
+<div><label for="to">تاریخ دوم (اختیاری)</label><input id="to" dir="ltr" autocomplete="off" placeholder="1405/07/01"></div>
+<div><label for="add">چند روز بعد از اولی؟ (اختیاری)</label><input id="add" dir="ltr" autocomplete="off" inputmode="numeric" placeholder="90 یا -30"></div></div>
+<div id="diff" aria-live="polite"></div></details>
 {FOOT_T}''',
     steps=["تاریخ را در کادر بنویس؛ ماه و روز با «/» یا «-» جدا می‌شوند و صفر پیش از عدد لازم نیست.", "اگر می‌خواهی تقویم را خودت تعیین کنی، «نوع تبدیل» را روی شمسی به میلادی یا برعکس بگذار؛ وگرنه خودکار تشخیص داده می‌شود.", "نتیجه را همراه روز هفته ببین و با دکمه‌های کپی، تاریخ شمسی، میلادی یا متن کامل را بردار."],
     sections=[
@@ -70,7 +79,8 @@ tool(
     maker=f'''<label for="src">عدد (هر خط یک عدد)</label>
 <textarea id="src" dir="auto" inputmode="decimal" placeholder="مثلاً 1250000 یا ۴۵,۰۰۰ یا 12.5"></textarea>
 <div class="opts"><div><label for="unit">واحد پایانی</label><select id="unit"><option value="none">بدون واحد</option><option value="toman">تومان</option><option value="rial">ریال</option><option value="dollar">دلار</option><option value="euro">یورو</option><option value="custom">دلخواه…</option></select><input id="cu" hidden maxlength="20" placeholder="مثل نفر یا عدد" aria-label="واحد دلخواه"></div></div>
-<div class="inline">{CHK("onek", "«یک هزار» به‌جای «هزار»", True)}{CHK("ord", "عدد ترتیبی (سوم، بیست‌وپنجم)")}</div>
+<div class="inline">{CHK("onek", "«یک هزار» به‌جای «هزار»", True)}{CHK("ord", "عدد ترتیبی (سوم، بیست‌وپنجم)")}{CHK("both", "در قالب قرارداد، معادل ریال/تومان هم بیاید", True)}</div>
+<div class="opts"><div><label for="fmt">قالب خروجی</label><select id="fmt"><option value="words">فقط حروف</option><option value="contract">قرارداد و چک: عدد (حروف) واحد</option><option value="excel">دو ستون برای Excel: عدد و حروف</option></select></div></div>
 {IN_BTNS}
 <label for="dst">به حروف</label>
 <textarea id="dst" class="codebox" readonly dir="rtl" aria-live="polite"></textarea>
@@ -99,7 +109,7 @@ tool(
 
 # ------------------------------------------------------------ ۳. شمارنده‌ی کلمه و نویسه
 tool(
-    slug="word-character-counter", icon="🔠", short="شمارنده‌ی کلمه و نویسه", js="word-character-counter",
+    slug="word-character-counter", extra_libs=["/tools/pdf/pdf-core.js", "/tools/persian/persian-docx.js"], icon="🔠", short="شمارنده‌ی کلمه و نویسه", js="word-character-counter",
     title="شمارنده کلمه و کاراکتر فارسی آنلاین | شمارش نویسه، جمله و پاراگراف",
     og="شمارنده‌ی کلمه و نویسه‌ی فارسی",
     desc="تعداد کلمه، کاراکتر با و بدون فاصله، جمله، خط و پاراگراف متن فارسی را همان لحظه بشمار؛ با زمان خواندن، پرتکرارترین کلمه‌ها و سقف پیامک، توییت و متا. رایگان و بدون نیاز به نصب.",
@@ -108,12 +118,13 @@ tool(
     quick="متنت را در کادر بچسبان؛ شمار کلمه و نویسه (با و بدون فاصله)، جمله، پاراگراف و زمان خواندن همان لحظه نشان داده می‌شود. نیم‌فاصله کلمه را جدا نمی‌کند، پس «می‌روم» یک کلمه است.",
     short_desc="کلمه، کاراکتر، جمله و پاراگراف متن فارسی را بشمار و سقف پیامک و توییت را ببین.",
     audience="مناسب: دانشجو و نویسنده با حد کلمه، تولیدکننده‌ی محتوا و سئو، پیامک و کپشن شبکه‌های اجتماعی",
-    maker=f'''<label for="src">متن را اینجا بنویس یا بچسبان</label>
+    maker=f'''<div class="filebox"><label for="file">یا فایل Word / متن را باز کن</label><input type="file" id="file" accept=".docx,.txt,.md,.csv"></div>
+<label for="src">متن را اینجا بنویس یا بچسبان</label>
 <textarea id="src" class="tall" dir="auto" placeholder="متن فارسی یا انگلیسی خودت را اینجا بنویس…"></textarea>
 {IN_BTNS}
 <div class="stat" id="stat" aria-live="polite"></div>
 <p class="muted" id="more"></p>
-<div class="opts"><div><label for="spd">زمان را بر اساس</label><select id="spd"><option value="200">خواندن در ذهن (۲۰۰ کلمه در دقیقه)</option><option value="130" selected>سخنرانی معمولی (۱۳۰ کلمه در دقیقه)</option><option value="100">سخنرانی آهسته (۱۰۰ کلمه در دقیقه)</option><option value="160">سخنرانی تند (۱۶۰ کلمه در دقیقه)</option></select></div></div>
+<div class="opts"><div><label for="spd">زمان را بر اساس</label><select id="spd"><option value="200">خواندن در ذهن (۲۰۰ کلمه در دقیقه)</option><option value="130" selected>سخنرانی معمولی (۱۳۰ کلمه در دقیقه)</option><option value="100">سخنرانی آهسته (۱۰۰ کلمه در دقیقه)</option><option value="160">سخنرانی تند (۱۶۰ کلمه در دقیقه)</option></select></div><div><label for="maxw">سقف کلمه (مثل چکیده ۲۵۰)</label><input id="maxw" inputmode="numeric" autocomplete="off"></div><div><label for="maxc">سقف نویسه (اختیاری)</label><input id="maxc" inputmode="numeric" autocomplete="off"></div></div>
 <div class="inline">{CHK("zws", "نیم‌فاصله جداکننده‌ی کلمه حساب شود (می‌روم = ۲ کلمه)")}</div>
 <h3 class="sub">سقف‌های رایج</h3>
 <div class="tablewrap"><table><thead><tr><th>مورد</th><th class="n">نویسه</th><th>پُری</th><th class="n">وضعیت</th></tr></thead><tbody id="lim"></tbody></table></div>
@@ -142,7 +153,7 @@ tool(
 
 # ------------------------------------------------------------ ۴. یافتن و جایگزینی
 tool(
-    slug="find-and-replace-text", icon="🔎", short="یافتن و جایگزینی", js="find-and-replace-text",
+    slug="find-and-replace-text", extra_libs=["/tools/pdf/pdf-core.js", "/tools/persian/persian-docx.js"], icon="🔎", short="یافتن و جایگزینی", js="find-and-replace-text",
     title="یافتن و جایگزینی متن آنلاین | جستجو و جایگزینی فارسی با regex",
     og="یافتن و جایگزینی متن (Find and Replace)",
     desc="متن را بچسبان، عبارت را پیدا و همه‌جا جایگزین کن؛ با پشتیبانی از فارسی (ی و ک و ارقام و نیم‌فاصله)، regex، حساس به حروف، کل کلمه و چند جایگزینی پشت‌سرهم. رایگان و بدون نیاز به نصب.",
@@ -159,7 +170,8 @@ tool(
 <div id="rulebox" hidden><label for="rules">قانون‌ها (هر خط یک قانون: قدیم =&gt; جدید)</label>
 <textarea id="rules" dir="auto" placeholder="ك =&gt; ک&#10;ي =&gt; ی&#10;  +  =&gt; ‌"></textarea></div>
 <div class="inline">{CHK("cs", "حساس به حروف بزرگ و کوچک")}{CHK("ww", "فقط کل کلمه")}{CHK("fv", "یکسان‌سازی (ی/ک، ارقام، اعراب، فاصله و نیم‌فاصله)", True)}{CHK("rx", "عبارت منظم (regex)")}{CHK("multi", "چند جایگزینی")}</div>
-<div class="btns">{B("go", "🔁 جایگزینی", False)}</div>
+<div class="btns">{B("go", "🔁 جایگزینی", False)}{B("preset", "✨ قانون‌های رایج اصلاح فارسی")}</div>
+<div class="filebox"><label for="file">اعمال روی فایل Word (قالب‌بندی حفظ می‌شود)</label><input type="file" id="file" accept=".docx"></div>
 <label for="dst">نتیجه</label>
 <textarea id="dst" class="codebox" readonly dir="auto" aria-live="polite"></textarea>
 <div class="btns">{B("cp", "📋 کپی نتیجه", False)}{B("dl", "⬇ دانلود فایل")}{B("use", "↩ نتیجه را متن اصلی کن")}</div>
@@ -199,8 +211,9 @@ tool(
     maker=f'''<label for="src">لیست یا متن (هر سطر یک مورد)</label>
 <textarea id="src" class="tall" dir="auto" placeholder="هر مورد را در یک سطر بنویس یا بچسبان…"></textarea>
 {IN_BTNS}
-<div class="opts"><div><label for="mode">کار مورد نظر</label><select id="mode"><option value="dedupe">حذف تکراری‌ها (یک نمونه بماند)</option><option value="dups">فقط سطرهای تکراری را نشان بده</option><option value="uniq">فقط سطرهایی که تکرار نشده‌اند</option><option value="count">شمارش تکرار هر سطر</option></select></div>
+<div class="opts"><div><label for="mode">کار مورد نظر</label><select id="mode"><option value="dedupe">حذف تکراری‌ها (یک نمونه بماند)</option><option value="dups">فقط سطرهای تکراری را نشان بده</option><option value="uniq">فقط سطرهایی که تکرار نشده‌اند</option><option value="count">شمارش تکرار هر سطر</option><option value="both">مقایسه: موارد مشترک دو فهرست</option><option value="onlyA">مقایسه: فقط در فهرست اول</option><option value="onlyB">مقایسه: فقط در فهرست دوم</option></select></div>
 <div><label for="keep">کدام نمونه بماند؟</label><select id="keep"><option value="first">اولین نمونه</option><option value="last">آخرین نمونه</option></select></div></div>
+<div id="secondbox" hidden><label for="second">فهرست دوم (هر سطر یک مورد)</label><textarea id="second" class="tall" dir="auto"></textarea></div>
 <div class="inline">{CHK("tr", "فاصله‌ی ابتدا و انتهای سطر نادیده گرفته شود", True)}{CHK("ev", "سطرهای خالی حذف شود", True)}{CHK("nf", "ی/ک عربی و فارسی و ارقام یکی حساب شود", True)}{CHK("ic", "حروف بزرگ و کوچک لاتین یکی حساب شود")}</div>
 <label for="dst">نتیجه</label>
 <textarea id="dst" class="codebox" readonly dir="auto" aria-live="polite"></textarea>
@@ -241,7 +254,8 @@ tool(
     maker=f'''<label for="src">لیست (هر سطر یک مورد)</label>
 <textarea id="src" class="tall" dir="auto" placeholder="هر مورد را در یک سطر بنویس یا بچسبان…"></textarea>
 {IN_BTNS}
-<div class="opts"><div><label for="mode">روش مرتب‌سازی</label><select id="mode"><option value="az">الفبایی صعودی (آ تا ی)</option><option value="za">الفبایی نزولی (ی تا آ)</option><option value="num0">عددی صعودی (کم به زیاد)</option><option value="num9">عددی نزولی (زیاد به کم)</option><option value="nat">طبیعی (مورد ۲ قبل از مورد ۱۰)</option><option value="len0">طول سطر: کوتاه به بلند</option><option value="len9">طول سطر: بلند به کوتاه</option><option value="rev">معکوس‌کردن ترتیب فعلی</option><option value="rnd">تصادفی (بُر زدن)</option></select></div></div>
+<div class="opts"><div><label for="mode">روش مرتب‌سازی</label><select id="mode"><option value="az">الفبایی صعودی (آ تا ی)</option><option value="za">الفبایی نزولی (ی تا آ)</option><option value="num0">عددی صعودی (کم به زیاد)</option><option value="num9">عددی نزولی (زیاد به کم)</option><option value="nat">طبیعی (مورد ۲ قبل از مورد ۱۰)</option><option value="len0">طول سطر: کوتاه به بلند</option><option value="len9">طول سطر: بلند به کوتاه</option><option value="rev">معکوس‌کردن ترتیب فعلی</option><option value="rnd">تصادفی (بُر زدن)</option></select></div><div><label for="col">بر اساس ستونِ (داده‌ی کپی‌شده از Excel)</label><input id="col" inputmode="numeric" autocomplete="off" placeholder="مثلاً ۲؛ خالی = کل سطر"></div></div>
+<div class="inline">{CHK("head", "سطر اول عنوان است و جابه‌جا نشود")}</div>
 <div class="inline">{CHK("tr", "فاصله‌ی ابتدا و انتهای سطر حذف شود", True)}{CHK("ev", "سطرهای خالی حذف شود", True)}{CHK("nf", "ی/ک عربی و فارسی و ارقام یکی حساب شود", True)}{CHK("ic", "حروف بزرگ و کوچک لاتین یکی حساب شود", True)}{CHK("dd", "سطرهای تکراری حذف شود")}</div>
 <label for="dst">نتیجه</label>
 <textarea id="dst" class="codebox" readonly dir="auto" aria-live="polite"></textarea>
@@ -270,7 +284,7 @@ tool(
 
 # ------------------------------------------------------------ ۷. Markdown به متن ساده
 tool(
-    slug="markdown-to-plain-text", icon="🧾", short="Markdown به متن ساده", js="markdown-to-plain-text",
+    slug="markdown-to-plain-text", extra_libs=["/tools/pdf/pdf-core.js", "/tools/persian/persian-docx.js"], icon="🧾", short="Markdown به متن ساده", js="markdown-to-plain-text",
     title="تبدیل Markdown به متن ساده آنلاین | حذف علامت‌های مارک‌داون",
     og="تبدیل Markdown به متن ساده",
     desc="نشانه‌های Markdown (ستاره، شارپ، لینک، جدول و کد) را از متن حذف کن و متن ساده بگیر؛ مناسب خروجی چت‌بات، README و یادداشت‌ها. رایگان و آنلاین، بدون نیاز به نصب.",
@@ -286,6 +300,8 @@ tool(
 <div class="inline">{CHK("bul", "علامت لیست‌ها بماند (• و شماره)", True)}{CHK("urls", "آدرس لینک‌ها کنار متن بیاید")}{CHK("alt", "متن جایگزین (alt) عکس‌ها بماند", True)}{CHK("code", "محتوای بلوک کد بماند", True)}{CHK("ent", "کدهای HTML مثل &amp;amp; به نویسه تبدیل شود", True)}{CHK("blank", "خط‌های خالی اضافه حذف شود", True)}</div>
 <label for="dst">متن ساده</label>
 <textarea id="dst" class="codebox" readonly dir="auto" aria-live="polite"></textarea>
+<div class="opts"><div><label for="font">فونت فایل Word</label><select id="font"><option value="B Nazanin">B Nazanin</option><option value="Vazirmatn">Vazirmatn</option><option value="Arial">Arial</option></select></div></div>
+<div class="btns">{B("docx", "⬇ دانلود Word (با تیتر و جدول)", False)}{B("rich", "📋 کپی با قالب برای Word")}</div>
 {OUT_BTNS}
 <div class="stat" id="stat" aria-live="polite"></div>
 {FOOT_T}''',

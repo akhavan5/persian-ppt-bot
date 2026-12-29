@@ -60,7 +60,7 @@ def tool_page(t):
     o += f'<section class="card"><h2>ابزارهای دیگر</h2><div class="chips">{other}<a class="chip" href="/tools">همه‌ی ابزارها ←</a></div></section>\n'
     o += '<section class="card"><h2>راهنماهای مرتبط</h2><ul>' + "".join(f'<li><a href="{u}">{E(n)}</a></li>' for u, n in GUIDES) + '</ul></section>\n'
     o += f'<section class="card"><h2>پرسش‌های متداول</h2>{G.faq_html(t["faq"])}</section>\n{CTA}\n</main>\n{FOOTER}\n'
-    o += f'<script src="/tools/persian/persian-core.js" defer></script>\n<script src="/tools/persian/js/{t["js"]}.js" defer></script>\n<script src="/tools/tools.js" defer></script>\n</body>\n</html>\n'
+    o += f'<script src="/tools/persian/persian-core.js" defer></script>\n{"".join(f'<script src="{u}" defer></script>' + chr(10) for u in t.get("extra_libs", []))}<script src="/tools/persian/js/{t["js"]}.js" defer></script>\n<script src="/tools/tools.js" defer></script>\n</body>\n</html>\n'
     return o
 
 

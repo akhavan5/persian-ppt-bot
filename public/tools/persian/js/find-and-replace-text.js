@@ -38,7 +38,12 @@
     }
     var x = apply(text, o.find || "", o.rep || "", o); x.rules = 1; return x;
   }
-  PX.logic.fr = { run: run, build: build, parseRules: parseRules };
+  // همان قانون‌ها برای فایل Word
+  function docxRules(o) {
+    var pairs = o.multi ? parseRules(o.rules || "") : o.find ? [[o.find, o.rep || ""]] : [];
+    return pairs.map(function (p) { return { re: build(p[0], o), rep: unesc(p[1]), groups: o.rx }; });
+  }
+  PX.logic.fr = { run: run, build: build, parseRules: parseRules, docxRules: docxRules };
 
   if (typeof document === "undefined" || !PX.$("src")) return;
   var $ = PX.$;
@@ -56,9 +61,20 @@
     }
   }
   PX.watch(["src", "find", "rep", "rx", "cs", "ww", "fv", "multi", "rules"], go, 150);
-  PX.std({ file: "replaced.txt", sample: "كتاب ها و كتابخانه ي ما
-قیمت: ۱۲۰ تومان و 120 تومان
-می خواهم و می‌خواهم", clear: function () { $("dst").value = ""; } });
+  PX.std({ file: "replaced.txt", sample: "كتاب ها و كتابخانه ي ما\nقیمت: ۱۲۰ تومان و 120 تومان\nمی خواهم و می‌خواهم", clear: function () { $("dst").value = ""; } });
   $("go").onclick = go;
+  var PRESET = "ك => ک\nي => ی\n[ \\t]{2,} =>  \n +([،؛.!؟:]) => $1\n(^| )(ن?می) (?=[\\u0600-\\u06FF]) => $1$2\u200c\n([\\u0600-\\u06FF]) (ها|های|هایی|تر|ترین)(?![\\u0600-\\u06FF]) => $1\u200c$2";
+  $("preset").onclick = function () { $("multi").checked = true; $("rx").checked = true; $("ww").checked = false; $("rules").value = PRESET; go(); PX.msg("قانون‌های رایج اصلاح فارسی گذاشته شد؛ نتیجه را مرور کن.", "ok"); };
+  $("file").addEventListener("change", function () {
+    var f = this.files[0], input = this; if (!f) return;
+    var rules; try { rules = docxRules(opts()); } catch (e) { input.value = ""; return PX.msg("الگوی regex معتبر نیست: " + e.message, "err"); }
+    input.value = "";
+    if (!rules.length) return PX.msg("اول عبارت یافتن یا قانون‌ها را بنویس، بعد فایل را انتخاب کن.", "err");
+    PD.replace(f, rules).then(function (r) {
+      if (!r.n) return PX.msg("در این فایل موردی پیدا نشد.", "err");
+      PD.save(f.name.replace(/\.docx$/i, "") + "-replaced.docx", r.blob);
+      PX.msg(PX.fa(r.n) + " مورد در فایل Word جایگزین شد؛ قالب‌بندی حفظ شده است.", "ok");
+    }, function (e) { PX.msg(e.message, "err"); });
+  });
   go();
 })();
