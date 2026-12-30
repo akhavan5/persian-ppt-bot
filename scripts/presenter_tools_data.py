@@ -2,7 +2,7 @@
 """داده‌ی ابزارهای ارائه‌دهنده‌ی سایت (محتوا، سئو و فرم هر ابزار). خروجی را scripts/gen-presenter-tools.py به HTML تبدیل می‌کند."""
 from persian_tools_data import SITE, FOOT_T, CHK, B, IN_BTNS, OUT_BTNS
 
-MODIFIED = "2026-12-02"
+MODIFIED = "2026-12-30"
 TOOLS = []
 
 
@@ -28,11 +28,14 @@ tool(
 <div><label for="ss">ثانیه</label><input id="ss" inputmode="numeric" dir="ltr" value="0" autocomplete="off"></div>
 <div><label for="warn">هشدار پیش از پایان</label><select id="warn"><option value="0">بدون هشدار</option><option value="1">۱ دقیقه مانده</option><option value="2" selected>۲ دقیقه مانده</option><option value="5">۵ دقیقه مانده</option><option value="10">۱۰ دقیقه مانده</option></select></div></div>
 <div class="btns">{"".join(f'<button type="button" class="alt mini" data-m="{m}" data-nogate>{p} دقیقه</button>' for m, p in [(5, "۵"), (10, "۱۰"), (15, "۱۵"), (20, "۲۰"), (30, "۳۰"), (45, "۴۵"), (60, "۶۰")])}</div>
+<label for="plan">بخش‌های ارائه (اختیاری؛ هر خط: عنوان | دقیقه)</label><textarea id="plan" dir="auto" style="min-height:90px" placeholder="مقدمه | 2&#10;روش کار | 5&#10;نتایج | 6&#10;جمع‌بندی | 2"></textarea>
+<p class="muted">اگر بخش‌ها را بنویسی، زمان کل از جمع آن‌ها حساب می‌شود و در پایان، گزارش «برنامه در برابر واقعی» می‌گیری.</p>
 <div class="inline">{CHK("snd", "بوق هشدار و پایان", True)}{CHK("over", "بعد از صفر، اضافه‌زمان را بشمار")}</div>
-<div class="clockbox" id="box"><div class="clock" id="disp">۱۰:۰۰</div><progress id="bar" max="100" value="0" aria-label="پیشرفت زمان"></progress><p class="muted" id="lbl">آماده</p></div>
-<div class="btns">{B("start", "▶ شروع", False)}{B("reset", "↺ از اول")}{B("fs", "⛶ تمام‌صفحه")}</div>
+<div class="clockbox" id="box"><div class="clock" id="disp">۱۰:۰۰</div><progress id="bar" max="100" value="0" aria-label="پیشرفت زمان"></progress><p class="muted" id="lbl">آماده</p><div id="secbox" hidden><div class="secinfo" id="secname"></div><div class="secleft" id="secleft"></div><p class="muted"><span id="drift"></span> · <span id="nextname"></span></p></div></div>
+<div class="btns">{B("start", "▶ شروع", False)}{B("reset", "↺ از اول")}{B("next", "بخش بعد ⏭")}{B("fs", "⛶ تمام‌صفحه")}</div>
+<div id="repbox" hidden><h3>گزارش تمرین</h3><div class="tablewrap"><table><thead><tr><th>بخش</th><th class="n">برنامه</th><th class="n">واقعی</th><th class="n">اختلاف</th></tr></thead><tbody id="rep"></tbody></table></div><div class="btns">{B("repcp", "📋 کپی گزارش")}</div></div>
 {FOOT_T}''',
-    steps=["زمان ارائه را با دقیقه و ثانیه بنویس یا یکی از دکمه‌های آماده را بزن.", "هشدار پیش از پایان را انتخاب کن و تعیین کن بوق بزند و بعد از صفر اضافه‌زمان شمرده شود یا نه.", "«شروع» را بزن (یا کلید فاصله)، برای دیدن از دور «تمام‌صفحه» را بزن و در پایان با «از اول» دوباره آماده شو."],
+    steps=["زمان ارائه را بنویس، دکمه‌ی آماده را بزن، یا بخش‌های ارائه را با دقیقه‌ی هر کدام وارد کن.", "هشدار پیش از پایان را انتخاب کن و تعیین کن بوق بزند و بعد از صفر اضافه‌زمان شمرده شود یا نه.", "«شروع» را بزن (یا کلید فاصله)، و با پایان هر بخش «بخش بعد» (یا کلید Page Down) را بزن تا گزارش بگیری. کلیدها فقط وقتی همین صفحه فعال است کار می‌کنند، نه وقتی پاورپوینت جلو است."],
     sections=[
         ("چطور از زمان‌سنج در ارائه استفاده کنم؟", "<ul><li>پیش از ارائه زمان را روی مقدار مجاز (مثلاً ۱۰ دقیقه) بگذار و هشدار را روی ۲ دقیقه مانده تنظیم کن تا وقت جمع‌بندی را از دست ندهی.</li><li>برای ارائه روی پروژکتور یا مانیتور دوم، «تمام‌صفحه» را بزن؛ عدد درشت از دور دیده می‌شود. با کلید Esc خارج می‌شوی.</li><li>کلید <strong>فاصله</strong> شروع و توقف و کلید <strong>R</strong> بازنشانی است (وقتی داخل کادر نوشتن نیستی).</li><li>برای تمرین، گزینه‌ی «اضافه‌زمان» را روشن کن تا ببینی چقدر از زمان گذشته‌ای.</li></ul>"),
         ("زمان مناسب هر ارائه چقدر است؟", '<div class="tablewrap"><table><thead><tr><th>نوع ارائه</th><th class="n">زمان رایج</th></tr></thead><tbody><tr><td>ارائه‌ی کلاسی</td><td class="n">۵ تا ۱۵ دقیقه</td></tr><tr><td>سخنرانی کنفرانس</td><td class="n">۱۵ تا ۲۰ دقیقه</td></tr><tr><td>دفاع از پایان‌نامه</td><td class="n">۲۰ تا ۴۵ دقیقه</td></tr><tr><td>معرفی محصول به مشتری</td><td class="n">۱۰ تا ۲۰ دقیقه</td></tr></tbody></table></div><p class="muted">این بازه‌ها فقط راهنمایی‌اند؛ زمان واقعی را مجری یا دانشگاه تعیین می‌کند. برای تعیین تعداد اسلاید مناسب هر زمان از <a href="/tools/slide-count-calculator">ماشین‌حساب تعداد اسلاید</a> و برای تخمین زمان یک متن از <a href="/tools/speech-time-calculator">محاسبه‌ی زمان سخنرانی</a> استفاده کن.</p>'),
@@ -69,6 +72,11 @@ tool(
 <div class="out"><div class="big" id="big" dir="ltr">—</div>نسبت کنتراست</div>
 <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>نوع محتوا</th><th class="n">AA</th><th class="n">AAA</th></tr></thead><tbody id="tbl"></tbody></table></div>
 <div id="sug"></div>
+<h3>متن روی عکس یا برداشتن رنگ از اسلاید</h3>
+<label for="pimg">اسکرین‌شات اسلاید یا عکس پس‌زمینه (یا Ctrl+V)</label><input type="file" id="pimg" accept="image/*">
+<label for="pick">با کلیک روی عکس، رنگ کدام برداشته شود؟</label><select id="pick"><option value="bgt">پس‌زمینه</option><option value="fgt">متن</option></select>
+<p class="muted">برای بررسی متن روی عکس، با موس یا انگشت یک کادر روی جایی که متن قرار می‌گیرد بکش. عکس از دستگاهت خارج نمی‌شود.</p>
+<canvas id="pcv" hidden></canvas><div id="pres" aria-live="polite"></div>
 {FOOT_T}''',
     steps=["رنگ متن را با انتخابگر رنگ یا کد HEX (مثل #1F2937) وارد کن.", "رنگ پس‌زمینه را هم وارد کن؛ پیش‌نمایش همان لحظه عوض می‌شود.", "نسبت کنتراست و قبولی AA و AAA را بخوان؛ اگر ردی دیدی، دکمه‌ی «استفاده» رنگ پیشنهادی را جایگزین می‌کند."],
     sections=[
@@ -104,6 +112,10 @@ tool(
 <div><label for="scheme">نوع پالت</label><select id="scheme"><option value="comp">مکمل (روبه‌رو در چرخه‌ی رنگ)</option><option value="ana">مشابه (کنار هم)</option><option value="tri">سه‌تایی (Triadic)</option><option value="tet">چهارتایی (Tetradic)</option><option value="split">مکمل شکافته</option><option value="mono">تک‌رنگ (تیره تا روشن)</option><option value="tint">روشن‌شده‌ی رنگ پایه</option></select></div></div>
 <div class="btns">{B("rnd", "🎲 رنگ تصادفی", False)}{B("cph", "📋 کپی همه‌ی HEXها")}</div>
 <div class="swatches" id="sws" aria-live="polite"></div>
+<h3>تم پاورپوینت از همین پالت</h3>
+<div class="swatches" id="theme"></div>
+<div class="btns">{B("mk", "⬇️ دانلود PPTX با این تم رنگی", False)}</div>
+<p class="muted">فایل را باز کن و اسلایدهایت را در آن بساز؛ نمودارها و شکل‌ها خودشان این رنگ‌ها را می‌گیرند. برای ارائه‌ی موجود: Design ← Variants ← Colors ← Customize Colors و همین کدها را وارد کن. رنگ‌های خیلی روشن کمی تیره شده‌اند تا روی سفید دیده شوند.</p>
 <label for="hexes">کدهای HEX</label>
 <textarea id="hexes" class="codebox ltr" readonly dir="ltr" style="min-height:110px"></textarea>
 <h3 class="sub">گرادیان</h3>
@@ -145,7 +157,8 @@ tool(
     quick="سایز پیش‌فرض اسلاید ۱۶:۹ در پاورپوینت ۱۳٫۳۳۳ در ۷٫۵ اینچ (۳۳٫۸۶۷ در ۱۹٫۰۵ سانتی‌متر) است. برای نسبت یا اندازه‌ی دیگر، نسبت را انتخاب و عرض یا ارتفاع را بنویس تا بقیه حساب شود.",
     short_desc="عرض و ارتفاع اسلاید را از نسبت ۱۶:۹، ۴:۳ یا دلخواه به اینچ، سانتی‌متر و پیکسل حساب کن.",
     audience="مناسب: تنظیم اندازه‌ی اسلاید، طراحی تصویر و پوستر هم‌اندازه، خروجی گرفتن با کیفیت مشخص",
-    maker=f'''<div class="opts"><div><label for="ratio">نسبت تصویر</label><select id="ratio"><option value="16:9" selected>۱۶ : ۹ (عریض، پیش‌فرض)</option><option value="4:3">۴ : ۳ (استاندارد قدیمی)</option><option value="16:10">۱۶ : ۱۰</option><option value="21:9">۲۱ : ۹ (فوق‌عریض)</option><option value="a4">A4 افقی (۲۹۷ × ۲۱۰)</option><option value="1:1">۱ : ۱ (مربع)</option><option value="3:4">۳ : ۴ (عمودی)</option><option value="9:16">۹ : ۱۶ (استوری)</option><option value="custom">نسبت دلخواه…</option></select></div>
+    maker=f'''<label for="preset">اندازه‌ی آماده</label><select id="preset"><option value="">دلخواه</option><option value="wide">اسلاید عریض پاورپوینت (۱۶:۹)</option><option value="a4">A4 افقی</option><option value="a1p">پوستر A1 عمودی (۵۹٫۴ × ۸۴٫۱ سانتی‌متر)</option><option value="a0p">پوستر A0 عمودی (۸۴٫۱ × ۱۱۸٫۹ سانتی‌متر)</option><option value="story">استوری ۹:۱۶</option><option value="post">پست مربعی</option></select>
+<div class="opts"><div><label for="ratio">نسبت تصویر</label><select id="ratio"><option value="16:9" selected>۱۶ : ۹ (عریض، پیش‌فرض)</option><option value="4:3">۴ : ۳ (استاندارد قدیمی)</option><option value="16:10">۱۶ : ۱۰</option><option value="21:9">۲۱ : ۹ (فوق‌عریض)</option><option value="a4">A4 افقی (۲۹۷ × ۲۱۰)</option><option value="1:1">۱ : ۱ (مربع)</option><option value="3:4">۳ : ۴ (عمودی)</option><option value="9:16">۹ : ۱۶ (استوری)</option><option value="custom">نسبت دلخواه…</option></select></div>
 <div><label for="fixed">مقدار معلوم</label><select id="fixed"><option value="w">عرض</option><option value="h">ارتفاع</option></select></div>
 <div><label for="val">مقدار</label><input id="val" inputmode="decimal" dir="ltr" value="13.333" autocomplete="off"></div>
 <div><label for="unit">واحد</label><select id="unit"><option value="in">اینچ</option><option value="cm">سانتی‌متر</option><option value="mm">میلی‌متر</option><option value="pt">نقطه (pt)</option><option value="px">پیکسل</option></select></div>
@@ -155,8 +168,9 @@ tool(
 <div class="tablewrap"><table><thead><tr><th>واحد</th><th class="n">عرض</th><th class="n">ارتفاع</th></tr></thead><tbody id="res" aria-live="polite"></tbody></table></div>
 <h3 class="sub">رزولوشن‌های رایج همین نسبت (پیکسل)</h3>
 <div class="chips" id="rs"></div>
+<div class="btns">{B("mk", "⬇️ دانلود PPTX خالی با همین اندازه", False)}</div>
 {FOOT_T}''',
-    steps=["نسبت تصویر را انتخاب کن (یا «نسبت دلخواه» را بزن و دو عدد بنویس).", "مشخص کن عرض را می‌دانی یا ارتفاع را، مقدار و واحدش را بنویس و برای پیکسل، DPI را تنظیم کن.", "عرض و ارتفاع را در همه‌ی واحدها و رزولوشن‌های رایج بخوان و در تنظیمات اسلاید یا طراحی وارد کن."],
+    steps=["نسبت تصویر را انتخاب کن (یا «نسبت دلخواه» را بزن و دو عدد بنویس).", "مشخص کن عرض را می‌دانی یا ارتفاع را، مقدار و واحدش را بنویس و برای پیکسل، DPI را تنظیم کن.", "فایل PPTX با همین اندازه را دانلود کن و محتوایت را در آن بساز، یا عددها را در تنظیمات اسلاید وارد کن."],
     sections=[
         ("سایز استاندارد اسلاید", '<div class="tablewrap"><table><thead><tr><th>قالب</th><th class="n">اینچ</th><th class="n">سانتی‌متر</th><th class="n">پیکسل (۹۶ DPI)</th></tr></thead><tbody><tr><td>۱۶ : ۹ (Widescreen)</td><td class="n">۱۳٫۳۳۳ × ۷٫۵</td><td class="n">۳۳٫۸۶۷ × ۱۹٫۰۵</td><td class="n">۱۲۸۰ × ۷۲۰</td></tr><tr><td>۴ : ۳ (Standard)</td><td class="n">۱۰ × ۷٫۵</td><td class="n">۲۵٫۴ × ۱۹٫۰۵</td><td class="n">۹۶۰ × ۷۲۰</td></tr><tr><td>۱۶ : ۱۰</td><td class="n">۱۰ × ۶٫۲۵</td><td class="n">۲۵٫۴ × ۱۵٫۸۷۵</td><td class="n">۹۶۰ × ۶۰۰</td></tr><tr><td>A4 افقی</td><td class="n">۱۰٫۸۳ × ۷٫۵</td><td class="n">۲۷٫۵۲ × ۱۹٫۰۵</td><td class="n">۱۰۴۰ × ۷۲۰</td></tr></tbody></table></div><p class="muted">پیکسل اسلاید به DPI بستگی دارد؛ برای صفحه‌ی نمایش ۹۶ DPI رایج است و برای خروجی تصویر با رزولوشن بالاتر، DPI را بیشتر بگذار (مثلاً ۱۵۰ یا ۳۰۰ برای چاپ).</p>'),
         ("اندازه‌ی اسلاید را در نرم‌افزار چطور عوض کنم؟", "<ul><li><strong>پاورپوینت:</strong> «Design» ← «Slide Size» ← «Custom Slide Size»، سپس عرض و ارتفاع را وارد کن. با تغییر نسبت، پاورپوینت می‌پرسد محتوا بزرگ شود یا جا بگیرد.</li><li><strong>گوگل اسلایدز:</strong> «File» ← «Page setup» ← «Custom».</li><li><strong>کنوا و ابزارهای طراحی:</strong> اندازه‌ی سفارشی را با پیکسل وارد کن؛ برای ۱۶:۹ مقدار ۱۹۲۰ × ۱۰۸۰ رایج است.</li><li>اگر ارائه را با ۴:۳ ساخته‌ای ولی پروژکتور ۱۶:۹ است، تصویر دو نوار سیاه کنار می‌گیرد؛ پیش از ارائه نسبت پروژکتور را بپرس.</li></ul>"),
@@ -189,6 +203,7 @@ tool(
     maker=f'''<div class="opts"><div><label for="ctype">نوع منبع</label><select id="ctype"><option value="journal">مقاله‌ی نشریه</option><option value="book">کتاب</option><option value="chapter">فصل کتاب ویراسته</option><option value="web">صفحه‌ی وب</option></select></div>
 <div><label for="lang">زبان منبع</label><select id="lang"><option value="en">انگلیسی</option><option value="fa">فارسی</option></select></div>
 <div><label for="dig">ارقام خروجی</label><select id="dig"><option value="keep">بدون تغییر</option><option value="fa">فارسی (۱۲۳)</option></select></div></div>
+<div id="nmw" hidden><label for="nm">نام کوچک در منابع فارسی (طبق شیوه‌نامه‌ی دانشگاهت)</label><select id="nm"><option value="full">کامل (احمدی، علی)</option><option value="ini">مخفف (احمدی، ع.)</option></select></div>
 <label for="au">نویسندگان (هر کدام در یک خط: نام‌خانوادگی، نام)</label>
 <textarea id="au" dir="auto" style="min-height:90px" placeholder="Smith, John A.&#10;Lee, Mary"></textarea>
 <div class="two"><div><label for="yr">سال انتشار</label><input id="yr" dir="auto" autocomplete="off" placeholder="2021 یا ۱۴۰۱"></div>
@@ -204,10 +219,10 @@ tool(
 <p class="muted" id="cite"></p>
 <div class="btns">{B("cp", "📋 کپی متن ساده", False)}{B("cph", "📋 کپی با حروف کج")}{B("add", "➕ افزودن به فهرست")}</div>
 <h3 class="sub">فهرست منابع (الفبایی) <span class="muted" id="lcnt"></span></h3>
-<textarea id="lst" class="codebox" readonly dir="auto" style="min-height:120px"></textarea>
-<div class="btns">{B("lcp", "📋 کپی فهرست", False)}{B("lclr", "🗑️ خالی کردن فهرست")}</div>
+<div id="lst" aria-live="polite"></div>
+<div class="btns">{B("ldoc", "⬇️ دانلود Word", False)}{B("lcp", "📋 کپی فهرست")}{B("lclr", "🗑️ خالی کردن فهرست")}</div>
 {FOOT_T}''',
-    steps=["نوع منبع و زبان را انتخاب کن؛ فرم فقط فیلدهای لازم آن نوع را نشان می‌دهد.", "نویسندگان، سال، عنوان و بقیه‌ی مشخصات را بنویس؛ ارجاع و ارجاع درون‌متنی همان لحظه ساخته می‌شود.", "با «کپی با حروف کج» ارجاع را در ورد بچسبان یا آن را به فهرست اضافه کن تا الفبایی مرتب و یک‌جا کپی شود."],
+    steps=["نوع منبع و زبان را انتخاب کن؛ فرم فقط فیلدهای لازم آن نوع را نشان می‌دهد.", "نویسندگان، سال، عنوان و بقیه‌ی مشخصات را بنویس؛ ارجاع و ارجاع درون‌متنی همان لحظه ساخته می‌شود.", "با «کپی با حروف کج» ارجاع را در ورد بچسبان یا به فهرست اضافه کن؛ فهرست الفبایی مرتب می‌شود، در مرورگرت می‌ماند و به شکل فایل Word با تورفتگی آویزان دانلود می‌شود."],
     sections=[
         ("قالب ارجاع در APA ویرایش ۷", '<div class="tablewrap"><table><thead><tr><th>نوع منبع</th><th>الگو</th></tr></thead><tbody><tr><td>مقاله‌ی نشریه</td><td class="ltr" dir="ltr">Author, A. A. (Year). Title. <i>Journal</i>, <i>vol</i>(issue), pages. https://doi.org/…</td></tr><tr><td>کتاب</td><td class="ltr" dir="ltr">Author, A. A. (Year). <i>Title</i> (edition). Publisher.</td></tr><tr><td>فصل کتاب ویراسته</td><td class="ltr" dir="ltr">Author, A. A. (Year). Chapter title. In E. Editor (Ed.), <i>Book</i> (pp. 1–20). Publisher.</td></tr><tr><td>صفحه‌ی وب</td><td class="ltr" dir="ltr">Author. (Year, Month Day). <i>Title</i>. Site Name. URL</td></tr></tbody></table></div><p>در متن نیز ارجاع درون‌متنی می‌آید: یک نویسنده (Smith, 2021)، دو نویسنده (Smith &amp; Lee, 2021) و سه نویسنده یا بیشتر (Smith et al., 2021). در فارسی «و» و «و همکاران» به‌کار می‌رود: (ملکی و رضایی، ۱۴۰۱).</p>'),
         ("نکته‌ها برای درست‌ماندن ارجاع", "<ul><li>عنوان را به همان شکلی که باید چاپ شود بنویس؛ در APA عنوان مقاله و کتاب انگلیسی به شکل جمله (فقط حرف اول و اسم خاص بزرگ) نوشته می‌شود و ابزار آن را تغییر نمی‌دهد.</li><li>نویسندگان را به شکل «نام‌خانوادگی، نام» بنویس. نام سازمان را بدون کاما بنویس تا مثل یک نویسنده‌ی گروهی دیده شود. تا ۲۰ نویسنده پشتیبانی می‌شود و بیشتر از آن، طبق APA، ۱۹ نفر اول و آخرین نفر می‌آید.</li><li>اگر DOI داری، فقط خود آن (مثل 10.1000/xyz) را بنویس تا به شکل پیوند https://doi.org/… درآید؛ اگر ندارد، نشانی اینترنتی را بنویس.</li><li>در صفحه‌ی وب بدون سال، «n.d.» (در فارسی «بدون تاریخ») گذاشته می‌شود.</li><li>در ارجاع فارسی، ضوابط دانشگاه‌ها و نشریه‌ها کمی متفاوت است (ترتیب و علامت‌ها). نتیجه را با راهنمای نگارش مرکز خودت مقایسه کن.</li></ul>"),
@@ -232,24 +247,30 @@ tool(
     slug="timeline-text-generator", icon="🕰️", short="ساخت جدول زمانی (Timeline)", js="timeline-text-generator",
     title="ساخت جدول زمانی (Timeline) متنی | خط زمانی، جدول Markdown و Mermaid",
     og="ساخت جدول زمانی (Timeline) متنی",
-    desc="از فهرست «تاریخ: رویداد» خط زمانی متنی بساز: عمودی، زنجیره‌ی فلشی، جدول Markdown، فهرست شماره‌دار یا کد Mermaid؛ با مرتب‌سازی بر اساس تاریخ و پشتیبانی از ارقام فارسی. رایگان.",
+    desc="از فهرست «تاریخ: رویداد» جدول زمانی بساز و به شکل اسلاید قابل‌ویرایش پاورپوینت، تصویر PNG یا متن (جدول Markdown و Mermaid) دانلود کن.",
     h1="ساخت جدول زمانی (Timeline) متنی",
-    lead="رویدادها را به شکل «تاریخ: رویداد» بنویس تا خط زمانی مرتب را در قالب‌های مختلف بگیری؛ مناسب اسلاید، گزارش، README و نمودار Mermaid.",
+    lead="رویدادها را به شکل «تاریخ: رویداد» بنویس تا نمودار خط زمانی مرتب بگیری و مستقیم در پاورپوینت بگذاری.",
     quick="هر رویداد را در یک خط به شکل «۱۴۰۰: عرضه‌ی نسخه‌ی اول» بنویس؛ ابزار آن را بر اساس تاریخ مرتب می‌کند و به خط زمانی عمودی، زنجیره‌ی فلشی، جدول Markdown، فهرست شماره‌دار یا کد Mermaid تبدیل می‌کند.",
-    short_desc="فهرست تاریخ و رویداد را به خط زمانی متنی، جدول Markdown یا Mermaid تبدیل کن.",
+    short_desc="خط زمانی قابل‌ویرایش برای پاورپوینت (PPTX)، تصویر PNG یا متن از فهرست تاریخ و رویداد.",
     audience="مناسب: تاریخچه‌ی شرکت و پروژه، گزارش و پایان‌نامه، اسلاید مسیر زمانی، مستندات",
     maker=f'''<label for="src">رویدادها (هر خط: تاریخ: رویداد)</label>
 <textarea id="src" class="tall" dir="auto" placeholder="۱۳۹۸: تأسیس شرکت&#10;۱۴۰۰: عرضه‌ی نسخه‌ی اول"></textarea>
 {IN_BTNS}
+<div class="opts"><div><label for="gdir">شکل نمودار</label><select id="gdir"><option value="h">افقی</option><option value="v">عمودی (برای متن‌های بلند)</option></select></div>
+<div><label for="gorder">جهت</label><select id="gorder"><option value="rtl">راست به چپ (فارسی)</option><option value="ltr">چپ به راست</option></select></div>
+<div><label for="tcol">رنگ</label><input type="color" id="tcol" value="#2563eb"></div></div>
+<div id="gbox"></div>
+<div class="btns">{B("pptx", "⬇️ دانلود PowerPoint (قابل‌ویرایش)", False)}{B("png", "🖼️ دانلود PNG")}</div>
+<h3>خروجی متنی</h3>
 <div class="opts"><div><label for="style">قالب خروجی</label><select id="style"><option value="vertical">خط زمانی عمودی (● و │)</option><option value="chain">زنجیره‌ی فلشی (→)</option><option value="list">فهرست شماره‌دار</option><option value="table">جدول Markdown</option><option value="mermaid">کد Mermaid (timeline)</option></select></div>
 <div><label for="sort">ترتیب</label><select id="sort"><option value="asc">قدیم به جدید (مرتب‌سازی بر اساس تاریخ)</option><option value="desc">جدید به قدیم</option><option value="none">همان ترتیب نوشته‌شده</option></select></div>
-<div id="tw" hidden><label for="ttl">عنوان نمودار (Mermaid)</label><input id="ttl" dir="auto" autocomplete="off" placeholder="مثلاً تاریخچه‌ی شرکت"></div></div>
+<div><label for="ttl">عنوان (اختیاری)</label><input id="ttl" dir="auto" autocomplete="off" placeholder="مثلاً تاریخچه‌ی شرکت"></div></div>
 <label for="dst">خروجی</label>
 <textarea id="dst" class="codebox" readonly dir="auto" aria-live="polite"></textarea>
 {OUT_BTNS}
 <div class="stat" id="stat" aria-live="polite"></div>
 {FOOT_T}''',
-    steps=["رویدادها را بنویس: هر خط یک رویداد، با «:» یا «|» یا « - » میان تاریخ و رویداد.", "قالب خروجی و ترتیب را انتخاب کن؛ برای نمودار Mermaid، عنوان هم بنویس.", "خروجی را کپی کن و در اسلاید، گزارش یا README بگذار."],
+    steps=["رویدادها را بنویس: هر خط یک رویداد، با «:» یا «|» یا « - » میان تاریخ و رویداد.", "قالب خروجی و ترتیب را انتخاب کن؛ برای نمودار Mermaid، عنوان هم بنویس.", "نمودار را به شکل اسلاید قابل‌ویرایش پاورپوینت یا تصویر PNG دانلود کن، یا خروجی متنی را کپی کن."],
     sections=[
         ("مثال", '<div class="row ba"><div class="out"><strong>ورودی</strong><p dir="rtl">۱۴۰۰: عرضه‌ی نسخه‌ی اول<br>۱۳۹۸: تأسیس شرکت</p></div><div class="out"><strong>خروجی (عمودی)</strong><p dir="rtl">● ۱۳۹۸<br>│   تأسیس شرکت<br>│<br>● ۱۴۰۰<br>│   عرضه‌ی نسخه‌ی اول<br>╵</p></div></div>'),
         ("قالب‌های خروجی", "<ul><li><strong>خط زمانی عمودی:</strong> متن ساده برای ایمیل، گزارش و پیام‌رسان.</li><li><strong>زنجیره‌ی فلشی:</strong> یک سطر فشرده مثل «۱۳۹۸ (تأسیس) → ۱۴۰۰ (عرضه)» مناسب عنوان اسلاید.</li><li><strong>فهرست شماره‌دار:</strong> برای متن گزارش و پایان‌نامه.</li><li><strong>جدول Markdown:</strong> برای README و مستندات؛ برای جدول از فایل CSV، <a href=\"/tools/persian/csv-to-markdown-table\">تبدیل CSV به جدول Markdown</a> را ببین.</li><li><strong>Mermaid:</strong> کد نمودار Timeline که در گیت‌هاب، Obsidian و ویرایشگرهای پشتیبان Mermaid به نمودار گرافیکی تبدیل می‌شود. رویدادهای هم‌تاریخ زیر یک تاریخ جمع می‌شوند.</li></ul>"),

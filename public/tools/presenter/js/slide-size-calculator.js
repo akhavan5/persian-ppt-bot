@@ -14,6 +14,13 @@
 
   if (typeof document === "undefined" || !PX.$("ratio")) return;
   var $ = PX.$, PRE = { "16:9": [16, 9], "4:3": [4, 3], "16:10": [16, 10], "1:1": [1, 1], "3:4": [3, 4], "9:16": [9, 16], "a4": [297, 210], "21:9": [21, 9] };
+  // اندازه‌های آماده: [نسبت، مقدار عرض (سانتی‌متر)]
+  var SIZES = { wide: ["16:9", 33.867], a4: ["a4", 29.7], a1p: ["custom", 59.4, 594, 841], a0p: ["custom", 84.1, 841, 1189], story: ["9:16", 19.05], post: ["1:1", 25.4] };
+  $("preset").onchange = function () {
+    var s = SIZES[$("preset").value]; if (!s) return;
+    $("ratio").value = s[0]; if (s[0] === "custom") { $("rw").value = s[2]; $("rh").value = s[3]; }
+    $("fixed").value = "w"; $("unit").value = "cm"; $("val").value = s[1]; run();
+  };
   var fmt = function (n, d) { return PX.fa((Math.round(n * Math.pow(10, d)) / Math.pow(10, d)).toString().replace(".", "٫")); };
   function ratio() {
     var r = $("ratio").value; $("cr").hidden = r !== "custom";
@@ -33,6 +40,13 @@
     resolutions(r[0], r[1]).forEach(function (x) { rr.appendChild(PX.el("span", { "class": "chip", text: PX.fa(x[0]) + " × " + PX.fa(x[1]) })); });
     $("rtxt").textContent = "نسبت " + PX.fa(Math.round(r[0] * 100) / g) + " به " + PX.fa(Math.round(r[1] * 100) / g) + " (" + PX.fa((Math.round(r[0] / r[1] * 1000) / 1000).toString().replace(".", "٫")) + " : ۱)";
   }
+  $("mk").onclick = function () {
+    var r = ratio(), v = +PX.en($("val").value.replace("٫", ".").replace(",", "."));
+    if (!(v > 0)) return PX.msg("عدد مثبت وارد کن.", "err");
+    var o = calc({ rw: r[0], rh: r[1], fixed: $("fixed").value, value: v, unit: $("unit").value, dpi: Math.max(1, +PX.en($("dpi").value) || 96) });
+    if (Math.min(o.wIn, o.hIn) < 1 || Math.max(o.wIn, o.hIn) > 56) return PX.msg("پاورپوینت فقط اسلاید با هر ضلع بین ۲٫۵۴ تا ۱۴۲ سانتی‌متر را می‌پذیرد. برای چاپ بزرگ‌تر (بنر)، نصف اندازه را بساز و هنگام چاپ ۲۰۰٪ کن.", "err");
+    PX.office.save("slide-" + Math.round(o.wCm * 10) / 10 + "x" + Math.round(o.hCm * 10) / 10 + "cm.pptx", PX.office.pptx({ w: o.emuW, h: o.emuH, slides: [{ layout: 1, title: "عنوان ارائه", body: "نام ارائه‌دهنده" }] }));
+  };
   PX.watch(["ratio", "rw", "rh", "val", "unit", "dpi", "fixed"], run, 60);
   run();
 })();

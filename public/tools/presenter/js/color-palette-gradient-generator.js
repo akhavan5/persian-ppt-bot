@@ -21,7 +21,21 @@
     var list = cols.join(", ");
     return type === "radial" ? "radial-gradient(circle, " + list + ")" : "linear-gradient(" + angle + "deg, " + list + ")";
   }
-  PX.logic.palette = { palette: palette, gradient: gradient };
+  // پالت ← رنگ‌های تم پاورپوینت: متن تیره و پس‌زمینه‌ی روشن خوانا + ۶ رنگ تأکیدی که روی سفید دیده می‌شوند
+  function themeColors(p, base) {
+    var h = C.toHsl(C.parse(base)), acc = [];
+    function add(c) {
+      var x = C.toHsl(c), l = x[2]; while (C.ratio(C.fromHsl(x[0], x[1], l), [255, 255, 255]) < 3 && l > .05) l -= .02;
+      var hex = C.hex(C.fromHsl(x[0], x[1], l)); var rgb = C.parse(hex), near = acc.some(function (a) { return C.parse(a).reduce(function (s, v, i) { return s + Math.abs(v - rgb[i]); }, 0) < 40; });
+      if (!near && acc.length < 6) acc.push(hex);
+    }
+    [base].concat(p).forEach(function (hex) { var c = C.parse(hex), x = C.toHsl(c); if (x[2] < .9) add(c); });
+    for (var i = 1; acc.length < 6 && i < 20; i++) add(C.fromHsl(h[0] + i * 47, Math.max(.45, h[1]), .42));
+    var o = { dk1: "#111827", lt1: "#FFFFFF", dk2: C.hex(C.fromHsl(h[0], Math.min(.5, h[1]), .2)), lt2: C.hex(C.fromHsl(h[0], Math.min(.4, h[1]), .96)) };
+    acc.forEach(function (c, i) { o["accent" + (i + 1)] = c; });
+    return o;
+  }
+  PX.logic.palette = { palette: palette, gradient: gradient, themeColors: themeColors };
 
   if (typeof document === "undefined" || !PX.$("base")) return;
   var $ = PX.$, cur = [];
@@ -34,6 +48,11 @@
       b.onclick = function () { PX.copy(h, "رنگ " + h + " کپی شد ✓"); }; box.appendChild(b);
     });
     $("hexes").value = p.join("\n");
+    var tc = themeColors(p, C.hex(C.parse($("base").value))), tb = $("theme"); tb.textContent = "";
+    [["dk2", "متن ۲ (تیره)"], ["lt2", "پس‌زمینه‌ی ۲"], ["accent1", "تأکید ۱"], ["accent2", "تأکید ۲"], ["accent3", "تأکید ۳"], ["accent4", "تأکید ۴"], ["accent5", "تأکید ۵"], ["accent6", "تأکید ۶"]].forEach(function (x) {
+      var b = PX.el("button", { type: "button", "class": "sw", "data-nogate": "", title: "کپی " + tc[x[0]] }, [PX.el("i", { style: "background:" + tc[x[0]] }), PX.el("b", { text: tc[x[0]] }), PX.el("span", { "class": "muted", text: x[1] })]);
+      b.onclick = function () { PX.copy(tc[x[0]], "رنگ " + tc[x[0]] + " کپی شد ✓"); }; tb.appendChild(b);
+    });
     var cols = $("gmode").value === "all" ? p : [p[0], p[p.length - 1]], ang = Math.max(0, Math.min(360, +$("ang").value || 0));
     $("ang").disabled = $("gtype").value === "radial";
     var g = gradient(cols, $("gtype").value, ang); $("gprev").style.background = g; $("css").value = "background: " + g + ";";
@@ -42,6 +61,13 @@
   $("basec").addEventListener("input", function () { $("base").value = $("basec").value.toUpperCase(); render(); });
   $("base").addEventListener("input", function () { var c = C.parse($("base").value); if (c) $("basec").value = C.hex(c).toLowerCase(); render(); });
   PX.watch(["scheme", "gtype", "gmode", "ang"], render, 40);
+  $("mk").onclick = function () {
+    var p = palette($("base").value, $("scheme").value); if (!p) return PX.msg("کد رنگ پایه معتبر نیست.", "err");
+    var tc = themeColors(p, C.hex(C.parse($("base").value))), W = 12192000, sh = [], on = function (h) { return C.ratio(C.parse(h), [255, 255, 255]) >= 4.5 ? "#FFFFFF" : "#111827"; };
+    for (var i = 1; i <= 6; i++) sh.push({ x: 500000 + (6 - i) * 1890000, y: 2600000, w: 1700000, h: 2200000, geom: "roundRect", fill: "accent" + i, text: [{ t: "تأکید " + PX.fa(i), size: 18, bold: true, color: on(tc["accent" + i]) }, { t: tc["accent" + i], size: 14, color: on(tc["accent" + i]) }] });
+    sh.push({ x: 500000, y: 5300000, w: W - 1000000, h: 800000, fill: "bg2", text: [{ t: "نمونه‌ی متن روی پس‌زمینه‌ی روشن تم", size: 20, color: "tx2" }] });
+    PX.office.save("theme-palette.pptx", PX.office.pptx({ colors: tc, slides: [{ layout: 1, title: "عنوان ارائه", body: "این فایل با رنگ‌های پالت تو تنظیم شده است" }, { layout: 2, title: "رنگ‌های تم", body: " ", shapes: sh }] }));
+  };
   $("rnd").onclick = rand;
   $("cph").onclick = function () { PX.copy(cur.join(", ")); };
   $("cpc").onclick = function () { PX.copy($("css").value); };
