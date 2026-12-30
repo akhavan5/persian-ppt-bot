@@ -18,6 +18,7 @@
     busy = true; $("go").disabled = true; $("out").textContent = ""; PX.msg("در حال پردازش…"); AX.prog(0);
     try {
       var keep = $("mode").value === "keep", ch = keep ? await AX.speedKeepPitch(au.ch, au.sr, r, function (p) { AX.prog(p * 0.7); }) : AX.speedTape(au.ch, r), fmt = $("fmt").value;
+      if ($("norm").checked) ch = AX.normalize(ch, au.sr);
       var out = await AX.encode(ch, au.sr, fmt, +$("kb").value, false);
       AX.result($("out"), { blob: out, name: name + "-x" + String(r).replace(".", "_") + AX.ext(fmt), info: "مدت " + AX.fmt(ch[0].length / au.sr) + " · " + AX.bytes(out.size) }); PX.msg("آماده شد ✓", "ok");
     } catch (e) { PX.msg(e.message, "err"); }

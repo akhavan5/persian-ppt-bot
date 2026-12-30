@@ -7,7 +7,7 @@
   PX.logic.recorder = { pickMime: pickMime, extOf: extOf };
 
   if (typeof document === "undefined" || !PX.$("start")) return;
-  var $ = PX.$, AX = PX.audio, rec = null, stream = null, chunks = [], ac = null, raf = 0, acc = 0, t0 = 0, state = "idle", mime = "", last = null;
+  var $ = PX.$, AX = PX.audio, rec = null, stream = null, chunks = [], ac = null, raf = 0, acc = 0, t0 = 0, state = "idle", mime = "", last = null, takes = [];
   function show() {
     var on = state === "rec", pa = state === "pause";
     $("box").className = "rec" + (on ? " live" : ""); $("start").hidden = state !== "idle"; $("pause").hidden = state === "idle"; $("stop").hidden = state === "idle";
@@ -32,7 +32,7 @@
   }
   async function start() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") return PX.msg("این مرورگر ضبط صدا را پشتیبانی نمی‌کند، یا صفحه با https باز نشده است.", "err");
-    PX.msg(""); AX.clearUrls(); $("out").textContent = ""; $("conv").hidden = true;
+    PX.msg(""); $("conv").hidden = true;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: $("dev").value ? { exact: $("dev").value } : undefined, noiseSuppression: $("ns").checked, echoCancellation: $("ec").checked, autoGainControl: $("ag").checked } });
     } catch (e) { return err(e); }
@@ -54,18 +54,52 @@
     var blob = new Blob(chunks, { type: (mime || "audio/webm").split(";")[0] });
     if (!blob.size) return PX.msg("صدایی ضبط نشد؛ دوباره امتحان کن.", "err");
     last = { blob: blob, name: "voice-" + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "") + extOf(mime) };
-    AX.result($("out"), { blob: blob, name: last.name, info: "فایل اصلی ضبط (" + AX.bytes(blob.size) + ")" }); $("conv").hidden = false; PX.msg("ضبط تمام شد ✓ می‌توانی فایل را دانلود یا به WAV و MP3 تبدیل کنی.", "ok");
+    takes.push(last); renderTakes(); $("conv").hidden = false; PX.msg("ضبط " + PX.fa(takes.length) + " ذخیره شد ✓ «شروع ضبط» را بزن تا بعدی را ضبط کنی.", "ok");
+  }
+  // هر ضبط یک «برداشت» شماره‌دار است (مثلاً یک اسلاید)؛ قابل شنیدن، حذف و دانلود یک‌جا
+  function takeName(i, ext) { return "slide-" + PX.pad2(i + 1) + ext; }
+  function renderTakes() {
+    AX.clearUrls(); $("out").textContent = "";
+    takes.forEach(function (t, i) {
+      var box = $("out"); AX.result(box, { blob: t.blob, name: takeName(i, extOf(t.blob.type)), info: AX.bytes(t.blob.size) });
+      var del = PX.el("button", { type: "button", "class": "alt mini", "data-nogate": "", text: "✕ حذف این ضبط" });
+      del.onclick = function () { takes.splice(i, 1); last = takes[takes.length - 1] || null; $("conv").hidden = !last; renderTakes(); };
+      box.lastChild.appendChild(del);
+    });
+  }
+  async function process(t) {
+    var a = await AX.decode({ name: t.name, size: t.blob.size, type: t.blob.type, arrayBuffer: function () { return t.blob.arrayBuffer(); } });
+    if ($("trim").checked) a.ch = AX.trimSilence(a.ch, a.sr, { min: 1, keep: 0.4 });
+    if ($("norm").checked) a.ch = AX.normalize(a.ch, a.sr);
+    return a;
+  }
+  async function all() {
+    if (!takes.length) return;
+    try {
+      if (typeof JSZip === "undefined") await AX.loadScript("/jszip.min.js");
+      var z = new JSZip();
+      for (var i = 0; i < takes.length; i++) {
+        PX.msg("تبدیل ضبط " + PX.fa(i + 1) + " از " + PX.fa(takes.length) + "…");
+        var a = await process(takes[i]); z.file(takeName(i, ".mp3"), await AX.encodeMp3(a.ch, a.sr, +$("kb").value, AX.prog, $("mono").checked));
+      }
+      PX.download("slides-audio.zip", await z.generateAsync({ type: "blob" }), "application/zip"); PX.msg("ZIP آماده شد ✓", "ok");
+    } catch (e) { PX.msg(e.message, "err"); } AX.prog(null);
   }
   async function convert(fmt) {
     if (!last) return; PX.msg("در حال تبدیل…"); AX.prog(0);
     try {
-      var a = await AX.decode({ name: last.name, size: last.blob.size, type: last.blob.type, arrayBuffer: function () { return last.blob.arrayBuffer(); } });
+      var a = await process(last);
       var out = await AX.encode(a.ch, a.sr, fmt, +$("kb").value, $("mono").checked);
       AX.result($("out"), { blob: out, name: AX.baseName(last.name) + AX.ext(fmt), info: fmt.toUpperCase() + " · " + AX.bytes(out.size) }); PX.msg("تبدیل شد ✓", "ok");
     } catch (e) { PX.msg(e.message, "err"); } AX.prog(null);
   }
   $("start").onclick = start; $("pause").onclick = pause; $("stop").onclick = stop;
   $("towav").onclick = function () { convert("wav"); }; $("tomp3").onclick = function () { convert("mp3"); };
+  $("zipall").onclick = all;
+  $("script").addEventListener("input", function () { try { localStorage.setItem("rec-script", this.value); } catch (e) {} });
+  try { $("script").value = localStorage.getItem("rec-script") || ""; } catch (e) {}
+  $("fs").oninput = function () { $("script").style.fontSize = this.value + "px"; };
+  window.addEventListener("beforeunload", function (e) { if (takes.length || state !== "idle") { e.preventDefault(); e.returnValue = ""; } });
   window.addEventListener("pagehide", cleanup);
   show(); clock();
 })();

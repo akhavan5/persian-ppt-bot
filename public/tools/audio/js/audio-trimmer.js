@@ -31,14 +31,35 @@
   window.addEventListener("resize", draw);
   $("play").onclick = function () { if (au) play(); };
   $("fmt").onchange = function () { $("kbw").hidden = $("fmt").value !== "mp3"; };
+  function modeUi() { var m = $("mode").value; $("sil").hidden = m !== "silence"; $("spl").hidden = m !== "split"; }
+  $("mode").onchange = modeUi; modeUi();
+  function num(id, def) { var v = parseFloat(PX.en($(id).value).replace("٫", ".")); return isNaN(v) ? def : v; }
   $("go").onclick = async function () {
     if (!au || busy) return; busy = true; stopPlay(); $("go").disabled = true; $("out").textContent = ""; PX.msg("در حال پردازش…"); AX.prog(0);
     try {
-      var a = sel[0] * dur(), b = sel[1] * dur(), keep = $("mode").value === "keep", ch = keep ? AX.slice(au.ch, au.sr, a, b) : AX.cutOut(au.ch, au.sr, a, b), fmt = $("fmt").value;
+      var a = sel[0] * dur(), b = sel[1] * dur(), mode = $("mode").value, fmt = $("fmt").value, keep = mode !== "cut";
+      // حذف مکث و تقسیم روی بازه‌ی انتخابی کار می‌کنند (به‌طور پیش‌فرض کل فایل)
+      var ch = keep ? AX.slice(au.ch, au.sr, a, b) : AX.cutOut(au.ch, au.sr, a, b), before = ch[0].length / au.sr, note = "";
+      if (mode === "silence") { ch = AX.trimSilence(ch, au.sr, { min: Math.max(0.3, num("smin", 0.8)), keep: 0.3 }); note = " · " + AX.fmt(before - ch[0].length / au.sr) + " مکث حذف شد"; }
+      if ($("norm").checked) ch = AX.normalize(ch, au.sr);
+      if (mode === "split") {
+        var sec = num("mins", 10) * 60; if (!(sec >= 6)) throw new Error("طول هر قطعه را دست‌کم ۰٫۱ دقیقه بنویس.");
+        var n = Math.ceil(ch[0].length / au.sr / sec - 1e-6); if (n > 200) throw new Error("بیش از ۲۰۰ قطعه می‌شود؛ طول قطعه را بیشتر کن.");
+        if (typeof JSZip === "undefined") await AX.loadScript("/jszip.min.js");
+        var z = new JSZip();
+        for (var i = 0; i < n; i++) {
+          PX.msg("قطعه‌ی " + PX.fa(i + 1) + " از " + PX.fa(n) + "…");
+          var part = AX.slice(ch, au.sr, i * sec, (i + 1) * sec), pb = await AX.encode(part, au.sr, fmt, +$("kb").value, false);
+          z.file(name + "-" + String(i + 1).padStart(String(n).length, "0") + AX.ext(fmt), pb);
+        }
+        var zb = await z.generateAsync({ type: "blob" }), zu = AX.url(zb);
+        $("out").appendChild(PX.el("p", {}, [PX.el("a", { "class": "btn", href: zu, download: name + "-parts.zip", text: "⬇ دانلود " + PX.fa(n) + " قطعه (ZIP · " + AX.bytes(zb.size) + ")" })]));
+        PX.msg("آماده شد ✓", "ok"); AX.prog(null); busy = false; $("go").disabled = false; return;
+      }
       if (!ch[0].length) throw new Error("بازه‌ی انتخابی خالی است.");
       ch = AX.fade(ch, au.sr, Math.max(0, +PX.en($("fi").value) || 0), Math.max(0, +PX.en($("fo").value) || 0));
       var out = await AX.encode(ch, au.sr, fmt, +$("kb").value, false);
-      AX.result($("out"), { blob: out, name: name + (keep ? "-cut" : "-removed") + AX.ext(fmt), info: "مدت " + AX.fmt(ch[0].length / au.sr) + " · " + AX.bytes(out.size) }); PX.msg("آماده شد ✓", "ok");
+      AX.result($("out"), { blob: out, name: name + (mode === "silence" ? "-nosilence" : keep ? "-cut" : "-removed") + AX.ext(fmt), info: "مدت " + AX.fmt(ch[0].length / au.sr) + " · " + AX.bytes(out.size) + note }); PX.msg("آماده شد ✓", "ok");
     } catch (e) { PX.msg(e.message, "err"); }
     AX.prog(null); busy = false; $("go").disabled = false;
   };

@@ -35,11 +35,12 @@ tool(
 <div class="btns">{B("start", "🎙️ شروع ضبط", False)}<button type="button" class="alt" id="pause" hidden data-nogate>⏸ توقف موقت</button><button type="button" id="stop" hidden data-nogate>⏹ پایان ضبط</button></div>
 <div id="opts"><div class="opts"><div><label for="dev">میکروفون</label><select id="dev"><option value="">میکروفون پیش‌فرض</option></select></div></div>
 <div class="inline"><label><input type="checkbox" id="ns" checked> کاهش نویز</label><label><input type="checkbox" id="ec" checked> حذف پژواک</label><label><input type="checkbox" id="ag" checked> تنظیم خودکار بلندی</label></div></div>
-<div id="conv" hidden><h3 class="sub">تبدیل ضبط به فرمت دیگر</h3><div class="opts"><div><label for="kb">کیفیت MP3</label><select id="kb">{KBOPT()}</select></div></div>
-<div class="inline"><label><input type="checkbox" id="mono"> MP3 تک‌کاناله (حجم کمتر)</label></div>
-<div class="btns">{B("towav", "⇄ تبدیل به WAV")}{B("tomp3", "⇄ تبدیل به MP3")}</div></div>
+<div class="opts"><div style="grid-column:1/-1"><label for="script">متن گفتار (اختیاری؛ هنگام ضبط از روی آن بخوان)</label><textarea id="script" dir="auto" style="min-height:130px;font-size:20px;line-height:2" placeholder="متن همین اسلاید را این‌جا بچسبان…"></textarea><label for="fs">اندازه‌ی نوشته</label><input id="fs" type="range" min="14" max="40" value="20" class="range"></div></div>
+<div id="conv" hidden><h3 class="sub">خروجی گرفتن</h3><div class="opts"><div><label for="kb">کیفیت MP3</label><select id="kb">{KBOPT()}</select></div></div>
+<div class="inline"><label><input type="checkbox" id="mono" checked> MP3 تک‌کاناله (حجم کمتر)</label><label><input type="checkbox" id="norm" checked> بلند و یکنواخت‌کردن صدا</label><label><input type="checkbox" id="trim" checked> کوتاه‌کردن سکوت‌ها</label></div>
+<div class="btns">{B("tomp3", "⇄ آخرین ضبط به MP3")}{B("towav", "⇄ آخرین ضبط به WAV")}{B("zipall", "🗜️ همه‌ی ضبط‌ها (MP3 در ZIP)")}</div></div>
 {FOOT}''',
-    steps=["دکمه‌ی «شروع ضبط» را بزن و در پنجره‌ی مرورگر اجازه‌ی میکروفون را بده.", "هر وقت خواستی «توقف موقت» بزن و ادامه بده؛ نشان‌گر سطح صدا نشان می‌دهد میکروفون صدایت را می‌گیرد.", "با «پایان ضبط» فایل را پخش و دانلود کن، یا به WAV یا MP3 تبدیل کن."],
+    steps=["دکمه‌ی «شروع ضبط» را بزن و در پنجره‌ی مرورگر اجازه‌ی میکروفون را بده.", "هر وقت خواستی «توقف موقت» بزن و ادامه بده؛ نشان‌گر سطح صدا نشان می‌دهد میکروفون صدایت را می‌گیرد.", "با «پایان ضبط» ضبط شماره می‌گیرد؛ برای هر اسلاید یک بار ضبط کن و آخر کار همه را به‌صورت MP3 در یک ZIP بگیر."],
     sections=[
         ("فرمت فایل ضبط‌شده", "<p>مرورگر صدا را مستقیم در قالب فشرده ضبط می‌کند: در کروم، ادج و فایرفاکس معمولاً WebM با کدک Opus و در سافاری M4A (AAC). این فایل‌ها کم‌حجم‌اند (برای گفتار چند صد کیلوبایت در دقیقه) ولی همه‌ی برنامه‌ها WebM را باز نمی‌کنند؛ پس دکمه‌های تبدیل به <strong>WAV</strong> (بدون افت کیفیت، حدود ۱۰ مگابایت در دقیقه برای استریو ۴۴٫۱ کیلوهرتز) و <strong>MP3</strong> (حدود ۱ مگابایت در دقیقه با ۱۲۸ kbps) را گذاشته‌ایم.</p>"),
         ("چند نکته برای ضبط بهتر", "<ul><li>میکروفون را ۱۵ تا ۲۰ سانتی‌متر از دهان نگه دار و در اتاقی ساکت و بدون پژواک ضبط کن؛ پتو و پرده پژواک را کم می‌کند.</li><li>«کاهش نویز» و «حذف پژواک» برای گفتار مفید است؛ برای ضبط موسیقی یا ساز آن‌ها را خاموش کن، چون صدا را دست‌کاری می‌کنند.</li><li>اگر چند میکروفون داری، بعد از اولین ضبط فهرستشان در «میکروفون» ظاهر می‌شود.</li><li>پیش از ضبط بلند، یک ضبط کوتاه آزمایشی بگیر و پخشش کن.</li></ul>"),
@@ -70,17 +71,20 @@ tool(
     quick="فایل‌های WAV را در کادر رها کن، کیفیت MP3 را انتخاب کن (۱۲۸ kbps برای بیشتر کارها خوب است) و «تبدیل به MP3» را بزن. حجم فایل معمولاً حدود ده برابر کمتر می‌شود و چند فایل را هم می‌توانی یک‌جا تبدیل و به‌صورت ZIP دانلود کنی.",
     short_desc="WAV را با موتور LAME به MP3 کم‌حجم تبدیل کن؛ چند فایل، انتخاب کیفیت و دانلود ZIP.",
     audience="مناسب: ویس و ضبط‌های پرحجم، پادکست و صدای اسلاید، ارسال فایل صوتی در پیام‌رسان و ایمیل",
-    maker=f'''{AUDIO_DROP(True)}
+    maker=f'''{DROP(("🎧", "فایل صوتی یا ویدیو را اینجا رها کن یا انتخاب کن", "انتخاب فایل"), True, "audio/*,video/*,.wav,.mp3,.m4a,.aac,.ogg,.opus,.flac,.webm,.mp4,.mov")}
 <ul class="flist" id="list"></ul><p class="muted" id="count"></p>
-<div class="opts"><div><label for="kb">کیفیت MP3</label><select id="kb">{KBOPT()}</select></div></div>
+<div class="opts"><div><label for="kb">کیفیت MP3</label><select id="kb">{KBOPT()}</select></div>
+<div><label for="max">سقف حجم هر فایل (مگابایت، اختیاری)</label><input id="max" dir="ltr" inputmode="decimal" placeholder="مثلاً 10" autocomplete="off"></div></div>
+<p class="muted">با نوشتن سقف حجم، کیفیت و تعداد کانال خودکار انتخاب می‌شود.</p>
+<label class="chk"><input type="checkbox" id="norm"> <span>بلند و یکنواخت‌کردن صدا (برای ضبط‌های ضعیف)</span></label>
 <div class="inline"><label><input type="checkbox" id="mono"> تک‌کاناله (برای گفتار؛ حجم نصف می‌شود)</label></div>
 <div class="btns">{B("go", "🎼 تبدیل به MP3", False)}{B("zip", "🗜️ دانلود همه (ZIP)")}{B("clear", "🗑️ پاک کردن فهرست")}</div>
 {FOOT}''',
-    steps=["فایل‌های WAV (یا MP3، M4A، OGG و FLAC) را رها کن یا انتخاب کن.", "کیفیت MP3 را تعیین کن و در صورت نیاز تک‌کاناله را بزن.", "«تبدیل به MP3» را بزن و هر فایل را جدا دانلود کن، یا همه را با ZIP بگیر."],
+    steps=["فایل‌های WAV (یا MP3، M4A، OGG، ویس تلگرام و حتی ویدیوی MP4) را رها کن یا انتخاب کن.", "کیفیت MP3 را تعیین کن و در صورت نیاز تک‌کاناله را بزن.", "«تبدیل به MP3» را بزن و هر فایل را جدا دانلود کن، یا همه را با ZIP بگیر."],
     sections=[
         ("کدام کیفیت MP3 را انتخاب کنم؟", '<div class="tablewrap"><table><thead><tr><th>کیفیت</th><th class="n">حجم تقریبی هر دقیقه</th><th>مناسب برای</th></tr></thead><tbody><tr><td>۶۴ kbps</td><td class="n">حدود ۰٫۵ مگابایت</td><td>گفتار، ویس و کلاس ضبط‌شده</td></tr><tr><td>۱۲۸ kbps</td><td class="n">حدود ۱ مگابایت</td><td>پادکست، صدای اسلاید و موسیقی عادی</td></tr><tr><td>۱۹۲ kbps</td><td class="n">حدود ۱٫۴ مگابایت</td><td>موسیقی با کیفیت بالا</td></tr><tr><td>۳۲۰ kbps</td><td class="n">حدود ۲٫۴ مگابایت</td><td>بیشینه‌ی کیفیت MP3</td></tr><tr><td>WAV استریو ۴۴٫۱ کیلوهرتز (مرجع)</td><td class="n">حدود ۱۰ مگابایت</td><td>فایل بدون فشرده‌سازی</td></tr></tbody></table></div><p class="muted">حجم‌ها تقریبی‌اند و برای گفتار تک‌کاناله نصف می‌شود.</p>'),
         ("WAV و MP3 چه فرقی دارند؟", "<p>WAV صدا را بدون فشرده‌سازی نگه می‌دارد، پس کیفیت کامل ولی حجم زیاد دارد. MP3 با حذف بخش‌هایی از صدا که گوش انسان کمتر می‌شنود، حجم را چند برابر کم می‌کند؛ این فشرده‌سازی «با افت» است و تبدیل دوباره‌ی MP3 به MP3 کیفیت را بیشتر کم می‌کند. پس فایل اصلی WAV را نگه دار و فقط نسخه‌ی MP3 را پخش کن یا بفرست.</p>"),
-        ("نکته‌ها و محدودیت‌ها", "<ul><li>تبدیل با LAME (رمزگذار شناخته‌شده‌ی MP3) انجام می‌شود و کیفیت خروجی را خودت با بیت‌ریت تعیین می‌کنی.</li><li>نرخ نمونه‌ی MP3 از ۸ تا ۴۸ کیلوهرتز پشتیبانی می‌شود؛ اگر WAV مثلاً ۹۶ کیلوهرتز باشد به ۴۸ کیلوهرتز تبدیل می‌شود.</li><li>فایل‌های WAV با قالب PCM (۸، ۱۶، ۲۴ و ۳۲ بیت) و float پشتیبانی می‌شوند. هر فایل تا ۲۰۰ مگابایت.</li><li>تبدیل فایل‌های طولانی چند ثانیه تا چند دقیقه طول می‌کشد، چون پردازش روی دستگاه خودت است؛ تا پایان، صفحه را نبند.</li><li>برای بریدن یک بخش پیش از تبدیل، <a href=\"/tools/audio/audio-trimmer\">برش صدا</a> را ببین.</li></ul>"),
+        ("نکته‌ها و محدودیت‌ها", "<ul><li>از فایل ویدیویی (مثلاً MP4) فقط صدا برداشته می‌شود؛ اگر مرورگر کدک آن را نشناسد خطا می‌بینی. حجم ویدیو هم تا ۲۰۰ مگابایت است.</li><li>تبدیل با LAME (رمزگذار شناخته‌شده‌ی MP3) انجام می‌شود و کیفیت خروجی را خودت با بیت‌ریت تعیین می‌کنی.</li><li>نرخ نمونه‌ی MP3 از ۸ تا ۴۸ کیلوهرتز پشتیبانی می‌شود؛ اگر WAV مثلاً ۹۶ کیلوهرتز باشد به ۴۸ کیلوهرتز تبدیل می‌شود.</li><li>فایل‌های WAV با قالب PCM (۸، ۱۶، ۲۴ و ۳۲ بیت) و float پشتیبانی می‌شوند. هر فایل تا ۲۰۰ مگابایت.</li><li>تبدیل فایل‌های طولانی چند ثانیه تا چند دقیقه طول می‌کشد، چون پردازش روی دستگاه خودت است؛ تا پایان، صفحه را نبند.</li><li>برای بریدن یک بخش پیش از تبدیل، <a href=\"/tools/audio/audio-trimmer\">برش صدا</a> را ببین.</li></ul>"),
     ],
     faq=[
         ("چطور WAV را به MP3 تبدیل کنم؟", "فایل WAV را در کادر رها کن، کیفیت را انتخاب کن و «تبدیل به MP3» را بزن. بعد از چند ثانیه فایل MP3 برای دانلود آماده است."),
@@ -113,13 +117,16 @@ tool(
 <p class="muted" id="sd" aria-live="polite"></p>
 <div class="opts"><div><label for="ts">شروع (ثانیه یا دقیقه:ثانیه)</label><input id="ts" dir="ltr" autocomplete="off" inputmode="decimal"></div>
 <div><label for="te">پایان</label><input id="te" dir="ltr" autocomplete="off" inputmode="decimal"></div>
-<div><label for="mode">کار مورد نظر</label><select id="mode"><option value="keep">فقط بازه‌ی انتخابی بماند</option><option value="cut">بازه‌ی انتخابی حذف شود</option></select></div>
+<div><label for="mode">کار مورد نظر</label><select id="mode"><option value="keep">فقط بازه‌ی انتخابی بماند</option><option value="cut">بازه‌ی انتخابی حذف شود</option><option value="silence">مکث‌های طولانی کوتاه شوند</option><option value="split">تقسیم به قطعه‌های مساوی</option></select></div>
+<div id="sil" hidden><label for="smin">مکث بلندتر از چند ثانیه کوتاه شود؟</label><input id="smin" dir="ltr" inputmode="decimal" value="0.8"></div>
+<div id="spl" hidden><label for="mins">طول هر قطعه (دقیقه)</label><input id="mins" dir="ltr" inputmode="decimal" value="10"></div>
 <div><label for="fi">محو شدن آغاز (ثانیه)</label><input id="fi" type="number" min="0" step="0.1" value="0" dir="ltr"></div>
 <div><label for="fo">محو شدن پایان (ثانیه)</label><input id="fo" type="number" min="0" step="0.1" value="0" dir="ltr"></div>
 {FMT}{KBW()}</div>
+<label class="chk"><input type="checkbox" id="norm"> <span>بلند و یکنواخت‌کردن صدا (برای ضبط‌های ضعیف)</span></label>
 <div class="btns">{B("play", "▶ پیش‌شنود بازه")}{B("reset", "↺ انتخاب همه")}{B("go", "✂️ برش بزن", False)}</div></div>
 {FOOT}''',
-    steps=["فایل صوتی را رها کن یا انتخاب کن تا شکل موج نمایش داده شود.", "دو دستگیره‌ی قرمز را روی شکل موج بکش، یا زمان شروع و پایان را بنویس؛ با «پیش‌شنود» بازه را گوش بده.", "نگه‌داشتن یا حذف بازه، محو شدن و قالب خروجی را تعیین کن و «برش بزن» را بزن."],
+    steps=["فایل صوتی را رها کن یا انتخاب کن تا شکل موج نمایش داده شود.", "دو دستگیره‌ی قرمز را روی شکل موج بکش، یا زمان شروع و پایان را بنویس؛ با «پیش‌شنود» بازه را گوش بده.", "کار را انتخاب کن (نگه‌داشتن، حذف، کوتاه‌کردن مکث‌ها یا تقسیم)، قالب خروجی را تعیین کن و «برش بزن» را بزن."],
     sections=[
         ("دو روش برش", "<ul><li><strong>فقط بازه‌ی انتخابی بماند:</strong> مثل بریدن یک تکه از وسط فایل؛ مثلاً حذف مقدمه و پایان یک ضبط.</li><li><strong>بازه‌ی انتخابی حذف شود:</strong> بخش انتخابی (مثلاً یک سرفه یا مکث طولانی) برداشته می‌شود و دو طرفش به هم چسبانده می‌شود.</li></ul><p>برای پایان‌های نرم‌تر، «محو شدن» را روی نیم تا یک ثانیه بگذار تا صدا یک‌دفعه قطع نشود.</p>"),
         ("نکته‌های کیفیت", "<ul><li>اگر ورودی WAV یا ضبط اصلی است، خروجی WAV بدون هیچ افت کیفیتی است. اگر ورودی MP3 است و خروجی را هم MP3 بگیری، فشرده‌سازی دوباره کمی کیفیت را کم می‌کند؛ پس برای ویرایش‌های پشت‌سرهم، خروجی را WAV بگیر و در آخر یک‌بار به MP3 تبدیل کن.</li><li>برای قطع دقیق‌تر، زمان را با ثانیه‌ی اعشاری (مثل ۱۲٫۳۵) بنویس.</li><li>در گوشی، دستگیره‌ها را با انگشت بکش؛ برای دقت بیشتر از کادر زمان کمک بگیر.</li></ul>"),
@@ -157,6 +164,7 @@ tool(
 {FMT}{KBW()}</div>
 <div class="btns">{"".join(f'<button type="button" class="alt mini" data-r="{v}" data-nogate>{t}</button>' for v, t in [("0.5", "×۰٫۵"), ("0.75", "×۰٫۷۵"), ("1.25", "×۱٫۲۵"), ("1.5", "×۱٫۵"), ("2", "×۲")])}</div>
 <p class="muted" id="nd" aria-live="polite"></p>
+<label class="chk"><input type="checkbox" id="norm"> <span>بلند و یکنواخت‌کردن صدا (برای ضبط‌های ضعیف)</span></label>
 <div class="btns">{B("go", "⏩ تغییر سرعت", False)}</div></div>
 {FOOT}''',
     steps=["فایل صوتی را رها کن یا انتخاب کن.", "ضریب سرعت را بنویس یا یکی از دکمه‌های آماده را بزن (کمتر از ۱ کندتر، بیشتر از ۱ تندتر).", "روش و قالب خروجی را انتخاب کن و «تغییر سرعت» را بزن؛ سپس پخش و دانلود کن."],
@@ -193,6 +201,9 @@ tool(
     maker=f'''{AUDIO_DROP(True)}
 <ul class="flist" id="list"></ul><p class="muted" id="count"></p>
 <div class="opts"><div><label for="gap">مکث بین فایل‌ها (ثانیه)</label><input id="gap" value="0" dir="ltr" autocomplete="off" inputmode="decimal"></div>{FMT}{KBW()}</div>
+<div class="opts"><div><label for="bgm">موسیقی زمینه (اختیاری)</label><input id="bgm" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg"></div>
+<div id="bgo" hidden><label for="vol">بلندی موسیقی: <span id="volv"></span></label><input id="vol" type="range" min="3" max="60" value="12"><button type="button" class="alt mini" id="bgx" data-nogate>حذف موسیقی</button></div></div>
+<label class="chk"><input type="checkbox" id="norm" checked> <span>هم‌بلند کردن همه‌ی فایل‌ها</span></label>
 <div class="btns">{B("go", "🔗 چسباندن", False)}{B("clear", "🗑️ پاک کردن فهرست")}</div>
 {FOOT}''',
     steps=["فایل‌های صوتی را (دست‌کم دو فایل) رها کن یا انتخاب کن.", "با دکمه‌های ↑ و ↓ ترتیب را درست کن و در صورت نیاز مکث بین فایل‌ها را بنویس.", "قالب خروجی را انتخاب کن و «چسباندن» را بزن؛ سپس پخش و دانلود کن."],

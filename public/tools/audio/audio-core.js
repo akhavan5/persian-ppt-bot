@@ -131,6 +131,61 @@
     return out.map(function (d) { var r = new Float32Array(used), j3; for (j3 = 0; j3 < used; j3++) r[j3] = ws[j3] > 1e-3 ? d[j3] / ws[j3] : 0; return r; });
   };
 
+  /* ---------- بلندی، مکث و حجم ---------- */
+  // بلندی گفتار را به سطح یکنواخت می‌رساند (میانگین حدود ۱۷- دسی‌بل) و قله‌ها را نرم محدود می‌کند
+  AX.normalize = function (ch, sr) {
+    var m = AX.mix(ch), W = Math.max(1, Math.round(sr * 0.05)), r = [], i, j;
+    for (i = 0; i + W <= m.length; i += W) { var s = 0; for (j = i; j < i + W; j++) s += m[j] * m[j]; r.push(Math.sqrt(s / W)); }
+    var max = r.reduce(function (a, b) { return Math.max(a, b); }, 0); if (max < 1e-4) return ch;
+    var loud = r.filter(function (x) { return x > max * 0.1; }), rms = Math.sqrt(loud.reduce(function (a, x) { return a + x * x; }, 0) / loud.length);
+    var g = Math.min(20, 0.14 / rms);
+    return ch.map(function (c) {
+      var o = new Float32Array(c.length), k;
+      for (k = 0; k < c.length; k++) { var x = c[k] * g, a = Math.abs(x); o[k] = a <= 0.7 ? x : (x < 0 ? -1 : 1) * (0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28)); }
+      return o;
+    });
+  };
+  // مکث‌های بلندتر از min ثانیه به keep ثانیه کوتاه می‌شوند؛ آستانه از نویز زمینه‌ی خود فایل برآورد می‌شود
+  AX.trimSilence = function (ch, sr, o) {
+    var min = o.min || 0.8, keep = o.keep == null ? 0.3 : o.keep, m = AX.mix(ch), W = Math.max(1, Math.round(sr * 0.02)), r = [], i, j;
+    for (i = 0; i < m.length; i += W) { var s = 0, e = Math.min(m.length, i + W); for (j = i; j < e; j++) s += m[j] * m[j]; r.push(Math.sqrt(s / (e - i))); }
+    var q = r.slice().sort(function (a, b) { return a - b; }), floor = q[Math.floor(q.length * 0.1)] || 0, high = q[Math.floor(q.length * 0.95)] || 0;
+    var th = Math.min(Math.max(0.004, floor * 2.5), high * 0.15), ranges = [], start = 0, k = 0, half = Math.round(keep * sr / 2);
+    while (k < r.length) {
+      if (r[k] >= th) { k++; continue; }
+      var a = k; while (k < r.length && r[k] < th) k++;
+      var from = a * W, to = Math.min(m.length, k * W);
+      if ((to - from) / sr < min) continue;
+      var cutA = from === 0 ? 0 : from + half, cutB = to === m.length ? m.length : to - half;
+      if (cutB <= cutA) continue;
+      ranges.push([start, cutA]); start = cutB;
+    }
+    ranges.push([start, m.length]);
+    ranges = ranges.filter(function (x) { return x[1] > x[0]; });
+    var total = ranges.reduce(function (t, x) { return t + x[1] - x[0]; }, 0), f = Math.round(sr * 0.005);
+    if (!total) return ch;
+    return ch.map(function (c) {
+      var out = new Float32Array(total), p = 0;
+      ranges.forEach(function (x) {
+        var part = c.slice(x[0], x[1]), n = part.length, t;
+        for (t = 0; t < f && t < n; t++) { if (x[0] > 0) part[t] *= t / f; if (x[1] < c.length) part[n - 1 - t] *= t / f; }
+        out.set(part, p); p += n;
+      });
+      return out;
+    });
+  };
+  // بیت‌ریت و نرخ نمونه‌ای که MP3 را زیر maxBytes نگه دارد؛ ok=false یعنی حتی کمترین هم جا نمی‌شود
+  AX.fitMp3 = function (dur, maxBytes) {
+    var want = maxBytes * 8 / dur / 1000 * 0.97, list = [16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192], kb = list[0];
+    list.forEach(function (k) { if (k <= want) kb = k; });
+    return { kb: kb, ok: want >= 16, mono: kb < 96, rate: kb < 32 ? 22050 : 0 };
+  };
+  AX.mp3Under = async function (ch, sr, maxBytes, onProg) {
+    var f = AX.fitMp3(ch[0].length / sr, maxBytes);
+    if (f.rate && sr > f.rate) { ch = ch.map(function (c) { return AX.resampleLinear(c, sr, f.rate); }); sr = f.rate; }
+    return { blob: await AX.encodeMp3(ch, sr, f.kb, onProg, f.mono), kb: f.kb, mono: f.mono, ok: f.ok };
+  };
+
   /* ---------- رمزگشایی فایل ---------- */
   var actx = null;
   AX.ctx = function () { return actx || (actx = new (window.AudioContext || window.webkitAudioContext)()); };
@@ -146,10 +201,11 @@
 
   /* ---------- رابط ---------- */
   var AUDIO_RE = /\.(wav|mp3|m4a|aac|ogg|oga|opus|flac|webm|weba|mp4|3gp|amr|caf)$/i;
+  AX.isVideo = function (f) { return /^video\//.test(f.type) || /\.(mp4|mov|mkv|webm|m4v|3gp)$/i.test(f.name); };
   AX.isAudio = function (f) { return /^audio\//.test(f.type) || AUDIO_RE.test(f.name) || (/^video\/(webm|mp4)$/.test(f.type) && AUDIO_RE.test(f.name)); };
   AX.drop = function (o) {
     var zone = $(o.zone || "drop"), input = $(o.input || "file"), pick = $(o.pick || "pick");
-    function take(list) { var all = Array.prototype.slice.call(list), ok = all.filter(AX.isAudio); if (all.length && !ok.length) return PX.msg("فقط فایل صوتی (WAV، MP3، M4A، OGG، FLAC، WebM…) پذیرفته می‌شود.", "err"); if (ok.length < all.length) PX.msg("فایل‌های غیرصوتی کنار گذاشته شد.", "err"); else PX.msg(""); o.onFiles(o.multiple ? ok : ok.slice(0, 1)); }
+    function take(list) { var all = Array.prototype.slice.call(list), ok = all.filter(function (f) { return AX.isAudio(f) || (o.video && AX.isVideo(f)); }); if (all.length && !ok.length) return PX.msg("فقط فایل صوتی (WAV، MP3، M4A، OGG، FLAC، WebM…) پذیرفته می‌شود.", "err"); if (ok.length < all.length) PX.msg("فایل‌های غیرصوتی کنار گذاشته شد.", "err"); else PX.msg(""); o.onFiles(o.multiple ? ok : ok.slice(0, 1)); }
     pick.onclick = function () { input.click(); };
     input.onchange = function () { take(input.files); input.value = ""; };
     ["dragenter", "dragover"].forEach(function (e) { zone.addEventListener(e, function (ev) { ev.preventDefault(); zone.classList.add("on"); }); });
