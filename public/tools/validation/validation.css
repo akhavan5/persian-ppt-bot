@@ -1,0 +1,11 @@
+/* ===== ابزارهای هویت و اعتبارسنجی (/tools/validation/*) — روی tools.css و persian.css اضافه می‌شود ===== */
+input.num{direction:ltr;text-align:left;font-size:1.3rem;letter-spacing:.04em}
+.num{direction:ltr;unicode-bidi:isolate}
+td.num{text-align:left;white-space:nowrap}
+.verdict{border-radius:12px;padding:10px 14px;font-weight:700}
+.verdict.good{background:#e8f7ee;color:#116932}.verdict.bad{background:#fdecec;color:#b42318}
+.badrow td{background:#fdecec}
+.copyrow{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--soft);border-radius:12px;padding:8px 12px;margin-top:8px}
+.copyrow>div{min-width:0}.copyrow b{display:block;font-size:.82rem;color:var(--muted);font-weight:400}.copyrow span{display:block;font-weight:700;overflow-wrap:anywhere}
+.scroll{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:12px;margin-top:8px}.scroll table{margin:0}
+.maker h3{margin:18px 0 6px}

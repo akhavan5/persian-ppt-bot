@@ -300,3 +300,7 @@
 - [محاسبه‌ی ارزش افزوده](https://pptsaz.ir/tools/finance/vat-calculator): مالیات چند قلم کالا، جداکردن از مبلغ کل و تسویه‌ی فروش و خرید.
 - [مبلغ و تاریخ چک به حروف](https://pptsaz.ir/tools/finance/cheque-amount-words): مبلغ ریالی و تاریخ سررسید به حروف برای چک، قرارداد و رسید.
 - [تبدیل ریال و تومان](https://pptsaz.ir/tools/finance/rial-toman-converter): تبدیل تکی و گروهی ریال، تومان و ریال جدید با خوانش خلاصه‌ی مبلغ.
+- [ابزارهای هویت و اعتبارسنجی ایرانی](https://pptsaz.ir/tools/validation): فهرست سه ابزار
+- [اعتبارسنجی کد ملی](https://pptsaz.ir/tools/validation/national-code-validator): کد ملی و شناسه‌ی ملی، محل صدور و بررسی گروهی فهرست.
+- [تشخیص بانک از شماره کارت](https://pptsaz.ir/tools/validation/bank-card-checker): نام بانک از ۶ رقم اول و بررسی رقم کنترل، بدون ذخیره‌ی شماره.
+- [اعتبارسنجی شبا و تشخیص بانک](https://pptsaz.ir/tools/validation/sheba-validator): بررسی رقم کنترل شبا، نام بانک و کنترل گروهی لیست واریز.
