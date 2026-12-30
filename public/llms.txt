@@ -292,3 +292,11 @@
 - [فاکتور و پیش‌فاکتور (PDF)](https://pptsaz.ir/tools/business/invoice-maker): جمع خودکار، مبلغ به حروف، PDF، Word و CSV.
 - [ماشین‌حساب ساعت کاری](https://pptsaz.ir/tools/business/work-hours-calculator): کارکرد، اضافه‌کاری و مزد با نرخ خودت.
 - [کارت ویزیت](https://pptsaz.ir/tools/business/business-card-maker): سه قالب، لوگو، QR، PNG و PDF چاپی.
+- [ابزارهای کسب‌وکار و مالی رایگان](https://pptsaz.ir/tools/finance): فهرست هفت ابزار
+- [ماشین‌حساب وام و قسط](https://pptsaz.ir/tools/finance/loan-calculator): قسط وام بانکی و قرض‌الحسنه، نرخ واقعی و جدول اقساط با سررسید شمسی.
+- [محاسبه‌ی سود سپرده](https://pptsaz.ir/tools/finance/deposit-interest-calculator): واریزی سود هر ماه، سود روی سود، ارزش پس از تورم و جریمه‌ی برداشت زودتر.
+- [محاسبه‌ی نقطه‌ی سربه‌سر](https://pptsaz.ir/tools/finance/break-even-calculator): حداقل فروش لازم، سود هدف، تحلیل حساسیت و نمودار آماده برای طرح کسب‌وکار.
+- [قیمت‌گذاری با حاشیه‌ی سود](https://pptsaz.ir/tools/finance/pricing-margin-calculator): قیمت فروش با سود، کمیسیون و تخفیف؛ سقف تخفیف بدون زیان و لیست قیمت گروهی.
+- [محاسبه‌ی ارزش افزوده](https://pptsaz.ir/tools/finance/vat-calculator): مالیات چند قلم کالا، جداکردن از مبلغ کل و تسویه‌ی فروش و خرید.
+- [مبلغ و تاریخ چک به حروف](https://pptsaz.ir/tools/finance/cheque-amount-words): مبلغ ریالی و تاریخ سررسید به حروف برای چک، قرارداد و رسید.
+- [تبدیل ریال و تومان](https://pptsaz.ir/tools/finance/rial-toman-converter): تبدیل تکی و گروهی ریال، تومان و ریال جدید با خوانش خلاصه‌ی مبلغ.

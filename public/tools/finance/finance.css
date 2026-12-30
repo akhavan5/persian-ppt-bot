@@ -1,0 +1,13 @@
+/* ===== ابزارهای کسب‌وکار و مالی (/tools/finance/*) — روی tools.css و persian.css اضافه می‌شود ===== */
+.mh{margin:2px 0 0;font-size:.82rem;min-height:1.4em}
+input.money,input.ltrin{direction:ltr;text-align:left}
+.scroll{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:12px;margin-top:8px}
+.scroll table{margin:0}
+.maker h3{margin:18px 0 6px}
+.big{overflow-wrap:anywhere}
+.warnbox{background:#fff7e6;border-radius:12px;padding:10px 14px;margin-top:10px}
+.copyrow{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--soft);border-radius:12px;padding:8px 12px;margin-top:8px}
+.copyrow b{display:block;font-size:.82rem;color:var(--muted);font-weight:400}
+.copyrow span{display:block;font-weight:700;overflow-wrap:anywhere}
+.copyrow>div{min-width:0}
+.fchart{width:100%;height:auto;border:1px solid var(--line);border-radius:12px;background:#fff;margin-top:10px}
