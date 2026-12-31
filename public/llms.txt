@@ -313,3 +313,10 @@
 - [حساب ابجد](https://pptsaz.ir/tools/calendar/abjad-calculator): کبیر، صغیر، حرف‌به‌حرف و مقایسه‌ی دو عبارت.
 - [اوقات شرعی](https://pptsaz.ir/tools/calendar/prayer-times): اوقات روز و جدول ماه برای هر مختصات، آفلاین.
 - [فال حافظ](https://pptsaz.ir/tools/calendar/hafez-fal): فال تصادفی، جست‌وجوی مصرع و لینک غزل.
+- [ابزارهای وب‌مستر و سئو](https://pptsaz.ir/tools/seo): فهرست شش ابزار
+- [پیش‌نمایش نتیجه‌ی گوگل](https://pptsaz.ir/tools/seo/serp-preview): پیش‌نمایش، شمارنده‌ی پیکسلی و بررسی گروهی.
+- [مولد robots.txt و sitemap](https://pptsaz.ir/tools/seo/robots-sitemap-generator): robots.txt با تست مسیر و sitemap از فهرست نشانی‌ها.
+- [مولد meta و Open Graph](https://pptsaz.ir/tools/seo/meta-og-generator): تگ‌های آماده‌ی head، پیش‌نمایش لینک و تصویر اشتراک.
+- [مولد FAQ schema](https://pptsaz.ir/tools/seo/faq-schema-generator): JSON-LD و آکاردئون HTML از متن پرسش و پاسخ.
+- [تبدیل متن به slug انگلیسی](https://pptsaz.ir/tools/seo/slug-converter): slug انگلیسی، فینگلیش یا فارسی؛ تکی و گروهی.
+- [چگالی کلمه‌ی کلیدی](https://pptsaz.ir/tools/seo/keyword-density): عبارت‌های پرتکرار و بررسی جای کلیدواژه.

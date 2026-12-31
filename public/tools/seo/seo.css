@@ -1,0 +1,19 @@
+/* ===== ابزارهای وب‌مستر و سئو (/tools/seo/*) — روی tools.css و persian.css اضافه می‌شود ===== */
+.maker .row{display:flex;gap:10px;flex-wrap:wrap}.maker .row>div{flex:1 1 170px;min-width:0}
+.maker label.chk{display:flex;gap:8px;align-items:center;font-weight:400}.maker label.chk input{width:auto;flex:none}
+.maker h3{margin:18px 0 6px}
+textarea.code,input.code{direction:ltr;text-align:left;font-family:monospace;font-size:.85rem;unicode-bidi:plaintext}
+.scroll{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:12px;margin-top:8px}.scroll table{margin:0}
+.scroll td{overflow-wrap:anywhere}
+.notes{list-style:none;padding:0;margin:10px 0}.notes li{padding:4px 10px;border-radius:8px;margin-bottom:4px;overflow-wrap:anywhere}
+.notes .good{background:#e8f7ee;color:#116932}.notes .warn{background:#fff6e0;color:#8a5300}.notes .bad{background:#fdecec;color:#b42318}
+.verdict{border-radius:12px;padding:10px 14px;font-weight:700;overflow-wrap:anywhere}.verdict.good{background:#e8f7ee;color:#116932}.verdict.bad{background:#fdecec;color:#b42318}
+.serp{background:#fff;color:#4d5156;border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px;font-family:Arial,Tahoma,sans-serif;max-width:632px;overflow-wrap:anywhere}
+.serp.m{max-width:400px}
+.serp .site{color:#202124;font-size:14px}.serp .u{font-size:12px;direction:ltr;unicode-bidi:plaintext;text-align:right}
+.serp .t{color:#1a0dab;font-size:20px;line-height:1.5;margin:4px 0}.serp .d{font-size:14px;line-height:1.7}
+.card-pv{border:1px solid var(--line);border-radius:12px;overflow:hidden;max-width:520px;margin-top:10px;background:#fff;color:#222;overflow-wrap:anywhere}
+.card-pv img{display:block;width:100%;aspect-ratio:1.91;object-fit:cover}.card-pv img[hidden]{display:none}
+.card-pv div{padding:8px 12px}.card-pv small{color:#666;display:block}.card-pv b{display:block}
+canvas.og{width:100%;max-width:520px;height:auto;border-radius:12px;border:1px solid var(--line);margin-top:8px}
+#pv,.notes{overflow-wrap:anywhere;min-width:0}#pv details{max-width:100%}
