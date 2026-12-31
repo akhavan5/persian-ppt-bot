@@ -55,7 +55,7 @@
   function isLeapG(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
   function gLen(y, m) { return [31, isLeapG(y) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]; }
   function weekday(gy, gm, gd) { return new Date(Date.UTC(gy, gm - 1, gd, 12)).getUTCDay(); } // ۰ = یکشنبه
-  function dayNum(gy, gm, gd) { return Math.round(Date.UTC(gy, gm - 1, gd, 12) / 864e5); }
+  function dayNum(gy, gm, gd) { return Math.floor(Date.UTC(gy, gm - 1, gd, 12) / 864e5); }
 
   // متن ← {type:"j"|"g", y, m, d} یا {error}
   function parse(text, mode) {

@@ -304,3 +304,12 @@
 - [اعتبارسنجی کد ملی](https://pptsaz.ir/tools/validation/national-code-validator): کد ملی و شناسه‌ی ملی، محل صدور و بررسی گروهی فهرست.
 - [تشخیص بانک از شماره کارت](https://pptsaz.ir/tools/validation/bank-card-checker): نام بانک از ۶ رقم اول و بررسی رقم کنترل، بدون ذخیره‌ی شماره.
 - [اعتبارسنجی شبا و تشخیص بانک](https://pptsaz.ir/tools/validation/sheba-validator): بررسی رقم کنترل شبا، نام بانک و کنترل گروهی لیست واریز.
+- [ابزارهای زمان، تقویم و مناسبت](https://pptsaz.ir/tools/calendar): فهرست هشت ابزار
+- [اختلاف دو تاریخ شمسی](https://pptsaz.ir/tools/calendar/date-difference): فاصله به روز و سال و ماه، روز کاری و تعطیلات.
+- [محاسبه‌ی سن](https://pptsaz.ir/tools/calendar/age-calculator): سن دقیق، تولد بعدی، سن قمری و فهرست گروهی.
+- [تاریخ به‌اضافه‌ی چند روز (مهلت‌ها)](https://pptsaz.ir/tools/calendar/deadline-calculator): سررسید با روز تقویمی یا کاری، مواعد قانونی و یادآور.
+- [تبدیل تاریخ شمسی، قمری و میلادی](https://pptsaz.ir/tools/calendar/date-converter): سه تقویم کنار هم، تبدیل گروهی و خروجی اکسل.
+- [شمارش معکوس قابل‌اشتراک](https://pptsaz.ir/tools/calendar/countdown): لینک قابل‌ارسال، تمام‌صفحه و یادآور تقویم.
+- [حساب ابجد](https://pptsaz.ir/tools/calendar/abjad-calculator): کبیر، صغیر، حرف‌به‌حرف و مقایسه‌ی دو عبارت.
+- [اوقات شرعی](https://pptsaz.ir/tools/calendar/prayer-times): اوقات روز و جدول ماه برای هر مختصات، آفلاین.
+- [فال حافظ](https://pptsaz.ir/tools/calendar/hafez-fal): فال تصادفی، جست‌وجوی مصرع و لینک غزل.

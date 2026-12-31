@@ -1,0 +1,22 @@
+/* ===== ابزارهای زمان و تقویم (/tools/calendar/*) — روی tools.css و persian.css اضافه می‌شود ===== */
+.maker .row{display:flex;gap:10px;flex-wrap:wrap}.maker .row>div{flex:1 1 150px;min-width:0}
+.maker label.chk{display:flex;gap:8px;align-items:center;font-weight:400}.maker label.chk input{width:auto;flex:none}
+.maker h3{margin:18px 0 6px}
+.result{background:var(--soft);border-radius:12px;padding:12px 16px;margin:12px 0;text-align:center}
+.result .big{font-size:1.6rem;font-weight:800;line-height:1.7}
+table.kv th{white-space:normal;text-align:right;width:42%}
+.scroll{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:12px;margin-top:8px}.scroll table{margin:0}
+.times{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.times>div{background:var(--soft);border-radius:12px;padding:10px;text-align:center}
+.times span{display:block;font-size:.85rem;color:var(--muted)}.times b{font-size:1.35rem}
+.stage{background:#14213d;color:#fff;border-radius:16px;padding:22px 12px;text-align:center;margin-top:12px}
+.stage[hidden]{display:none}
+.stage:fullscreen{display:flex;flex-direction:column;justify-content:center;border-radius:0}
+.stage h3{font-size:1.5rem;margin:0 0 4px;color:#fff;overflow-wrap:anywhere}
+.cells{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-width:520px;width:100%;margin:12px auto}
+.cells b{display:block;font-size:clamp(1.7rem,8vw,4rem);line-height:1.3}
+.ghazal{margin:12px 0;line-height:2.2;font-size:1.05rem}
+.beyt{display:grid;grid-template-columns:1fr 1fr;gap:4px 28px;margin-bottom:12px;text-align:center}
+#found button{display:block;width:100%;text-align:right;margin:4px 0;white-space:normal}
+@media (max-width:560px){.beyt{grid-template-columns:1fr;gap:0}.times{grid-template-columns:repeat(2,1fr)}}
+@media print{body:has(#mout) .hero,body:has(#mout) .quick,body:has(#mout) section.card:not(.maker),body:has(#mout) .maker>*:not(#mout),body:has(#mout) header,body:has(#mout) footer,body:has(#mout) .cta,body:has(#mout) .crumb{display:none!important}body:has(#mout) #mout .scroll{max-height:none;overflow:visible;border:0}body:has(#mout) #mout table{font-size:11px}}
