@@ -320,3 +320,12 @@
 - [مولد FAQ schema](https://pptsaz.ir/tools/seo/faq-schema-generator): JSON-LD و آکاردئون HTML از متن پرسش و پاسخ.
 - [تبدیل متن به slug انگلیسی](https://pptsaz.ir/tools/seo/slug-converter): slug انگلیسی، فینگلیش یا فارسی؛ تکی و گروهی.
 - [چگالی کلمه‌ی کلیدی](https://pptsaz.ir/tools/seo/keyword-density): عبارت‌های پرتکرار و بررسی جای کلیدواژه.
+- [ابزارهای توسعه‌دهنده و امنیت](https://pptsaz.ir/tools/dev): فهرست هشت ابزار
+- [JSON Formatter](https://pptsaz.ir/tools/dev/json-formatter): مرتب‌سازی، فشرده‌سازی و پیدا کردن خطا.
+- [Base64 و URL encode](https://pptsaz.ir/tools/dev/base64-url-encoder): Base64، URL و مشاهده‌ی JWT.
+- [آزمون regex](https://pptsaz.ir/tools/dev/regex-tester): هایلایت، گروه‌ها، جایگزینی و الگوی ایرانی.
+- [مقایسه‌ی دو متن](https://pptsaz.ir/tools/dev/text-diff): تفاوت خط و کلمه با تنظیم مخصوص فارسی.
+- [مولد UUID و هش](https://pptsaz.ir/tools/dev/uuid-hash-generator): UUID گروهی، هش متن و فایل، HMAC.
+- [مولد گذرواژه و سنجش قدرت رمز](https://pptsaz.ir/tools/dev/password-generator): رمز تصادفی، عبارت عبور و سنجش قدرت.
+- [لورم ایپسوم فارسی](https://pptsaz.ir/tools/dev/persian-lorem-ipsum): متن و جدول ساختگی در اندازه‌ی دقیق.
+- [تبدیل CSV، JSON و XML](https://pptsaz.ir/tools/dev/csv-json-xml-converter): تبدیل سه‌طرفه با حفظ فارسی و صفر ابتدایی.

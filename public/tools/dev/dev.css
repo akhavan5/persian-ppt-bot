@@ -1,0 +1,22 @@
+/* ===== ابزارهای توسعه‌دهنده و امنیت (/tools/dev/*) — روی tools.css و persian.css اضافه می‌شود ===== */
+.maker .row{display:flex;gap:10px;flex-wrap:wrap}.maker .row>div{flex:1 1 170px;min-width:0}
+.maker label.chk{display:flex;gap:8px;align-items:center;font-weight:400}.maker label.chk input{width:auto;flex:none}
+.maker .checks{display:flex;flex-wrap:wrap;gap:4px 18px}
+.maker h3{margin:18px 0 6px}
+textarea.code,input.code{direction:ltr;text-align:left;font-family:monospace;font-size:.85rem;unicode-bidi:plaintext}
+textarea.tall{min-height:220px}
+.note{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.note:empty{display:none}
+.note.good,.note.warn,.note.bad{border-radius:10px;padding:8px 12px}
+.note.good{background:#e8f7ee;color:#116932}.note.warn{background:#fff6e0;color:#8a5300}.note.bad{background:#fdecec;color:#b42318}
+.scroll{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:12px;margin-top:8px}.scroll table{margin:0}.scroll td{overflow-wrap:anywhere}
+.hl{border:1px solid var(--line);border-radius:12px;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;min-height:44px;max-height:320px;overflow:auto;unicode-bidi:plaintext;text-align:start;background:#fff;color:#111}
+.hl mark{background:#ffe58a}.hl mark.empty{border-left:2px solid #d97706}
+.diff{border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:560px;background:#fff;color:#111}.diff:empty{display:none}
+.dl{display:flex;gap:8px;padding:2px 8px;line-height:1.9}.dl .no{flex:0 0 3em;color:#8a94a6;font-size:.8rem}.dl .tx{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:start}
+.dl.del{background:#fdecec}.dl.ins{background:#e8f7ee}.dl.gap{justify-content:center;color:#8a94a6;background:#f6f8fc}
+.dl del{background:#f8b4b4;text-decoration:line-through}.dl ins{background:#a7e8bd;text-decoration:none}
+.hrow{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}.hrow b{flex:0 0 9em;direction:ltr}.hrow code{flex:1 1 220px;min-width:0;direction:ltr;overflow-wrap:anywhere;font-size:.82rem}
+.meter{height:10px;border-radius:8px;background:var(--line);overflow:hidden;margin-top:10px}.meter i{display:block;height:100%;width:8%;background:#d92d20}
+.meter.s1 i{width:28%;background:#e8590c}.meter.s2 i{width:52%;background:#e0a100}.meter.s3 i{width:76%;background:#5a9e2f}.meter.s4 i{width:100%;background:#12915b}
+.pw{font-size:1.15rem!important;text-align:center!important}
+@media print{body:has(.diff) header,body:has(.diff) footer,body:has(.diff) .hero,body:has(.diff) .quick,body:has(.diff) .crumb,body:has(.diff) .cta,body:has(.diff) section.card:not(.maker),body:has(.diff) .maker>*:not(.diff):not(#state){display:none!important}body:has(.diff) .diff{max-height:none;overflow:visible}.diff,.dl{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
