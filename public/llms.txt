@@ -329,3 +329,13 @@
 - [مولد گذرواژه و سنجش قدرت رمز](https://pptsaz.ir/tools/dev/password-generator): رمز تصادفی، عبارت عبور و سنجش قدرت.
 - [لورم ایپسوم فارسی](https://pptsaz.ir/tools/dev/persian-lorem-ipsum): متن و جدول ساختگی در اندازه‌ی دقیق.
 - [تبدیل CSV، JSON و XML](https://pptsaz.ir/tools/dev/csv-json-xml-converter): تبدیل سه‌طرفه با حفظ فارسی و صفر ابتدایی.
+- [ابزارهای تصویر و صدا](https://pptsaz.ir/tools/media): فهرست نه ابزار
+- [امضای دست‌نویس شفاف](https://pptsaz.ir/tools/media/transparent-signature): امضا بکش یا از عکس کاغذ جدا کن؛ PNG شفاف.
+- [موکاپ‌ساز اسکرین‌شات](https://pptsaz.ir/tools/media/device-mockup): اسکرین‌شات در قاب گوشی، لپ‌تاپ و مرورگر.
+- [کارت متن فارسی برای استوری](https://pptsaz.ir/tools/media/story-text-card): استوری و پست نوشته‌ای با قلم فارسی.
+- [پس‌زمینه‌ی گرادیانی](https://pptsaz.ir/tools/media/gradient-background): PNG گرادیان و مش برای اسلاید و استوری.
+- [رنگ‌یاب از تصویر](https://pptsaz.ir/tools/media/color-picker): کد رنگ هر نقطه‌ی عکس یا صفحه.
+- [ضبط صفحه و وب‌کم](https://pptsaz.ir/tools/media/screen-recorder): ضبط صفحه، وب‌کم و صدا؛ بدون واترمارک.
+- [استخراج صدا از ویدیو](https://pptsaz.ir/tools/media/video-to-audio): MP4 به MP3 یا WAV، با برش بازه.
+- [تله‌پرامپتر فارسی](https://pptsaz.ir/tools/media/persian-teleprompter): متن روان فارسی با سرعت، آینه و تمام‌صفحه.
+- [تبدیل کیبورد انگلیسی به فارسی](https://pptsaz.ir/tools/media/keyboard-layout-converter): sghl ← سلام و برعکس.

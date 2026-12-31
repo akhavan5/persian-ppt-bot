@@ -5,6 +5,14 @@
   Permissions-Policy: camera=(), microphone=(self), geolocation=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains
 
+# ضبط صفحه و وب‌کم: فقط همین صفحه اجازه‌ی دوربین دارد
+/tools/media/screen-recorder
+  ! Permissions-Policy
+  Permissions-Policy: camera=(self), microphone=(self), geolocation=()
+/tools/media/screen-recorder.html
+  ! Permissions-Policy
+  Permissions-Policy: camera=(self), microphone=(self), geolocation=()
+
 /*.png
   Cache-Control: public, max-age=604800
 
