@@ -813,7 +813,6 @@ export async function makeDeckSingle(env: Env, topic: string, n: number, tone: s
   const wantImages = Math.max(0, Math.min(o.maxImages ?? 1, Math.max(1, n - 2)));
   // اسلایدهای ویژه‌ای که کاربر خواسته، به ترتیب (پرسش قبل از منابع)، درست پیش از اسلاید پایانی
   const kinds: ("questions" | "sources")[] = [...(wantQuestions(o) ? ["questions" as const] : []), ...(wantSources(o) ? ["sources" as const] : [])];
-  const kindAt = (i: number) => kinds[i - (n - 1 - kinds.length)];
   const kindRules = kinds.map((k, j) => `\n- slide ${n - kinds.length + j} MUST have layout "${k}" (${k === "questions" ? "discussion questions for the audience" : "recommended sources"}).`).join("");
   const prompt = contentPrompt(topic, tone, o, {
     titleLine: "",
@@ -830,7 +829,12 @@ export async function makeDeckSingle(env: Env, topic: string, n: number, tone: s
     console.error("single-call deck unusable", e instanceof Error ? e.message : e);
     return null;
   }
-  if (deck.slides.length !== n || deck.slides.some((s) => !s.title)) {
+  // یک اسلاید کمتر یا بیشتر طبیعی است و پذیرفته می‌شود؛ اضافه‌ها از بدنه حذف می‌شوند (اسلاید پایانی و منابع/پرسش می‌مانند) تا از سقف رد نشود
+  const extra = deck.slides.length - n;
+  if (extra > 0) deck.slides.splice(Math.max(1, deck.slides.length - 1 - kinds.length - extra), extra);
+  const len = deck.slides.length;
+  const kindAt = (i: number) => kinds[i - (len - 1 - kinds.length)];
+  if (len < n - 1 || deck.slides.some((s) => !s.title)) {
     console.error("single-call deck rejected", deck.slides.length, "of", n);
     return null;
   }
