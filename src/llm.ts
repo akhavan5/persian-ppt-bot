@@ -670,34 +670,14 @@ ${structureRules(o)}`, Math.min(8000, 800 + n * 150), o.model, o.lang); // ۳۵ 
   return out;
 }
 
-export async function makeDeck(env: Env, topic: string, title: string, outline: OutlineItem[], tone: string, o: ContentOpts = {}): Promise<Deck> {
-  if (!hasKey(env)) return wantNotes(o) ? mockDeck(title || topic, outline) : stripNotes(mockDeck(title || topic, outline));
+/** پرامپت مشترک نوشتن اسلایدها (مسیر دو مرحله‌ای و مسیر یک‌درخواستی) */
+function contentPrompt(topic: string, tone: string, o: ContentOpts, p: { titleLine: string; plan: string; messageRule: string; edges: string; imgQuota: number; tableOk: boolean; chartOk: boolean }): string {
   const st = MODE_STYLE[o.mode ?? "normal"];
-
-  // محتوا به دسته‌های کوچک (۳ تا ۴ اسلاید) شکسته می‌شود و دسته‌ها هم‌زمان ساخته می‌شوند:
-  // هر درخواست کوتاه و سریع است، پس مدل‌های کندتر (مثل Qwen) روی یک درخواست بلند تایم‌اوت نمی‌شوند.
-  const size = st.batch;
-  const batches: [number, number][] = [];
-  if (outline.length <= 6) batches.push([0, outline.length]);
-  else for (let a = 0; a < outline.length; a += size) batches.push([a, Math.min(outline.length, a + size)]);
-  const nb = batches.length;
-  // تعداد تصویر: پیش‌فرض ۱؛ ۰ = بدون تصویر؛ هرگز بیشتر از (تعداد اسلایدها − ۲)
-  const wantImages = Math.max(0, Math.min(o.maxImages ?? 1, Math.max(1, outline.length - 2)));
-  const ctx = outline.map((x, i) => `${i + 1}. ${x.title}`).join(" | ");
-
-  const parts = await Promise.all(batches.map(async ([a, z], bi) => {
-    const slice = outline.slice(a, z);
-    const biz = o.mode === "business", tableOk = biz || nb === 1 || bi % 2 === 0, chartOk = biz ? bi < 3 : bi === Math.min(1, nb - 1); // کسب‌وکار: جدول در هر دسته و نمودار تا سه دسته (فقط با داده‌ی واقعی)
-    // سهم این دسته از تصاویر: تصاویر به‌طور مساوی بین دسته‌ها پخش می‌شوند (اسلاید عنوان/پایانی تصویر نمی‌گیرند)
-    const imgQuota = Math.min(Math.floor(wantImages / nb) + (bi < wantImages % nb ? 1 : 0), Math.max(0, slice.length - (a === 0 ? 1 : 0) - (z === outline.length ? 1 : 0)));
-    const scope = nb === 1 ? "" : `\nThe deck has ${outline.length} slides in total: ${ctx}\nWrite ONLY slides ${a + 1} to ${z} (${slice.length} slides) — return exactly ${slice.length} slide objects, in this order.\n`;
-    const edges = [a === 0 ? `- the first slide is "title" (title + subtitle).` : "", z === outline.length ? `- the last slide is "closing" (short thanks/CTA in title, at most 3 bullets of max 4 words each).` : ""].filter(Boolean).join("\n");
-    const data = await askRetry(env, `Write the full content of this Persian presentation.
+  const { edges, imgQuota, tableOk, chartOk } = p;
+  return `Write the full content of this Persian presentation.
 Topic: ${topic}\nNote: words in the topic that only describe the deck\'s language or format (e.g. «انگلیسی- فارسی», «دو زبانه», «bilingual») are NOT the subject; the subject is the remaining words. For a bilingual request keep the slides in Persian and put the key English term in parentheses.
-Title: ${title}
-Tone: ${TONES[tone] ?? tone}
-Audience: ${audienceOf(o)}${researchBlock(o)}${papersBlock(o)}${sourceBlock(o)}${scope}
-Outline of the slides to write (keep this order and count): ${JSON.stringify(slice)}
+${p.titleLine}Tone: ${TONES[tone] ?? tone}
+Audience: ${audienceOf(o)}${researchBlock(o)}${papersBlock(o)}${sourceBlock(o)}${p.plan}
 
 Return JSON: {"title": "...", "slides": [{
   "layout": "title|section|bullets|image_text|two_column|three_column|stats|table|chart|timeline|process|quote|icons|sources|questions|closing",
@@ -714,7 +694,7 @@ Return JSON: {"title": "...", "slides": [{
   ${wantNotes(o) ? '"notes": "speaker notes in Persian"' : '"notes": ""'}}]}
 
 Quality rules:
-- Each outline item has a "message": the takeaway of that slide. Build the slide around it, so every slide makes one clear point. Keep the outline title as the slide title (you may shorten it slightly); title/closing/sources/questions slides keep a plain title.
+${p.messageRule}
 - Make bullets differ in role and length: e.g. one gives a reason, one a concrete example, number or name, one a consequence. Do not write bullets that could fit any topic. Avoid empty filler such as «افزایش کیفیت», «بهبود وضعیت», «توسعه پایدار» unless made specific.
 - Specifics: be concrete through mechanisms, causes, named concepts and well-known facts. Use a NUMBER, DATE, PERCENTAGE, PROJECT or PLACE-SPECIFIC claim ONLY if it appears in the background notes/document, or it is a widely known fact you are certain about. Otherwise write the point qualitatively («رشد چشمگیر», «چند برابر») with no figure. A deck without statistics is far better than one with invented statistics: never produce approximate-looking numbers, years or project names just to sound precise. If you notice you are about to repeat the same number in different claims, stop and rewrite them without numbers.
 - Examples: if the topic concerns Iran, or you know a REAL Iranian example that fits (a real city, institution, law or event), you may use it, described only as far as you are certain. Never invent projects, metro lines, companies, studies or programs. For global, scientific or technical topics use well-known examples and do not force Iranian ones.
@@ -737,12 +717,47 @@ ${edges}
 - "section": only for a divider between big parts, and only in decks of 10+ slides.
 - Vary layouts; do not use the same one more than 3 times in a row.
 ${wantNotes(o) ? `- Include "notes" for every slide: ${st.notes}. Do not just repeat the slide text: add an example, a question for the audience, or a useful extra detail.` : `- The user turned speaker notes off: set "notes" to an empty string on every slide.`}
-- "slides" MUST be an array of JSON objects, one object per slide. Never flatten a slide into a list of strings.${modeLayoutRules(o)}`,
+- "slides" MUST be an array of JSON objects, one object per slide. Never flatten a slide into a list of strings.${modeLayoutRules(o)}`;
+}
+
+export async function makeDeck(env: Env, topic: string, title: string, outline: OutlineItem[], tone: string, o: ContentOpts = {}): Promise<Deck> {
+  if (!hasKey(env)) return wantNotes(o) ? mockDeck(title || topic, outline) : stripNotes(mockDeck(title || topic, outline));
+  const st = MODE_STYLE[o.mode ?? "normal"];
+
+  // محتوا به دسته‌های کوچک (۳ تا ۴ اسلاید) شکسته می‌شود و دسته‌ها هم‌زمان ساخته می‌شوند:
+  // هر درخواست کوتاه و سریع است، پس مدل‌های کندتر (مثل Qwen) روی یک درخواست بلند تایم‌اوت نمی‌شوند.
+  const size = st.batch;
+  const batches: [number, number][] = [];
+  if (outline.length <= 6) batches.push([0, outline.length]);
+  else for (let a = 0; a < outline.length; a += size) batches.push([a, Math.min(outline.length, a + size)]);
+  const nb = batches.length;
+  // تعداد تصویر: پیش‌فرض ۱؛ ۰ = بدون تصویر؛ هرگز بیشتر از (تعداد اسلایدها − ۲)
+  const wantImages = Math.max(0, Math.min(o.maxImages ?? 1, Math.max(1, outline.length - 2)));
+  const ctx = outline.map((x, i) => `${i + 1}. ${x.title}`).join(" | ");
+
+  const parts = await Promise.all(batches.map(async ([a, z], bi) => {
+    const slice = outline.slice(a, z);
+    const biz = o.mode === "business", tableOk = biz || nb === 1 || bi % 2 === 0, chartOk = biz ? bi < 3 : bi === Math.min(1, nb - 1); // کسب‌وکار: جدول در هر دسته و نمودار تا سه دسته (فقط با داده‌ی واقعی)
+    // سهم این دسته از تصاویر: تصاویر به‌طور مساوی بین دسته‌ها پخش می‌شوند (اسلاید عنوان/پایانی تصویر نمی‌گیرند)
+    const imgQuota = Math.min(Math.floor(wantImages / nb) + (bi < wantImages % nb ? 1 : 0), Math.max(0, slice.length - (a === 0 ? 1 : 0) - (z === outline.length ? 1 : 0)));
+    const scope = nb === 1 ? "" : `\nThe deck has ${outline.length} slides in total: ${ctx}\nWrite ONLY slides ${a + 1} to ${z} (${slice.length} slides) — return exactly ${slice.length} slide objects, in this order.\n`;
+    const edges = [a === 0 ? `- the first slide is "title" (title + subtitle).` : "", z === outline.length ? `- the last slide is "closing" (short thanks/CTA in title, at most 3 bullets of max 4 words each).` : ""].filter(Boolean).join("\n");
+    const data = await askRetry(env, contentPrompt(topic, tone, o, {
+      titleLine: `Title: ${title}\n`,
+      plan: `${scope}\nOutline of the slides to write (keep this order and count): ${JSON.stringify(slice)}`,
+      messageRule: `- Each outline item has a "message": the takeaway of that slide. Build the slide around it, so every slide makes one clear point. Keep the outline title as the slide title (you may shorten it slightly); title/closing/sources/questions slides keep a plain title.`,
+      edges, imgQuota, tableOk, chartOk,
+    }),
       st.tokens * slice.length + 500, o.model, o.lang);
     return normalizeDeck(data, slice).slides.slice(0, slice.length); // normalizeDeck کمبود را از روی سرفصل پر می‌کند ⇒ ترتیب دسته‌ها به‌هم نمی‌خورد
   }));
 
   const deck: Deck = { title: title || topic, slides: parts.flat() };
+  return finishDeck(deck, outline, o, wantImages);
+}
+
+/** پاک‌سازی نهایی: یادداشت‌ها، اسلایدهای ویژه و تعداد تصویر */
+function finishDeck(deck: Deck, outline: OutlineItem[], o: ContentOpts, wantImages: number): Deck {
   if (!wantNotes(o)) stripNotes(deck);
   deck.slides.forEach((sl, i) => { const k = outline[i]?.kind; if (k) sl.layout = k; }); // چیدمان اسلایدهای ویژه ثابت است
   // برخی مدل‌ها (مثل gpt-oss) خودسرانه layout "sources"/"questions" می‌دهند، حتی وقتی در سرفصل چنین اسلایدی نیست
@@ -787,6 +802,45 @@ ${wantNotes(o) ? `- Include "notes" for every slide: ${st.notes}. Do not just re
   // image_query روی چیدمان‌هایی که تصویر نمی‌گیرند بی‌اثر است؛ پاکش می‌کنیم
   for (const sl of deck.slides) if (sl.layout !== "image_text") sl.image_query = undefined;
   return deck;
+}
+
+/** کاربران رایگان: سرفصل و محتوا در «یک» درخواست. فقط برای حالت عادی، حداکثر ۶ اسلاید (اسلاید منابع/پرسش هم پشتیبانی می‌شود). */
+export const canSingleCall = (n: number, o: ContentOpts) => n <= 6 && (o.mode ?? "normal") === "normal";
+
+/** null = خروجی قابل استفاده نبود ⇒ فراخواننده همان مسیر دو مرحله‌ای را اجرا کند. خطای سرویس (LlmError) مثل قبل پرتاب می‌شود. */
+export async function makeDeckSingle(env: Env, topic: string, n: number, tone: string, o: ContentOpts = {}): Promise<Deck | null> {
+  if (!hasKey(env)) return null;
+  const wantImages = Math.max(0, Math.min(o.maxImages ?? 1, Math.max(1, n - 2)));
+  // اسلایدهای ویژه‌ای که کاربر خواسته، به ترتیب (پرسش قبل از منابع)، درست پیش از اسلاید پایانی
+  const kinds: ("questions" | "sources")[] = [...(wantQuestions(o) ? ["questions" as const] : []), ...(wantSources(o) ? ["sources" as const] : [])];
+  const kindAt = (i: number) => kinds[i - (n - 1 - kinds.length)];
+  const kindRules = kinds.map((k, j) => `\n- slide ${n - kinds.length + j} MUST have layout "${k}" (${k === "questions" ? "discussion questions for the audience" : "recommended sources"}).`).join("");
+  const prompt = contentPrompt(topic, tone, o, {
+    titleLine: "",
+    plan: `\nWrite exactly ${n} slides (including title and closing). Also give the deck a short title in the top-level "title".\nStory: order the slides as one coherent narrative whose arc fits THIS topic (problem: causes, consequences, solutions; history: chronological; technology: what, how, benefits and limits, uses). Never force an arc that does not fit.\nTitles: every slide title except the first and the last must be a short, specific headline (max ~9 words) that states the point of the slide, not a bare label.`,
+    messageRule: `- Every slide makes one clear point; no idea is repeated on another slide.`,
+    edges: `- the first slide is "title" (title + subtitle).\n- the last slide is "closing" (short thanks/CTA in title, at most 3 bullets of max 4 words each).${kindRules}`,
+    imgQuota: Math.min(wantImages, Math.max(0, n - 2 - kinds.length)), tableOk: true, chartOk: true,
+  });
+  let deck: Deck;
+  try {
+    deck = normalizeDeck(await ask(env, prompt, MODE_STYLE.normal.tokens * n + 800, o.model, o.lang), []);
+  } catch (e) {
+    if (e instanceof LlmError) throw e;
+    console.error("single-call deck unusable", e instanceof Error ? e.message : e);
+    return null;
+  }
+  if (deck.slides.length !== n || deck.slides.some((s) => !s.title)) {
+    console.error("single-call deck rejected", deck.slides.length, "of", n);
+    return null;
+  }
+  // هر اسلاید ویژه باید سر جای خودش و دارای متن باشد؛ وگرنه مسیر دو مرحله‌ای
+  if (deck.slides.some((s, i) => kindAt(i) && (s.layout !== kindAt(i) || !s.bullets.length))) {
+    console.error("single-call deck rejected: sources/questions slide missing");
+    return null;
+  }
+  deck.title = deck.title || deck.slides[0].title || topic;
+  return finishDeck(deck, deck.slides.map((s, i) => ({ title: s.title, summary: "", kind: kindAt(i) })), o, wantImages);
 }
 
 // ---------- مرور نهایی کیفیت (پلن‌های پولی) ----------

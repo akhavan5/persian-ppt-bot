@@ -1,8 +1,8 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
 import type { Env } from "./env";
-import type { DeckParams } from "./types";
-import { LlmError, makeDeck, makeOutline, type ContentOpts } from "./llm";
+import type { DeckParams, Deck } from "./types";
+import { LlmError, canSingleCall, makeDeck, makeDeckSingle, makeOutline, type ContentOpts } from "./llm";
 import { fetchImages } from "./images";
 import { researchTopic, type Research } from "./research";
 import { fetchReviewData, wantPapers } from "./openalex";
@@ -61,7 +61,8 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
     const rerunNo = event.payload.rerun ?? 0;
     let handedOff = false; // true ⇒ کار به نمونه‌ی تازه سپرده شده؛ اعتبار را همان نمونه مدیریت می‌کند (اینجا برگشت اعتبار نداریم)
     const maxImages = Math.max(1, event.payload.maxImages ?? 1); // تلگرام: ۱ تصویر؛ وب: طبق پلن
-    const contentOpts: ContentOpts = { lang: settings.lang, model: settings.model, mode: settings.mode, sources: settings.sources, questions: settings.questions, notes: event.payload.credit === "plan" ? settings.notes !== false : settings.notes === true, maxImages: settings.images ? maxImages : 0, source: event.payload.source || undefined };
+    // یادداشت سخنرانی برای همه پیش‌فرض روشن است؛ فقط خودِ کاربر می‌تواند خاموشش کند
+    const contentOpts: ContentOpts = { lang: settings.lang, model: settings.model, mode: settings.mode, sources: settings.sources, questions: settings.questions, notes: settings.notes !== false, maxImages: settings.images ? maxImages : 0, source: event.payload.source || undefined };
     const web = event.payload.channel === "web";
     const deckPlat = event.payload.plat ?? (web ? "web" : botPlatform(event.payload.tgId ?? userId)); // پلتفرم مبدأ برای آمار هفتگی (کارهای قدیمیِ در جریان plat ندارند)
     // کاربر دارای پلن (اعتبار این ارائه از پلن کم شده) ⇒ فایل‌ها بدون واترمارک؛ رایگان/هدیه ⇒ با نام سایت. نام فایل‌ها برای همه آدرس سایت دارد.
@@ -103,17 +104,31 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
       contentOpts.research = found.notes;
       contentOpts.papers = found.papers;
 
-      const outline = await step.do("outline", LLM_STEP, () =>
-        guard(async () => {
-          await status("⏳ ۱/۳ — طراحی سرفصل‌ها…");
-          return makeOutline(this.env, topic, settings.slides, settings.tone, contentOpts);
-        }));
+      const writing = "✍️ ۲/۳ — نوشتن محتوای اسلایدها…";
+      // رایگان/هدیه: سرفصل و محتوا با یک درخواست (صرفه‌جویی توکن). نام گام «content» می‌ماند تا کارهای در جریانِ قبل از دیپلوی به‌هم نریزند.
+      const single = event.payload.credit !== "plan" && canSingleCall(settings.slides, contentOpts);
+      let ready: Deck | null = null;
+      if (single) {
+        ready = await step.do("content", LLM_STEP, () =>
+          guard(async () => {
+            await status(writing);
+            return makeDeckSingle(this.env, topic, settings.slides, settings.tone, contentOpts);
+          }));
+      }
+      if (!ready) {
+        const outline = await step.do("outline", LLM_STEP, () =>
+          guard(async () => {
+            await status("⏳ ۱/۳ — طراحی سرفصل‌ها…");
+            return makeOutline(this.env, topic, settings.slides, settings.tone, contentOpts);
+          }));
 
-      const deck = await step.do("content", LLM_STEP, () =>
-        guard(async () => {
-          await status("✍️ ۲/۳ — نوشتن محتوای اسلایدها…");
-          return makeDeck(this.env, topic, outline.title, outline.slides, settings.tone, contentOpts);
-        }));
+        ready = await step.do(single ? "content-fallback" : "content", LLM_STEP, () =>
+          guard(async () => {
+            await status(writing);
+            return makeDeck(this.env, topic, outline.title, outline.slides, settings.tone, contentOpts);
+          }));
+      }
+      const deck: Deck = ready;
 
       // دریافت/ساخت عکس‌ها در گام جدا: سقف CPU هر گام جدا حساب می‌شود، و با تلاش مجدد ساخت فایل، عکس‌ها دوباره ساخته نمی‌شوند.
       // بایت‌ها در KV می‌مانند (خروجی گام فقط فهرست شماره‌ی اسلایدهاست)
