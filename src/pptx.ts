@@ -5,6 +5,7 @@ import { b64encode } from "./b64";
 import type { Deck, Slide } from "./types";
 import { THEMES, iconOf, isBFont, type Theme } from "./themes";
 import { faText } from "./util";
+import { fixZwnj } from "./fa-zwnj";
 import { BISMILLAH_IMG } from "./bismillah-img";
 import { BISMILLAH, RAIL, academicPalette, badgeColor, isTemplate, pillRow, railDots } from "./template";
 
@@ -102,8 +103,10 @@ export interface BuildOptions {
 }
 
 export async function buildPptx(deck: Deck, opts: BuildOptions = {}): Promise<Uint8Array> {
+  // آخرین لایهٔ تضمین نیم‌فاصله؛ مستقل از اینکه کدام مسیر تولید، Deck را ساخته باشد.
+  const normalizedDeck = fixZwnj(deck);
   const b = new Builder(opts);
-  return b.build(deck);
+  return b.build(normalizedDeck);
 }
 
 class Builder {
