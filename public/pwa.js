@@ -20,7 +20,7 @@
       ".pwa-box .t{flex:1;min-width:0}.pwa-box b{display:block;font-size:14px}.pwa-box span{color:#5b6b86;font-size:12.5px}" +
       ".pwa-box button{font:inherit;border:0;cursor:pointer}" +
       ".pwa-box .go{padding:8px 14px;border-radius:10px;font-weight:700;color:#fff;background:linear-gradient(135deg,#2563eb,#06b6d4)}" +
-      ".pwa-box .x{background:none;color:#5b6b86;font-size:18px;padding:4px 6px}";
+      ".pwa-box .x{position:static;flex:none;line-height:1.4;border-radius:0;background:none;color:#5b6b86;font-size:18px;padding:4px 6px}";
     document.head.appendChild(s);
   }
   // جعبه‌ی پیام شناور: opts = {id, title, msg, label, onAction, onClose, top, icon}
