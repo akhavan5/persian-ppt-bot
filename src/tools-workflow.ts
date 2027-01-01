@@ -331,7 +331,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
     const bytes = await step.do("gamma-download", { retries: { limit: 1, delay: "5 seconds" }, timeout: "3 minutes" }, async () => {
       const data = await downloadExport(this.env, url);
       if (!(data[0] === 0x50 && data[1] === 0x4b)) throw new NonRetryableError("قالب فایل خروجی Gamma ناشناخته است");
-      const out = g.lang === "fa" ? await fixGammaFonts(data, await this.vazirRegular()) : data;
+      const out = await fixGammaFonts(data, g.lang === "fa" ? await this.vazirRegular() : undefined);
       await this.env.FILES.put(toolFileKey(String(p.uid), p.jobId), out, { expirationTtl: 3600 });
       return out.byteLength;
     });
