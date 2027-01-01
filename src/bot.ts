@@ -549,7 +549,7 @@ async function handleCallback(env: Env, cq: any) {
     if (a === "sources") s.sources = !s.sources;
     if (a === "questions") s.questions = !s.questions;
     if (a === "papers") s.papers = !wantPapers(s); // از وضعیت مؤثر برعکس می‌کند و از این پس انتخاب صریح کاربر است
-    if (a === "notes") s.notes = s.notes === false;
+    if (a === "notes") s.notes = s.notesChoice = s.notes === false;
     await saveSettings(env, uid, s);
     view = mainMenu(env, s, caps);
   } else if (act === "v") {

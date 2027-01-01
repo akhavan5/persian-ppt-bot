@@ -523,6 +523,7 @@ async function putSettings(req: Request, env: Env, user: WebUser): Promise<Respo
   }
   if (isOutLang(b.lang)) s.lang = b.lang;
   for (const k of ["digits", "images", "sources", "questions", "papers", "notes"] as const) if (typeof b[k] === "boolean") s[k] = b[k] as boolean;
+  if (typeof b.notes === "boolean") s.notesChoice = b.notes;
   if (typeof b.imagesMany === "boolean") {
     if (b.imagesMany && !(await hasPlanAccess(env, user.id))) return json({ error: EXTRA_IMAGES_MSG.replace("🔒 ", ""), needPlan: true }, 403);
     s.imagesMany = b.imagesMany;

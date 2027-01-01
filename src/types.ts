@@ -39,6 +39,8 @@ export interface Outline { title: string; slides: OutlineItem[] }
 export type Mode = "normal" | "student" | "business" | "teacher" | "thesis";
 
 export interface Settings {
+  /** انتخاب صریح کاربر برای یادداشت سخنرانی؛ undefined = پیش‌فرض (پلن: روشن، رایگان: خاموش) */
+  notesChoice?: boolean;
   theme: string;
   /** زبان خروجی (محتوا، PPTX، پیش‌نمایش، جزوه، پوستر، صوت): fa = فارسی راست‌به‌چپ (پیش‌فرض)، en = انگلیسی چپ‌به‌راست */
   lang?: "fa" | "en";

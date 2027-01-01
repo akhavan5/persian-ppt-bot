@@ -60,7 +60,9 @@ export async function getSettings(env: Env, userId: Uid): Promise<Settings> {
   s.sources = !!s.sources;
   s.questions = !!s.questions;
   s.papers = typeof s.papers === "boolean" ? s.papers : undefined; // ذخیره نشده ⇒ خاموش (wantPapers)؛ فقط انتخاب صریح کاربر روشنش می‌کند
-  s.notes = s.notes !== false; // کاربران قدیمی (بدون این فیلد) هم روشن
+  // یادداشت سخنرانی: انتخاب صریح کاربر؛ وگرنه پلن‌دار روشن و رایگان خاموش. «خاموش» ذخیره‌شده‌ی قدیمی هم انتخاب کاربر حساب می‌شود
+  if (typeof s.notesChoice !== "boolean" && raw?.notes === false) s.notesChoice = false;
+  s.notes = s.notesChoice ?? (await hasPlanAccess(env, userId));
   const models = modelList(env);
   s.model = models.some((m) => m.id === s.model) ? s.model : defaultModelId(env); // کاربر جدید / مدل نامعتبر ⇒ اولین مدل custom
   // مدل‌هایی که پرچم free ندارند (ارائه‌دهنده‌ی دیگر، EXTRA_LLM_MODELS) فقط برای مدیر و دارندگان پلن فعال؛ بقیه به مدل رایگان برمی‌گردند
@@ -70,7 +72,8 @@ export async function getSettings(env: Env, userId: Uid): Promise<Settings> {
 }
 
 export async function saveSettings(env: Env, userId: Uid, s: Settings) {
-  await env.KV.put(`u:${userId}`, JSON.stringify(s));
+  // مقدار پیش‌فرضِ یادداشت ذخیره نمی‌شود تا با خرید پلن خودش روشن شود
+  await env.KV.put(`u:${userId}`, JSON.stringify(s.notesChoice === undefined ? { ...s, notes: undefined } : s));
 }
 
 // ---------- تماس برای شارژ ----------
