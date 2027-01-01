@@ -38,8 +38,6 @@ const WIKI_NOTES = false;
 /** DuckDuckGo از IPهای کلودفلر تایم‌اوت می‌شود (لاگ واقعی) و هر ارائه را ~۸ ثانیه کند می‌کرد؛ خاموش است. برای روشن کردن: true. */
 const DDG_NOTES = false;
 const MAX_NOTES_CHARS = 10000;
-/** سقف جداگانه‌ی «خلاصه‌ی پژوهشی Exa Deep»: از بودجه‌ی ۱۰ هزار کاراکتری بالا کسر نمی‌شود تا Tavily و بقیه‌ی منبع‌ها کم نیایند */
-const EXA_BRIEF_MAX = 7000;
 const TIMEOUT_MS = 8_000;
 /** Tavily با include_images کندتر است؛ زمان بیشتر می‌گیرد (زیر سقف ۴۵ ثانیه‌ی مرحله‌ی research در workflow) */
 const TAVILY_TIMEOUT_MS = 20_000;
@@ -212,9 +210,8 @@ async function exa(env: Env, query: string, limit: number): Promise<Hit[]> {
   const hits: Hit[] = [];
   // خلاصه‌ی Deep: شماره‌های درون‌متنی [1][2] در پاسخ API به هیچ لیستی وصل نیستند (در مستندات Exa فقط output.grounding[].citations = {url,title} هست و نگاشتی به این شماره‌ها ندارد)، پس حذف می‌شوند؛ به‌جایش منبع‌های واقعیِ grounding در انتهای خلاصه می‌آید
   const rawBrief = typeof j?.output?.content === "string" ? String(j.output.content).replace(/(?:\s*\[\d+\])+/g, "") : "";
-  const briefAll = rawBrief ? clean(rawBrief, EXA_BRIEF_MAX) : "";
-  const cut = Math.max(briefAll.lastIndexOf(". "), briefAll.lastIndexOf("؛ "), briefAll.lastIndexOf("] "));
-  let brief = rawBrief.length > EXA_BRIEF_MAX && cut > EXA_BRIEF_MAX * 0.65 ? briefAll.slice(0, cut + 1) : briefAll; // اگر طولانی بود در پایان یک جمله قطع شود، نه وسط کلمه // خلاصه‌ی مستندِ Exa؛ اول از همه می‌آید
+  // متن Deep را کامل نگه می‌داریم؛ سقف کاراکتر یا بریدن انتهای متن مجاز نیست.
+  let brief = rawBrief ? clean(rawBrief, Number.MAX_SAFE_INTEGER) : ""; // خلاصه‌ی مستندِ Exa؛ اول از همه می‌آید
   if (brief) {
     // output.grounding: [{ field, citations: [{ url, title }], confidence: low|medium|high }] — منبع‌های هر فیلد (برای خروجی text فیلد «content»)
     const hosts = new Set<string>();
@@ -281,11 +278,14 @@ async function researchNotes(env: Env, q: string, sink: FoundImage[], paid: bool
       ]);
     } else {
       exr = await safe("exa", exa(env, q, 10));
-      const exaBriefReady = exr.some((h) => h.via === "exa" && h.src === "exa.ai" && h.text.trim().length >= 200);
-      if (!exaBriefReady) {
-        exr = []; // نتیجه‌های خام Exa جایگزین متن پژوهشی Deep نیستند؛ در این حالت فقط fallback نمایش داده شود.
-        if (useTav) tav = await safe("tavily-fallback", tavily(env, q, 10, sink));
+      const exaBrief = exr.find((h) => h.via === "exa" && h.src === "exa.ai" && h.text.trim().length >= 200);
+      if (exaBrief) {
+        // کاربر رایگان در صورت موفقیت Exa Deep فقط متن کامل Deep را می‌گیرد؛
+        // نتایج خام Exa و سایر منابع به research-1 اضافه نمی‌شوند.
+        return `- [${exaBrief.src} · ${exaBrief.via}] ${exaBrief.title}: ${exaBrief.text}`;
       }
+      exr = []; // نتیجه‌های خام Exa جایگزین متن پژوهشی Deep نیستند؛ در این حالت فقط fallback نمایش داده شود.
+      if (useTav) tav = await safe("tavily-fallback", tavily(env, q, 10, sink));
     }
     const [wfa, wen, ddg] = await Promise.all([
       WIKI_NOTES ? safe("wiki-fa", wikipedia("fa", q, 3)) : Promise.resolve([] as Hit[]),
@@ -316,7 +316,7 @@ async function researchNotes(env: Env, q: string, sink: FoundImage[], paid: bool
         if (seen.has(key)) continue;
         seen.add(key);
         const line = `- [${h.src} · ${h.via}] ${h.title}: ${h.text}`;
-        const isBrief = h.via === "exa" && h.src === "exa.ai"; // خلاصه‌ی Deep: بودجه‌ی جدا (EXA_BRIEF_MAX)
+        const isBrief = h.via === "exa" && h.src === "exa.ai"; // خلاصه‌ی Deep: بودجه‌ی جدا
         if (!isBrief && used + line.length > MAX_NOTES_CHARS) continue;
         lines.push(line);
         console.log("research-hit", h.via, h.src, "|", h.title.slice(0, 90));
