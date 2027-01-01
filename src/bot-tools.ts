@@ -18,7 +18,7 @@ import { PDF_DEFAULT_Q, PDF_MAX_BYTES, PDF_Q_MAX, normPdfQuestion, normPdfUrl, P
 import { toFa } from "./util";
 import { botPlatform, type Uid } from "./settings";
 import { BLOCKED_MSG, checkPlatformPolicy, notifyBlockedTopic } from "./platform-policy";
-import { listGammaThemes, normThemeId, GAMMA_FREE_PAGES, GAMMA_MAX_PAGES, GAMMA_PROMPT_MAX, gammaEnabled } from "./gamma";
+import { GAMMA_FREE_PAGES, GAMMA_MAX_PAGES, GAMMA_PROMPT_MAX, gammaEnabled } from "./gamma";
 import { chargeGammaRun, normGammaPages, GAMMA_PRICE_NOTE } from "./tools";
 import { searchEndSession, searchToolEnabled, SEARCH_Q_MAX } from "./search";
 

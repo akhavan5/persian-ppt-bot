@@ -114,24 +114,19 @@ async function call<T = any>(env: Env, key: string, method: "GET" | "POST" | "DE
   return json as T;
 }
 
-// ---------- تم: فقط تم‌های اختصاصی خود ما (Custom Theme در حساب صاحب کلید). برای افزودن تم، یک خط به MY_THEMES اضافه کن ----------
+// ---------- تم ----------
+// هیچ Theme ID به Gamma ارسال نمی‌شود؛ انتخاب ظاهر کاملاً به تنظیمات پیش‌فرض خود Gamma واگذار شده است.
 export interface Theme { id: string; name: string }
-/** اولین مورد پیش‌فرض است */
-const MY_THEMES: Theme[] = [
-  { id: "zw0tvkm0xb0mq1i", name: "⭐ تم ویژه‌ی پاورپوینت‌ساز" },
-];
-/** شناسه‌ی تمِ انتخابی کاربر؛ هر چیز نامعتبر = بدون انتخاب */
-export const normThemeId = (x: unknown): string | undefined => typeof x === "string" && /^[A-Za-z0-9_-]{1,56}$/.test(x) ? x : undefined;
-/** تم نهایی: انتخاب کاربر اگر در فهرست ماست؛ وگرنه تم پیش‌فرض */
-const chooseTheme = (themeId?: string): string => MY_THEMES.find((t) => t.id === themeId)?.id ?? MY_THEMES[0].id;
-/** فهرست تم‌ها برای انتخاب کاربر */
-export async function listGammaThemes(env: Env): Promise<Theme[]> {
-  return gammaKeys(env).length ? MY_THEMES : [];
+/** برای سازگاری با کلاینت‌های قدیمی؛ شناسه‌ی تم عمداً نادیده گرفته می‌شود. */
+export const normThemeId = (_x: unknown): undefined => undefined;
+/** انتخاب تم غیرفعال است؛ فهرست خالی برگردانده می‌شود. */
+export async function listGammaThemes(_env: Env): Promise<Theme[]> {
+  return [];
 }
 
 // ---------- ساخت ----------
 /** موضوع یا متن کاربر ← ارائه‌ی ۱۶:۹ با تعداد صفحه‌ی مشخص و خروجی PPTX */
-export async function createGammaDeck(env: Env, input: { text: string; pages: number; lang: "fa" | "en"; themeId?: string }): Promise<{ generationId: string; key: string }> {
+export async function createGammaDeck(env: Env, input: { text: string; pages: number; lang: "fa" | "en" }): Promise<{ generationId: string; key: string }> {
   const keys = gammaKeys(env);
   if (!keys.length) throw new GammaError("GAMMA_API_KEY تنظیم نشده است", 0, "no_key");
   const prints = await Promise.all(keys.map(fingerprint));
@@ -157,8 +152,8 @@ export async function createGammaDeck(env: Env, input: { text: string; pages: nu
   let r: any, print = "", last: GammaError | undefined;
   for (const i of order) {
     try {
-      const themeId = chooseTheme(input.themeId);
-      r = await call<any>(env, keys[i], "POST", "/generations", { body: { ...request.body, themeId } });
+      // themeId عمداً ارسال نمی‌شود تا Gamma از ظاهر پیش‌فرض Workspace استفاده کند.
+      r = await call<any>(env, keys[i], "POST", "/generations", { body: request.body });
       print = prints[i];
       if (cooled[i]) await env.KV.delete(CD_PREFIX + print).catch(() => {});
       break;

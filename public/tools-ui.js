@@ -587,7 +587,7 @@
       var G = S.g; var topic = G.topic.trim(); if (G.busy || topic.length < 3) return;
       G.busy = true; G.result = null; G.err = null; draw();
       try {
-        var r = await req("/api/tools/gamma", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ topic: topic, pages: G.pages, lang: G.lang, themeId: G.themeId || undefined }) });
+        var r = await req("/api/tools/gamma", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ topic: topic, pages: G.pages, lang: G.lang }) });
         var d = await r.json().catch(function () { return {}; });
         if (!r.ok) G.err = { m: d.error || "خطایی رخ داد؛ دوباره امتحان کن.", noCredit: !!d.noCredit };
         else {
@@ -607,12 +607,6 @@
       draw();
     }
 
-    async function loadThemes() {
-      var G = S.g; if (G.themes) return; G.themes = "loading";
-      try { var r = await req("/api/tools/gamma/themes", { headers: { accept: "application/json" } }); var d = await r.json(); G.themes = r.ok && d.themes && d.themes.length ? d.themes : "none"; }
-      catch (e) { G.themes = "none"; }
-      draw();
-    }
 
     function gammaCard(t) {
       var G = S.g, d = el("details");
@@ -651,16 +645,7 @@
         body.appendChild(row);
         return row;
       }
-      if (!guest && !G.themes) loadThemes();
-      if (Array.isArray(G.themes)) {
-        var row = chips("ظاهر", G.themes.map(function (x) { return { id: x.id, title: x.name }; }), "themeId");
-        row.style.maxHeight = "132px"; row.style.overflowY = "auto";
-        row.onscroll = function () { G.themeScroll = row.scrollTop; }; setTimeout(function () { row.scrollTop = G.themeScroll; }, 0); // انتخاب ظاهر، فهرست را به بالا برنگرداند
-        if (!G.themeId) body.appendChild(el("div", "muted", "اگر انتخاب نکنی، ظاهر پیش‌فرض استفاده می‌شود."));
-      } else {
-        body.appendChild(el("div", "lbl", "ظاهر"));
-        body.appendChild(el("div", "muted", guest ? "فهرست ظاهر‌ها بعد از ورود نشان داده می‌شود." : G.themes === "none" ? "فهرست ظاهر‌ها فعلاً در دسترس نیست؛ ظاهر پیش‌فرض استفاده می‌شود." : "در حال دریافت ظاهر‌ها…"));
-      }
+
 
       var go = el("button", "btn", locked ? "خرید پلن برای " + fa(G.pages) + " صفحه" : "ساخت پاورپوینت — " + (G.pages > t.freePages ? "۱" : "۱/۲") + " اعتبار"); go.style.marginTop = "14px";
       function sync() { go.disabled = G.busy || (!locked && G.topic.trim().length < 3); }
