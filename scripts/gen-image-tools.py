@@ -101,6 +101,7 @@ def hub_page():
 </main>
 {FOOTER}
 <script src="/tools/tools.js" defer></script>
+<script src="/ndk.js" defer></script>
 </body>
 </html>
 '''

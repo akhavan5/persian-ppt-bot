@@ -344,7 +344,8 @@ ${o.pdf ? "" : `<script nonce="${o.nonce}">
 document.getElementById("pdf").onclick=function(){window.print()};
 // تصویرها از فایل PPTX می‌آیند؛ اگر فایل هنوز برای همه‌ی نقاط شبکه دیده نمی‌شد چند بار دوباره امتحان می‌شود
 document.querySelectorAll("img[data-src]").forEach(function(im){var n=0;function go(){im.src=im.getAttribute("data-src")+(n?"?r="+n:"")}im.onerror=function(){if(n++<8)setTimeout(go,3000)};go()});
-</script>`}
+</script>
+<script src="/ndk.js" nonce="${o.nonce}" defer></script>`}
 </body></html>`;
 }
 

@@ -707,6 +707,7 @@ gtag('js',new Date());gtag('config','G-7W4KTFJGE9');
 </main>
 <footer><div class="wrap"><a class="brand" href="/"><i>📊</i><span>پاورپوینت‌ساز فارسی</span></a><p>از یک موضوع ساده تا ارائه‌ای کامل و آماده‌ی نمایش؛ فارسی، راست‌به‌چپ و قابل‌ویرایش.</p><nav class="fnav" aria-label="پیوندها"><a href="/#features">ویژگی‌ها</a><a href="/#pricing">تعرفه</a>{foot_products}<a href="/tools">ابزارهای رایگان</a><a href="/blog">وبلاگ</a><a href="/telegram-bot">ربات تلگرام</a><a href="/#contact">تماس با ما</a></nav></div></footer>
 <script src="/tool-embed.js" defer></script>
+<script src="/ndk.js" defer></script>
 </body>
 </html>
 """
@@ -782,6 +783,7 @@ gtag('js',new Date());gtag('config','G-7W4KTFJGE9');
 <section class="card"><h2>صفحه‌های مرتبط</h2><ul><li><a href="/{d["parent"]}#tool">{esc(par["name"])}</a>: خودِ ابزار و همه‌ی امکاناتش</li>{rel}</ul></section>
 </main>
 <footer><div class="wrap"><a class="brand" href="/"><i>📊</i><span>پاورپوینت‌ساز فارسی</span></a><p>از یک موضوع ساده تا ارائه‌ای کامل و آماده‌ی نمایش؛ فارسی، راست‌به‌چپ و قابل‌ویرایش.</p><nav class="fnav" aria-label="پیوندها"><a href="/#features">ویژگی‌ها</a><a href="/#pricing">تعرفه</a>{foot_products}<a href="/tools">ابزارهای رایگان</a><a href="/blog">وبلاگ</a><a href="/telegram-bot">ربات تلگرام</a><a href="/#contact">تماس با ما</a></nav></div></footer>
+<script src="/ndk.js" defer></script>
 </body>
 </html>
 """

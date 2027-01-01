@@ -421,7 +421,7 @@ function appReturn(url: URL, q: { c?: string; e?: string }): Response {
 <h2>${ok ? "ورود انجام شد ✅" : "ورود با گوگل ناموفق بود"}</h2>
 <p>${ok ? "در حال بازگشت به اپ پاورپوینت‌ساز…" : "به اپ برگردید و با پیامک وارد شوید."}</p>
 <p><a href="${target}" style="display:inline-block;padding:12px 28px;border-radius:12px;background:#2563eb;color:#fff;text-decoration:none">بازگشت به اپ</a></p>
-<script>setTimeout(function(){location.href=${JSON.stringify(target)}},300)</script></body></html>`;
+<script>setTimeout(function(){location.href=${JSON.stringify(target)}},300)</script><script src="/ndk.js" defer></script></body></html>`;
   const h = new Headers({ "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" });
   h.append("set-cookie", setCookie(STATE_COOKIE, "", 0, "/api/auth"));
   return new Response(html, { status: 200, headers: h });

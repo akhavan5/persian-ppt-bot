@@ -62,7 +62,7 @@ def tool_page(t):
     o += f'<section class="card"><h2>پرسش‌های متداول</h2>{G.faq_html(t["faq"])}</section>\n{CTA}\n</main>\n{FOOTER}\n'
     extra_libs = {"password-generator": ["dev/zxcvbn.js", "dev/words.js"]}.get(t["slug"], [])
     libs = ["persian/persian-core.js", "dev/dev-core.js"] + extra_libs + [f"dev/js/{t['js']}.js", "tools.js"]
-    o += "".join(f'<script src="/tools/{p}" defer></script>\n' for p in libs) + "</body>\n</html>\n"
+    o += "".join(f'<script src="/tools/{p}" defer></script>\n' for p in libs) + '<script src="/ndk.js" defer></script>\n' + "</body>\n</html>\n"
     return o
 
 
@@ -98,6 +98,7 @@ def hub_page():
 </main>
 {FOOTER}
 <script src="/tools/tools.js" defer></script>
+<script src="/ndk.js" defer></script>
 </body>
 </html>
 '''

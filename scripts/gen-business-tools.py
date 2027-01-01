@@ -99,7 +99,7 @@ def tool_page(t):
     if t["js"] == "business-card-maker":
         libs.append("/vendor/qrcode-generator-2.0.4.min.js")
     libs += [f"/tools/business/js/{t['js']}.js", "/tools/tools.js"]
-    o += "".join(f'<script src="{u}" defer></script>\n' for u in libs) + ADS_TAIL + "</body>\n</html>\n"
+    o += "".join(f'<script src="{u}" defer></script>\n' for u in libs) + ADS_TAIL + '<script src="/ndk.js" defer></script>\n' + "</body>\n</html>\n"
     return o
 
 
@@ -138,7 +138,8 @@ def hub_page():
 </main>
 {FOOTER}
 <script src="/tools/tools.js" defer></script>
-{ADS_TAIL}</body>
+{ADS_TAIL}<script src="/ndk.js" defer></script>
+</body>
 </html>
 '''
     return o

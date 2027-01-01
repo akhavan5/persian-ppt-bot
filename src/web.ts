@@ -889,7 +889,7 @@ async function deckPdf(env: Env, user: WebUser, id: string): Promise<Response> {
 }
 
 const page = (body: string, status: number) => new Response(
-  `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:Tahoma,sans-serif;padding:32px;line-height:2">${body}<p><a href="/">بازگشت به سایت</a></p></body></html>`,
+  `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:Tahoma,sans-serif;padding:32px;line-height:2">${body}<p><a href="/">بازگشت به سایت</a></p><script src="/ndk.js" defer></script></body></html>`,
   { status, headers: { "content-type": "text/html; charset=utf-8", ...SEC_HEADERS } });
 
 async function preview(env: Env, user: WebUser, id: string): Promise<Response> {

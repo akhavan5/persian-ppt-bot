@@ -96,7 +96,7 @@ def tool_page(t):
     libs = ["/tools/persian/persian-core.js", "/tools/pdf/pdf-core.js", "/tools/thesis/thesis-core.js", "/tools/teacher/teacher-core.js", f"/tools/teacher/js/{t['js']}.js", "/tools/tools.js"]
     if t["js"] == "attendance-sheet":
         libs.insert(1, "/tools/persian/js/shamsi-miladi-date-converter.js")
-    o += "".join(f'<script src="{u}" defer></script>\n' for u in libs) + ADS_TAIL + "</body>\n</html>\n"
+    o += "".join(f'<script src="{u}" defer></script>\n' for u in libs) + ADS_TAIL + '<script src="/ndk.js" defer></script>\n' + "</body>\n</html>\n"
     return o
 
 
@@ -135,7 +135,8 @@ def hub_page():
 </main>
 {FOOTER}
 <script src="/tools/tools.js" defer></script>
-{ADS_TAIL}</body>
+{ADS_TAIL}<script src="/ndk.js" defer></script>
+</body>
 </html>
 '''
     return o
