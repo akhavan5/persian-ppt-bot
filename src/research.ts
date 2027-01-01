@@ -264,19 +264,33 @@ const BAD_HOSTS = /(facebook|instagram|twitter|(^|\.)x\.com|t\.me|telegram|youtu
 
 const safe = (name: string, p: Promise<Hit[]>): Promise<Hit[]> => p.catch((e) => { console.error("search", name, e instanceof Error ? e.message : e); return []; });
 
-async function researchNotes(env: Env, q: string, sink: FoundImage[]): Promise<string> {
+async function researchNotes(env: Env, q: string, sink: FoundImage[], paid: boolean): Promise<string> {
   try {
-    // همه‌ی منبع‌ها (Tavily، Exa، ویکی‌پدیا، DuckDuckGo) موازی اجرا می‌شوند. اگر کلید Tavily یا Exa تنظیم باشد، آن‌ها اولویت دارند
-    // (اولین نوبت و بدون فیلتر)؛ نتیجه‌های ویکی/DDG همیشه از فیلتر ارتباط رد می‌شوند.
     const useTav = tavilyEnabled(env);
     const useExa = exaEnabled(env);
     const useWeb = useTav || useExa;
-    const [wfa, wen, ddg, tav, exr] = await Promise.all([
+    // کاربران رایگان: متن پژوهشی اختصاصی Exa در اولویت است؛ Tavily فقط وقتی
+    // Exa متن Deep قابل استفاده‌ای نداد (یا در دسترس نبود) فراخوانی می‌شود.
+    // کاربران پلن‌دار: مسیر قبلی بدون تغییر، با اجرای موازی هر دو سرویس.
+    let tav: Hit[] = [];
+    let exr: Hit[] = [];
+    if (paid) {
+      [tav, exr] = await Promise.all([
+        safe("tavily", tavily(env, q, useTav ? 10 : 5, sink)),
+        safe("exa", exa(env, q, useTav ? 8 : 10)),
+      ]);
+    } else {
+      exr = await safe("exa", exa(env, q, 10));
+      const exaBriefReady = exr.some((h) => h.via === "exa" && h.src === "exa.ai" && h.text.trim().length >= 200);
+      if (!exaBriefReady) {
+        exr = []; // نتیجه‌های خام Exa جایگزین متن پژوهشی Deep نیستند؛ در این حالت فقط fallback نمایش داده شود.
+        if (useTav) tav = await safe("tavily-fallback", tavily(env, q, 10, sink));
+      }
+    }
+    const [wfa, wen, ddg] = await Promise.all([
       WIKI_NOTES ? safe("wiki-fa", wikipedia("fa", q, 3)) : Promise.resolve([] as Hit[]),
-      WIKI_NOTES && /[A-Za-z]{3}/.test(q) ? safe("wiki-en", wikipedia("en", q, 2)) : Promise.resolve([] as Hit[]), // پرسش کاملاً فارسی در ویکی انگلیسی نتیجه‌ی مفیدی ندارد
+      WIKI_NOTES && /[A-Za-z]{3}/.test(q) ? safe("wiki-en", wikipedia("en", q, 2)) : Promise.resolve([] as Hit[]),
       DDG_NOTES ? safe("ddg", duckduckgo(q, 5)) : Promise.resolve([] as Hit[]),
-      safe("tavily", tavily(env, q, useTav ? 10 : 5, sink)),
-      safe("exa", exa(env, q, useTav ? 8 : 10)),
     ]);
     const tokens = keyTokens(q);
     const raw: Record<string, Hit[]> = { "wiki-fa": wfa, tavily: tav, exa: exr, ddg, "wiki-en": wen };
@@ -334,14 +348,14 @@ async function wikiImages(q: string): Promise<FoundImage[]> {
 }
 
 /** پژوهش پشت‌صحنه: یادداشت متنی برای مدل + تصاویر مرتبط برای اسلایدها. در هر مشکلی خالی. */
-export async function researchTopic(env: Env, topic: string, modelId?: string, opts: { papers?: boolean } = {}): Promise<Research> {
+export async function researchTopic(env: Env, topic: string, modelId?: string, opts: { papers?: boolean; paid?: boolean } = {}): Promise<Research> {
   const web = searchEnabled(env);
   const wantPapers = !!opts.papers && openalexEnabled(env); // مقاله‌ها از WEB_SEARCH مستقل‌اند (WEB_SEARCH=off فقط جستجوی وب را می‌بندد)
   if (!web && !wantPapers) return EMPTY;
   const q = await extractQuery(env, topic, modelId); // یک بار؛ برای یادداشت‌ها، تصاویر و مقاله‌ها
   const sink: FoundImage[] = [];
   const [webNotes, wiki, papers] = await Promise.all([
-    web ? researchNotes(env, q, sink).catch(() => "") : Promise.resolve(""),
+    web ? researchNotes(env, q, sink, opts.paid === true).catch(() => "") : Promise.resolve(""),
     web ? wikiImages(q).catch((e) => { console.error("wikiImages", e instanceof Error ? e.message : e); return [] as FoundImage[]; }) : Promise.resolve([] as FoundImage[]),
     wantPapers ? fetchPapers(env, q, modelId).catch(() => null) : Promise.resolve(null),
   ]);

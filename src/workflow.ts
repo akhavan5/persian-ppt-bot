@@ -61,7 +61,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
     const rerunNo = event.payload.rerun ?? 0;
     let handedOff = false; // true ⇒ کار به نمونه‌ی تازه سپرده شده؛ اعتبار را همان نمونه مدیریت می‌کند (اینجا برگشت اعتبار نداریم)
     const maxImages = Math.max(1, event.payload.maxImages ?? 1); // تلگرام: ۱ تصویر؛ وب: طبق پلن
-    const contentOpts: ContentOpts = { lang: settings.lang, model: settings.model, mode: settings.mode, sources: settings.sources, questions: settings.questions, notes: settings.notes !== false, maxImages: settings.images ? maxImages : 0, source: event.payload.source || undefined };
+    const contentOpts: ContentOpts = { lang: settings.lang, model: settings.model, mode: settings.mode, sources: settings.sources, questions: settings.questions, notes: event.payload.credit === "plan" ? settings.notes !== false : settings.notes === true, maxImages: settings.images ? maxImages : 0, source: event.payload.source || undefined };
     const web = event.payload.channel === "web";
     const deckPlat = event.payload.plat ?? (web ? "web" : botPlatform(event.payload.tgId ?? userId)); // پلتفرم مبدأ برای آمار هفتگی (کارهای قدیمیِ در جریان plat ندارند)
     // کاربر دارای پلن (اعتبار این ارائه از پلن کم شده) ⇒ فایل‌ها بدون واترمارک؛ رایگان/هدیه ⇒ با نام سایت. نام فایل‌ها برای همه آدرس سایت دارد.
@@ -99,7 +99,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
       const found: Research = event.payload.source
         ? { notes: "", images: [] }
         : await step.do("research", { retries: { limit: 0, delay: "1 second" }, timeout: "45 seconds" },
-          () => researchTopic(this.env, topic, settings.model, { papers: wantPapers(settings) })).catch((): Research => ({ notes: "", images: [] }));
+          () => researchTopic(this.env, topic, settings.model, { papers: wantPapers(settings), paid: event.payload.credit === "plan" })).catch((): Research => ({ notes: "", images: [] }));
       contentOpts.research = found.notes;
       contentOpts.papers = found.papers;
 
