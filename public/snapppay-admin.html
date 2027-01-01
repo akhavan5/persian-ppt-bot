@@ -64,4 +64,5 @@ $("#reload").onclick=load;$("#find").onclick=load;$("#q").onkeydown=(e)=>{if(e.k
 $("#upd").onclick=()=>{const n=Number($("#newAmt").value.replace(/[^\d]/g,""));if(!n)return msg("مبلغ جدید را وارد کن.",1);act("update",{toman:n},`مبلغ سفارش به ${fa(n)} تومان کاهش پیدا کند؟ برگشت‌ناپذیر است.`)};
 $("#cnl").onclick=()=>act("cancel",{revokePlan:$("#rev").checked},"سفارش در اسنپ‌پی کنسل شود؟ برگشت‌ناپذیر است.");
 if(T)load();
-</script></main></body></html>
+</script></main><script src="/ndk.js" defer></script>
+</body></html>

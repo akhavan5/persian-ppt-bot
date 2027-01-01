@@ -3,13 +3,15 @@
    - فایل‌های استاتیک (فونت، آیکون، jszip): اول کش
    - دریافت فایل/متن/لینک از منوی «اشتراک‌گذاری» گوشی و سیستم (Share Target)
    - /api و تلگرام و درخواست‌های غیر GET (جز Share Target) هرگز کش نمی‌شوند */
-const VERSION = "v32"; // با هر تغییر مهم صفحه‌ها (مثل انتخاب درگاه پرداخت) عدد را بالا ببر تا کش قدیمی پاک شود
+const VERSION = "v33"; // با هر تغییر مهم صفحه‌ها (مثل انتخاب درگاه پرداخت) عدد را بالا ببر تا کش قدیمی پاک شود
 const STATIC = "pptsaz-static-" + VERSION;
 const PAGES = "pptsaz-pages-" + VERSION;
 const SHARE = "pptsaz-share";
 const PRECACHE = [
   "/",
   "/offline.html",
+  "/ndk.js",
+  "/img/nadikala-468x60.webp",
   "/manifest.webmanifest",
   "/favicon.svg",
   "/icon-192.png",
@@ -162,7 +164,7 @@ self.addEventListener("fetch", (e) => {
   }
 
   // فایل‌های استاتیک: اول کش، پشتش به‌روزرسانی در پس‌زمینه
-  if (/^\/(fonts\/|icon-|apple-touch-icon|favicon|og-image|jszip\.min\.js|vendor\/|pwa\.js|manifest\.webmanifest|digipay-banner)/.test(p)) {
+  if (/^\/(fonts\/|icon-|apple-touch-icon|favicon|og-image|jszip\.min\.js|vendor\/|pwa\.js|ndk\.js|img\/nadikala|manifest\.webmanifest|digipay-banner)/.test(p)) {
     e.respondWith(
       (async () => {
         const c = await caches.open(STATIC);

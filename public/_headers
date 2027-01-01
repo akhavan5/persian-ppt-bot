@@ -45,6 +45,9 @@
 /pwa.js
   Cache-Control: public, max-age=3600
 
+/ndk.js
+  Cache-Control: public, max-age=3600
+
 /support.js
   Cache-Control: public, max-age=3600
 
