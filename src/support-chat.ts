@@ -15,6 +15,7 @@
  *   POST /api/support/send     { text }  ← پیام کاربر؛ جواب دستیار را برمی‌گرداند
  *   GET  /api/support/history            ← گفتگوی قبلی و پیام‌های باقی‌مانده‌ی امروز
  */
+import { baleSiteOff } from "./bale-offline";
 import type { Env } from "./env";
 import { askQuick, modelList } from "./llm";
 import { authUser, getUserById, hitLimit, type WebUser } from "./auth";
@@ -366,7 +367,7 @@ async function aiReply(env: Env, user: WebUser, conv: Conv, channel: SupportChan
   if (!modelList(env).length) return { text: AI_FAIL, refer: "other", failed: true };
   const history = conv.m.slice(-HISTORY_FOR_MODEL)
     .map((x) => `${x.r === "u" ? "کاربر" : x.r === "m" ? "پشتیبان انسانی (عضو تیم؛ پاسخش قطعی است)" : x.f ? "دستیار (این پاسخ ارجاع‌شده بود)" : "دستیار"}: ${x.t}`).join("\n");
-  const system = `${RULES}\n\n${knowledge(env)}\n\n${await userContext(env, user, channel)}`;
+  const system = `${RULES}\n\n${knowledge(env)}\n\n${await userContext(env, user, channel)}${channel === "bale" && baleSiteOff(env) ? "\n\nمهم: سایت و مینی‌اپ فعلاً در دسترس نیستند. هیچ لینک یا راهنمایی برای سایت و اپ نده؛ همه‌ی کارها فقط از ربات بله است و خرید پلن از /credit با کیف پول بله." : ""}`;
   const prompt = `<گفتگو>\n${history}\n</گفتگو>\nپاسخ بعدیِ «دستیار» را بنویس.`;
   try {
     const raw = await askQuick(env, system, prompt, { modelId: freeModelId(env), maxTokens: 800, timeoutMs: 25_000 });

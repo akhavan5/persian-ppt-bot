@@ -7,6 +7,7 @@ import { id3Site, tagMp3 } from "./id3";
 import { eitaaTg } from "./eitaa";
 import { SPLUS_API_DEFAULT, fromSplusId, isSplusId, splusMarkup, splusText } from "./splus-format";
 import { isGapId } from "./gap-format";
+import { baleSiteOff, offMarkup, offText } from "./bale-offline";
 import { gapSendFile, gapTg } from "./gap-api";
 
 const apiBase = (env: Env) => env.TELEGRAM_API_BASE || "https://api.telegram.org";
@@ -56,15 +57,25 @@ function apiError(label: string, method: string, j: any, status: number): Error 
   return new Error(`${label} ${method}: ${desc}${Number.isFinite(wait) && wait > 0 && !/retry after/i.test(desc) ? ` (retry after ${Math.ceil(wait)})` : ""}`);
 }
 
+const baleKb = (env: Env, markup: unknown, webApp = true): unknown => {
+  const m = baleSiteOff(env) ? offMarkup(env, markup) : markup;
+  return m ? baleMarkup(m, siteOf(env), webApp) : undefined;
+};
+const baleMsg = (env: Env, text: string) => baleText(baleSiteOff(env) ? offText(env, text) : text);
+
 /** پارامترهای تلگرام را به پارامترهای قابل‌فهم برای بله تبدیل می‌کند (بدون parse_mode: متن HTML به Markdown بله تبدیل می‌شود) */
 function baleParams(env: Env, method: string, body: Record<string, unknown>, webApp = true): Record<string, unknown> {
   const b: Record<string, unknown> = { ...body };
   for (const k of ["parse_mode", "link_preview_options", "disable_web_page_preview", "caption_entities", "entities", "message_thread_id"]) delete b[k];
   if (isBaleId(b.chat_id)) b.chat_id = fromBaleId(Number(b.chat_id));
   if (isBaleId(b.user_id)) b.user_id = fromBaleId(Number(b.user_id));
-  if (typeof b.text === "string") b.text = baleText(b.text).slice(0, 4096);
-  if (typeof b.caption === "string" && method !== "editMessageCaption") b.caption = baleText(b.caption).slice(0, 1024);
-  if (b.reply_markup) b.reply_markup = baleMarkup(b.reply_markup, siteOf(env), webApp);
+  if (typeof b.text === "string") b.text = baleMsg(env, b.text).slice(0, 4096);
+  if (typeof b.caption === "string" && method !== "editMessageCaption") b.caption = baleMsg(env, b.caption).slice(0, 1024);
+  if (b.reply_markup) {
+    const kb = baleKb(env, b.reply_markup, webApp);
+    // در ویرایش پیام، صفحه‌کلید خالی دکمه‌های قبلی را پاک می‌کند
+    if (kb) b.reply_markup = kb; else if (method.startsWith("editMessage")) b.reply_markup = { inline_keyboard: [] }; else delete b.reply_markup;
+  }
   return b;
 }
 
@@ -135,10 +146,10 @@ export async function editMessage(env: Env, chatId: number, messageId: number, t
 }
 
 /** فرم مشترک ارسال فایل: تلگرام با parse_mode=HTML، بله با کپشن Markdown (بدون parse_mode) و شناسه‌ی اصلی چت */
-function mediaForm(_env: Env, rt: Route, chatId: number, caption: string): FormData {
+function mediaForm(env: Env, rt: Route, chatId: number, caption: string): FormData {
   const form = new FormData();
   form.append("chat_id", String(rt.bale ? fromBaleId(chatId) : rt.splus ? fromSplusId(chatId) : chatId));
-  form.append("caption", rt.bale ? baleText(caption).slice(0, 1024) : rt.splus ? splusText(caption) : caption);
+  form.append("caption", rt.bale ? baleMsg(env, caption).slice(0, 1024) : rt.splus ? splusText(caption) : caption);
   if (!rt.bale) form.append("parse_mode", "HTML");
   return form;
 }
@@ -152,7 +163,7 @@ export async function sendDocument(env: Env, chatId: number, data: Uint8Array, f
   if (rt.rubika) { await rubikaSendFile(env, chatId, data, filename, caption, "File", extra.reply_markup); return; }
   if (rt.gap) { await gapSendFile(env, chatId, data, filename, caption, "file", extra.reply_markup); return; }
   const form = mediaForm(env, rt, chatId, caption);
-  if (extra.reply_markup) form.append("reply_markup", JSON.stringify(rt.bale ? baleMarkup(extra.reply_markup, siteOf(env)) : rt.splus ? splusMarkup(extra.reply_markup, siteOf(env)) : extra.reply_markup));
+  if (extra.reply_markup) form.append("reply_markup", JSON.stringify(rt.bale ? baleKb(env, extra.reply_markup) ?? { inline_keyboard: [] } : rt.splus ? splusMarkup(extra.reply_markup, siteOf(env)) : extra.reply_markup));
   form.append("document", new Blob([data], { type: extra.mime ?? PPTX_MIME }), filename);
   const r = await fetch(`${rt.base}/bot${rt.token}/sendDocument`, {
     method: "POST", body: form, signal: AbortSignal.timeout(120_000),
@@ -181,7 +192,7 @@ export async function sendAudio(env: Env, chatId: number, data: Uint8Array, file
   if (extra.title) form.append("title", extra.title.slice(0, 200));
   if (extra.performer) form.append("performer", extra.performer.slice(0, 100));
   if (extra.duration) form.append("duration", String(extra.duration));
-  if (extra.reply_markup) form.append("reply_markup", JSON.stringify(rt.bale ? baleMarkup(extra.reply_markup, siteOf(env)) : rt.splus ? splusMarkup(extra.reply_markup, siteOf(env)) : extra.reply_markup));
+  if (extra.reply_markup) form.append("reply_markup", JSON.stringify(rt.bale ? baleKb(env, extra.reply_markup) ?? { inline_keyboard: [] } : rt.splus ? splusMarkup(extra.reply_markup, siteOf(env)) : extra.reply_markup));
   form.append("audio", new Blob([data], { type: mime }), filename);
   try {
     const r = await fetch(`${rt.base}/bot${rt.token}/sendAudio`, { method: "POST", body: form, signal: AbortSignal.timeout(180_000) });

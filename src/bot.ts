@@ -22,6 +22,7 @@ import { audioSeconds, isAudioName } from "./wav";
 import { siteHost, siteMarkup, siteOnChat, siteRow, slidesOnChat, slidesRow } from "./deck-service";
 import { isBaleId } from "./bale-format";
 import { sendBaleInvoice } from "./bale-pay";
+import { BALE_OFF_NOTICE, baleSiteOff, isSiteCallback } from "./bale-offline";
 import { isSplusId } from "./splus-format";
 import { isGapId } from "./gap-format";
 import { isRubikaId } from "./rubika-format";
@@ -442,6 +443,10 @@ async function handleCallback(env: Env, cq: any) {
   if (blocked) return await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
 
   const [act, a, b] = String(cq.data ?? "").split(":");
+  if (isBaleId(userId) && baleSiteOff(env) && isSiteCallback(String(cq.data ?? ""))) { // دکمه‌ی پیام‌های قدیمی
+    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id }).catch(() => {});
+    return await sendMessage(env, chatId, BALE_OFF_NOTICE);
+  }
   if (act === "ad") return await handlePanelCallback(env, cq);
   if (act === "bp") { // خرید پلن با کیف پول بله
     await tg(env, "answerCallbackQuery", { callback_query_id: cq.id }).catch(() => {});
@@ -795,6 +800,7 @@ export async function handleUpdate(env: Env, update: any): Promise<unknown> {
   if ((cmd || text) && !msg.voice && !msg.audio && !msg.document && !msg.photo) await clearToolState(env, userId);
   if (cmd === "/profile") return await showProfile(env, chatId, userId, uid);
   if (cmd === "/link" || cmd === "/channels") return await showChannels(env, chatId, userId, uid); // وضعیت اتصال پلتفرم‌ها (اتصال فقط با تایید شماره؛ bot-profile.ts)
+  if ((cmd === "/app" || cmd === "/site") && isBaleId(userId) && baleSiteOff(env)) return await sendMessage(env, chatId, BALE_OFF_NOTICE);
   if (cmd === "/app") return await showApp(env, chatId);
   if (cmd === "/site") return await showSite(env, chatId, userId);
   // دعوت دوستان: کاربر جدیدی که با لینک اختصاصی آمده فقط «دعوت در انتظار» ثبت می‌کند؛ وقتی اولین ارائه‌اش ساخته شد (referral.ts ← workflow.ts)
