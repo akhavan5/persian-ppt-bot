@@ -6,7 +6,7 @@
  */
 import type { Env } from "./env";
 import { emailOtpEnabled, getUserById, normMobile, otpEnabled } from "./auth";
-import { attachContact, contactRewardInfo, isEitaaAccount, normContact, sendContactCode, type ContactKind } from "./profile";
+import { attachContact, contactRewardInfo, isPhoneRequiredAccount, normContact, sendContactCode, type ContactKind } from "./profile";
 import { CONTACT_CREDITS, CONTACT_REWARD_NOTE, getCredit, hasContactReward } from "./settings";
 import { channelStatus, chanOf, deviceStatus, resolveUid, type Chan } from "./link";
 import { esc, sendMessage, tg } from "./telegram";
@@ -41,7 +41,7 @@ export async function showProfile(env: Env, chatId: number, userId: number, uid:
     `✉️ ایمیل: ${user.email ? `<code>${esc(user.email)}</code>${user.verified ? " ✅" : ""}` : "ثبت نشده"}`,
     c.unlimited ? "💳 اعتبار: نامحدود" : `💳 اعتبار: <b>${toFa(String(c.total))}</b> ارائه`,
   ];
-  if (info.available) lines.push("", giftLine(), (await isEitaaAccount(env, user)) ? "با ثبت و تایید ایمیل (با کد)، یک‌بار اضافه می‌شود." : "به‌ازای هر مورد (موبایل و ایمیل جداگانه) پس از تایید با کد، یک‌بار اضافه می‌شود.");
+  if (info.available) lines.push("", giftLine(), (await isPhoneRequiredAccount(env, user)) ? "با ثبت و تایید ایمیل (با کد)، یک‌بار اضافه می‌شود." : "به‌ازای هر مورد (موبایل و ایمیل جداگانه) پس از تایید با کد، یک‌بار اضافه می‌شود.");
   lines.push("", ...(await channelLines(env, uid, user, userId)));
   const rows: Btn[][] = [];
   const add: Btn[] = [];
@@ -229,12 +229,24 @@ export async function askShareContact(env: Env, chatId: number, uid: string | nu
     if (!isTgOrBale(env, chatId) || typeof uid !== "string") return; // ایتا/روبیکا و حساب مدیر: نه
     const user = await getUserById(env, uid);
     if (!user || user.mobile) return;
+    if (isBaleId(chatId)) return; // بله: شماره اجباری است و قبل از ساخت گرفته می‌شود (requireBaleContact)
     // هدیه فقط وقتی ذکر می‌شود که هدیه‌ی «موبایل» این حساب هنوز گرفته نشده باشد (هر مورد یک‌بار هدیه دارد)
     const gift = CONTACT_CREDITS > 0 && !(await hasContactReward(env, user.id, "mobile").catch(() => true));
     await sendMessage(env, chatId,
       "📱 <b>ثبت شماره (اختیاری)</b>\nاگر دوست داری شماره‌ات روی حسابت ثبت شود، دکمه‌ی زیر را بزن. ساخت ارائه‌ات به این بستگی ندارد و همین حالا ادامه دارد." + (gift ? `\n\n${giftLine()}` : ""),
       { reply_markup: { keyboard: [[{ text: "📱 اشتراک‌گذاری شماره‌ام", request_contact: true }], [{ text: SKIP_CONTACT_TEXT }]], resize_keyboard: true, one_time_keyboard: true } });
   } catch (e) { console.error("askShareContact", e instanceof Error ? e.message.slice(0, 200) : e); }
+}
+
+/** بله: شماره اجباری است. اگر ثبت نشده، دکمه‌ی اشتراک‌گذاری فرستاده می‌شود و true برمی‌گردد (ساخت شروع نشود). */
+export async function requireBaleContact(env: Env, chatId: number, uid: string | number): Promise<boolean> {
+  if (!isBaleId(chatId) || typeof uid !== "string") return false; // حساب مدیر: نه
+  const user = await getUserById(env, uid);
+  if (!user || user.mobile) return false;
+  await sendMessage(env, chatId,
+    "📱 <b>برای ساخت ارائه، ثبت شماره‌ی موبایل لازم است.</b>\nدکمه‌ی زیر را بزن؛ بعد از ثبت، دوباره دکمه‌ی ساخت را در پیام بالا بزن.",
+    { reply_markup: { keyboard: [[{ text: "📱 اشتراک‌گذاری شماره‌ام", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true } });
+  return true;
 }
 
 /** دکمه‌ی «فعلاً نه»: فقط کیبورد را برمی‌دارد. true = پیام همین بود و تمام شد. */
@@ -257,7 +269,11 @@ export async function handleSharedContact(env: Env, msg: any, userId: number, ch
   const user = typeof uid === "string" ? await getUserById(env, uid) : null;
   if (!user || user.mobile) return true;
   const r = await attachContact(env, user, "mobile", mobile, "", userId, true);
-  if ("error" in r) { console.error("shared contact", r.status, r.error.slice(0, 120)); return true; }
+  if ("error" in r) {
+    console.error("shared contact", r.status, r.error.slice(0, 120));
+    if (isBaleId(chatId)) await sendMessage(env, chatId, `⚠️ ${esc(r.error)}`).catch(() => {}); // اجباری است؛ کاربر باید دلیلش را ببیند
+    return true;
+  }
   // پیام خوش‌آمد بله (سفیر؛ یک‌بار برای هر شماره، مثل ثبت با OTP و ایتا). اگر شماره بله ندارد یا خطا بخورد بی‌صدا رد می‌شود و جلوی ثبت را نمی‌گیرد.
   if (!r.merged) await sendWelcomeOnce(env, mobile).catch(() => {});
   await sendMessage(env, chatId, r.merged

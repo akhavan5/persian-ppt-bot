@@ -65,7 +65,7 @@ export async function setupBale(env: Env): Promise<{ ok: boolean; error?: string
   try {
     const me = await tg<{ username?: string }>(benv, "getMe");
     await tg(benv, "setWebhook", { url: baleWebhookUrl(env) });
-    await tg(benv, "setMyCommands", { commands: BOT_COMMANDS }); // مستند است: یک فهرست برای همه‌ی کاربران (scope/language_code پشتیبانی نمی‌شود)؛ فرمان نامعتبر کل درخواست را رد می‌کند
+    await tg(benv, "setMyCommands", { commands: BOT_COMMANDS.map((c) => c.command === "profile" ? { ...c, description: "پروفایل: ثبت موبایل، و ایمیل (۱ اعتبار هدیه‌ی ایمیل)" } : c) }); // مستند است: یک فهرست برای همه‌ی کاربران (scope/language_code پشتیبانی نمی‌شود)؛ فرمان نامعتبر کل درخواست را رد می‌کند
     await setBaleProfile(benv);
     const info = await tg<{ url?: string; pending_update_count?: number; last_error_message?: string }>(benv, "getWebhookInfo").catch(() => null);
     const host = (() => { try { return new URL(info?.url || baleWebhookUrl(env)).host; } catch { return ""; } })();

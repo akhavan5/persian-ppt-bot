@@ -1060,7 +1060,7 @@ function eitaaTexts() {
 function askEitaaWrite() { if (IS_EITAA) TG.askWrite(() => api("/api/miniapp/welcome", { method: "POST" }).catch(() => {})); }
 // درخواست شماره‌ی موبایل: فقط وقتی شماره ثبت نشده. باید مستقیم از لمس کاربر (قبل از هر await) صدا زده شود.
 // هر حالتی (تأیید، رد، خطا، بی‌پاسخ ۳۰ ثانیه) resolve می‌شود (نتیجه از me.user.mobile خوانده می‌شود). هم‌زمان فقط یک پنجره باز می‌شود.
-// در ایتا برای دکمه‌ی «بساز» اجباری است (پایین‌تر در #go.onclick)؛ در تلگرام/بله همچنان اختیاری است.
+// در ایتا و بله برای دکمه‌ی «بساز» اجباری است (پایین‌تر در #go.onclick)؛ در تلگرام اختیاری است.
 let contactAsking = false;
 function askContact() {
   if (contactAsking || typeof TG.requestContact !== "function" || !me || !me.user || me.user.mobile) return Promise.resolve();
@@ -1510,9 +1510,13 @@ $("#go").onclick = async () => {
   if (extracting) return genErr("صبر کن تا خواندن فایل یا لینک تمام شود.");
   if (topic.length < 3) return genErr("موضوع را کمی کامل‌تر بنویس.");
   // ایتا: شماره‌ی موبایل و دسترسی ارسال پیام «اجباری» است؛ تا هر دو داده نشود ساخت شروع نمی‌شود.
-  // تلگرام/بله: شماره اختیاری است؛ هر بار (تا وقتی ثبت نشده) پرسیده می‌شود و در هر حالت (تأیید، رد، خطا، بی‌پاسخ) ارائه ساخته می‌شود.
+  // بله: شماره هم اجباری است. تلگرام: شماره اختیاری است؛ هر بار (تا وقتی ثبت نشده) پرسیده می‌شود و در هر حالت (تأیید، رد، خطا، بی‌پاسخ) ارائه ساخته می‌شود.
   // requestContact باید مستقیم از لمس کاربر صدا زده شود، پس قبل از هر await است.
   if (me && me.user && !me.user.mobile) await busy($("#go"), "…", () => askContact());
+  if (IS_BALE && me && me.user && !me.user.mobile) {
+    try { const r = await api("/api/me"); if (r && r.user) me = r; } catch {}
+    if (!me.user.mobile) return genErr("برای ساخت ارائه، باید شماره‌ی موبایلت را ثبت کنی. دوباره «بساز» را بزن و اشتراک‌گذاری شماره را تأیید کن، یا از بخش پروفایل ثبتش کن.");
+  }
   if (IS_EITAA) {
     if (me && me.user && !me.user.mobile) return genErr("برای ساخت ارائه، باید شماره‌ی موبایلت را تأیید کنی. دوباره «بساز» را بزن و در پنجره‌ی ایتا «اشتراک‌گذاری شماره» را تأیید کن.");
     const wOk = await busy($("#go"), "…", () => TG.requireWrite ? TG.requireWrite() : Promise.resolve(true));
@@ -2125,7 +2129,7 @@ function renderProfile(focus) { // focus: فقط بعد از اقدام خود �
   ];
   if (cr.available && cr.credits > 0) {
     kids.push(h("div", { class: "muted", style: "margin-top:8px;line-height:1.9" },
-      (IS_EITAA ? `🎁 با ثبت و تأیید ایمیل، ${fa(cr.credits)} اعتبار هدیه می‌گیری (فقط یک‌بار).` : `🎁 با ثبت و تأیید هر مورد، ${fa(cr.credits)} اعتبار هدیه می‌گیری (برای هر مورد فقط یک‌بار).`), cr.note ? [h("br"), cr.note] : null));
+      (cr.mobileGift === false ? `🎁 با ثبت و تأیید ایمیل، ${fa(cr.credits)} اعتبار هدیه می‌گیری (فقط یک‌بار).` : `🎁 با ثبت و تأیید هر مورد، ${fa(cr.credits)} اعتبار هدیه می‌گیری (برای هر مورد فقط یک‌بار).`), cr.note ? [h("br"), cr.note] : null));
   }
   kids.push(...channelsNode());
   if (pf) {

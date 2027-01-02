@@ -24,7 +24,7 @@ import {
   adRewardLeft, adRewardProgress, adminIds, botPlatform, freeModelId, getActiveSub, getCredit, hasContactReward, statDay, today,
   type Platform, type Uid,
 } from "./settings";
-import { contactRewardInfo, isEitaaAccount } from "./profile";
+import { contactRewardInfo, isPhoneRequiredAccount } from "./profile";
 import { referralState } from "./referral";
 import { PLANS } from "./payment";
 import { priceFa } from "./price";
@@ -231,7 +231,7 @@ ${plans}
 [راه‌های اعتبار رایگان (همین ترتیب را بگو؛ اپ اندروید همیشه اول)]
 - جمع کل: با ثبت‌نام + پروفایل + دعوت دوستان تا ${toFa(FREE_ONCE)} اعتبار رایگانِ یک‌باره؛ و جدا از آن، ویدئوهای اپ اندروید${DAILY_FREE_CREDITS ? " و اعتبار روزانه" : ""} ادامه دارد. هر اعتبار = یک ارائه.
 ${AD_REWARD_EVERY > 0 && AD_REWARD_CREDITS > 0 ? `۱) اپ اندروید: اپ را از کافه‌بازار یا مایکت نصب کن و با همین حساب وارد شو؛ در تب «حساب» ویدئوی کوتاهِ جایزه‌ای ببین: هر ${toFa(AD_REWARD_EVERY)} ویدئو = ${toFa(AD_REWARD_CREDITS)} اعتبار رایگان، حداکثر ${toFa(AD_REWARD_DAILY_MAX / AD_REWARD_EVERY * AD_REWARD_CREDITS)} اعتبار در روز (بین دو ویدئو چند ثانیه فاصله لازم است). اعتبار همان حساب در سایت و ربات‌ها هم دیده می‌شود.` : "۱) اپ اندروید: فعلاً ویدئوی جایزه‌ای فعال نیست؛ اپ را فقط برای ساخت راحت‌تر پیشنهاد بده."}
-۲) پروفایل: ثبت و تایید شماره‌ی موبایل (${toFa(CONTACT_CREDITS)} اعتبار) و ایمیل (${toFa(CONTACT_CREDITS)} اعتبار) با کد یک‌بارمصرف؛ برای هر حساب و هر شماره/ایمیل یک‌بار. مسیر: در سایت و اپ بخش «حساب»، در ربات دستور /profile. حساب ایتا برای موبایل هدیه ندارد (شماره‌اش اجباری است).
+۲) پروفایل: ثبت و تایید شماره‌ی موبایل (${toFa(CONTACT_CREDITS)} اعتبار) و ایمیل (${toFa(CONTACT_CREDITS)} اعتبار) با کد یک‌بارمصرف؛ برای هر حساب و هر شماره/ایمیل یک‌بار. مسیر: در سایت و اپ بخش «حساب»، در ربات دستور /profile. حساب ایتا/بله برای موبایل هدیه ندارد (شماره‌اش اجباری است).
 ۳) دعوت دوستان (در ربات: دکمه‌ی 🎁 دعوت دوستان یا /invite؛ در سایت و اپ بخش «حساب»): به ازای هر دوستِ جدیدی که با لینک او وارد شود و اولین ارائه‌اش را بسازد، ${toFa(REF_CREDITS)} اعتبار معمولی؛ علاوه بر آن به ازای هر ${toFa(REF_PLUS_EVERY)} دعوت ۱ اعتبار پلن پلاس؛ حداکثر ${toFa(REF_MAX)} دعوت = ${toFa(Math.floor(REF_MAX / REF_EVERY) * REF_CREDITS)} اعتبار معمولی + ${toFa(Math.floor(REF_MAX / REF_PLUS_EVERY))} اعتبار پلن پلاس.
 ${DAILY_FREE_CREDITS ? `۴) اعتبار روزانه: فقط وقتی اعتبار کل (پلن + هدیه) صفر باشد، هر روز ${toFa(DAILY_FREE_CREDITS)} اعتبار اضافه می‌شود؛ پس راهِ «بیشتر شدن» نیست، شبکه‌ی ایمنی است.` : ""}
 ۵) ثبت‌نام: ${toFa(SIGNUP_CREDITS)} اعتبار هدیه‌ی یک‌باره که کاربر هنگام ساخت حساب گرفته است.
@@ -306,10 +306,10 @@ async function freeCreditsState(env: Env, user: WebUser, total: number): Promise
   let once = 0;
   try { // پروفایل: فقط موردهایی که هنوز ثبت نشده و هدیه‌شان گرفته نشده
     const ci = await contactRewardInfo(env, user);
-    const eitaa = ci.missing.includes("mobile") ? await isEitaaAccount(env, user) : false;
+    const eitaa = ci.missing.includes("mobile") ? await isPhoneRequiredAccount(env, user) : false;
     const todo: string[] = [];
     for (const k of ci.missing) {
-      if (k === "mobile" && eitaa) continue; // حساب ایتا برای موبایل هدیه ندارد
+      if (k === "mobile" && eitaa) continue; // حساب ایتا/بله برای موبایل هدیه ندارد
       if (await hasContactReward(env, user.id, k)) continue;
       todo.push(k === "mobile" ? "شماره‌ی موبایل" : "ایمیل");
     }

@@ -31,6 +31,7 @@ import { buyKbFor, miniappUrl } from "./deck-service";
 import { extraButtons } from "./extras";
 import { PLANS } from "./payment";
 import { priceFa } from "./price";
+import { isPhoneRequiredId } from "./profile";
 import { AD_REWARD_CREDITS, AD_REWARD_EVERY, CONTACT_CREDITS, CONTACT_REWARD_NOTE, DAILY_FREE_CREDITS, FREE_MAX_IMAGES, FREE_MAX_SLIDES } from "./settings";
 import { botUsername, inviteBody, inviteLinkFor, inviteMarkup, invitePlatform, webInviteLink } from "./invite-msg";
 import type { RefId } from "./settings";
@@ -668,7 +669,8 @@ ORDER BY x.k LIMIT ?3`,
 const pfJob: Job<ActRow> = {
   name: "pf", doneTtl: INV_TTL,
   sql: `
-SELECT ${ACT_COLS()}
+SELECT ${ACT_COLS()},
+  (SELECT i.v FROM kv i WHERE i.k = 'w2ids:' || x.u) AS ids, (SELECT p.v FROM kv p WHERE p.k = 'w2tg:' || x.u) AS prim
 ${ACT_FROM("json_extract(v,'$.n') >= 1 AND json_extract(v,'$.l') <= ?4 AND json_extract(v,'$.l') > ?5")}
 WHERE ${notMarked("'lc:pf:' || x.u")}
   AND (
@@ -688,7 +690,9 @@ ORDER BY x.k LIMIT ?3`,
     try { u = r.usr ? (JSON.parse(r.usr) as WebUser) : null; } catch { /* بدون پروفایل */ }
     if (!u) return null;
     const missing: string[] = [];
-    if (!u.mobile && otpEnabled(c.env)) missing.push("mobile");
+    const row = r as ActRow & { ids?: string | null; prim?: string | null };
+    const linked = `${row.ids ?? ""},${row.prim ?? ""}`.match(/\d+/g) ?? [];
+    if (!u.mobile && otpEnabled(c.env) && !linked.some((i) => isPhoneRequiredId(Number(i)))) missing.push("mobile"); // ایتا/بله: هدیه‌ی شماره ندارد
     if (!u.email && emailOtpEnabled(c.env)) missing.push("email");
     if (!missing.length) return null;
     const both = missing.length > 1;

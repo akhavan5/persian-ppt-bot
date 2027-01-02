@@ -33,7 +33,7 @@ import { priceFa } from "./price";
 import { inviteBody, inviteLinkFor, inviteMarkup } from "./invite-msg";
 import { audioEnabled, buyNote, beginDeck, buyKbFor, fileNameWithSite, launchDeck, miniappUrl, posterEnabled, reviewEnabled, runningJob, theoryEnabled, siteLoginUrl, slidesLimitMsg } from "./deck-service";
 import { ensureUid, resolveUid } from "./link";
-import { askShareContact, handleContactSkip, handleProfileCallback, handleProfileInput, handleSharedContact, showChannels, showProfile } from "./bot-profile";
+import { askShareContact, requireBaleContact, handleContactSkip, handleProfileCallback, handleProfileInput, handleSharedContact, showChannels, showProfile } from "./bot-profile";
 import { notifyInviterJoined } from "./referral";
 import { SUPPORT_MAX_TEXT, supportBotAsk } from "./support-chat";
 import { hasBrowser } from "./browser-api";
@@ -81,6 +81,7 @@ function baleTools(env: Env): { label: string; hint: string; data: string }[] {
 
 const helpText = (env: Env, userId: number) => {
   let text = deepgramEnabled(env) ? HELP.replace("🔗 یا <b>لینک", VOICE_HELP + "🔗 یا <b>لینک") : HELP;
+  if (isBaleId(userId)) text = text.replace("با ثبت و تایید موبایل و ایمیل در /profile هم برای هر کدام ۱ اعتبار هدیه می‌گیری", "ثبت موبایل برای ساخت ارائه لازم است؛ با ثبت و تایید ایمیل در /profile هم ۱ اعتبار هدیه می‌گیری");
   const tools = isBaleId(userId) ? baleTools(env) : [];
   if (tools.length) {
     const block = "⭐️ <b>ابزارهای هوشمند، همین‌جا داخل بله</b>\n" + tools.map((t) => `${t.label}: ${t.hint}`).join("\n") +
@@ -258,6 +259,7 @@ async function launchFromPending(env: Env, cq: any, uid: Uid, tgId: number, chat
   const wantTheory = p.theory === true && theoryEnabled(env);
   const wantReview = p.review === true && reviewEnabled(env); // فقط با انتخاب کاربر و وصل‌بودن OpenAlex
   const wantAudio = p.audio === true && audioEnabled(env), wantPodcast = p.podcast === true && audioEnabled(env); // پیش‌فرض خاموش؛ فقط با انتخاب کاربر و فعال‌بودن TTS
+  if (await requireBaleContact(env, chatId, uid)) return await answer(); // بله: اول شماره؛ انتخاب‌های ویزارد می‌ماند
   const begin = await beginDeck(env, uid, p.topic, { poster: wantPoster && posterEnabled(env), handout: p.handout === true, review: wantReview, theory: wantTheory, audio: wantAudio, podcast: wantPodcast, slides: p.slides, images: p.imgs, imagesMany: p.many === true, ...(p.mode ? { mode: p.mode } : {}), ...(p.source ? { source: p.source } : {}) });
   if (!begin.ok) {
     const d = begin.denied;
@@ -286,7 +288,7 @@ async function launchFromPending(env: Env, cq: any, uid: Uid, tgId: number, chat
     if (!ok) {
       return await editMessage(env, chatId, mid, "❌ شروع ساخت ارائه ممکن نشد. اعتبارت برگردانده شد؛ چند دقیقه بعد دوباره امتحان کن.").catch(() => {});
     }
-    await askShareContact(env, chatId, uid); // شماره‌ی اختیاری (تلگرام/بله)؛ بعد از شروع ساخت و بدون هیچ انتظاری
+    await askShareContact(env, chatId, uid); // شماره‌ی اختیاری (تلگرام و …؛ بله اجباری است و بالاتر گرفته شده)؛ بعد از شروع ساخت و بدون هیچ انتظاری
   } catch (e) {
     await begin.undo();
     throw e;

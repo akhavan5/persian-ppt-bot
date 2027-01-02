@@ -610,6 +610,7 @@ async function generate(req: Request, env: Env, user: WebUser): Promise<Response
   }
   // پوستر اختیاری همراه ارائه، ۱ اعتبار دیگر: "wide" | "tall"؛ هر مقدار دیگر = بدون پوستر
   const posterWant = (b?.poster === "wide" || b?.poster === "tall") && posterEnabled(env) ? { layout: b.poster as "wide" | "tall" } : undefined;
+  if (!user.mobile && req.headers.get("x-plat") === "bale") return json({ error: "برای ساخت ارائه در بله، اول شماره‌ی موبایلت را ثبت کن." }, 400);
   const begin = await beginDeck(env, user.id, String(b?.topic ?? ""), {
     poster: !!posterWant,
     handout: b?.handout === true,
