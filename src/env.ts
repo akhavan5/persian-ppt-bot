@@ -74,6 +74,9 @@ export interface Env {
   /** اختیاری: نرخ نمونه‌برداری صدا (۸۰۰۰، ۱۶۰۰۰ یا ۲۴۰۰۰؛ پیش‌فرض ۲۴۰۰۰). ۱۶۰۰۰ حجم فایل را یک‌سوم کم می‌کند */
   GEMINI_TTS_SAMPLE_RATE?: string;
 
+  /** پرچم داخلی (در wrangler تعریف نمی‌شود): مقدارهای داشبوردِ متغیرهای هوش مصنوعی، پیش از نشستن مقدارهای پنل مدیریت (ai-config.ts) */
+  AI_DASHBOARD?: Record<string, unknown>;
+
   TELEGRAM_BOT_TOKEN: string;
   TELEGRAM_WEBHOOK_SECRET: string;
 

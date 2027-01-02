@@ -21,6 +21,7 @@ import { fixGammaFonts } from "./gamma-font";
 import { notifyPlanCreditsOut } from "./plan-notify";
 import { downloadWithRetry, type TgFileRef } from "./tg-file";
 import { withStore } from "./store";
+import { applyAiConfig } from "./ai-config";
 import { saveFile } from "./files";
 import { fileNameWithSite } from "./deck-service";
 import { OCR_MODES, XLSX_MIME, refundToolRun, runEdit, runImg, PDF_PRESETS, runOcr, runPdfChat, runPoster, runStt, runTts, runsNote, toolAudioKey, toolBlobKey, toolFileKey, type ImgOpts, type OcrMode, type OcrOpts, type Segment, type SttKind, type ToolOpts, type TtsOpts } from "./tools";
@@ -139,6 +140,7 @@ export class ToolsWorkflow extends WorkflowEntrypoint<Env, ToolsParams> {
   constructor(ctx: ExecutionContext, env: Env) { super(ctx, withStore(env)); }
 
   async run(event: WorkflowEvent<ToolsParams>, step: WorkflowStep): Promise<ToolsOut> {
+    await applyAiConfig(this.env); // this.env نسخه‌ی مخصوص همین نمونه است (withStore)
     const p = event.payload;
     const tool = p.tool ?? "stt";
     const env = p.src === "bot" && p.chatId ? envFor(this.env, p.chatId) : this.env; // پلتفرم بله/سروش/… از روی چت

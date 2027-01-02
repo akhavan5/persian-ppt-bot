@@ -9,6 +9,7 @@ import type { Env } from "./env";
 import { alertAdmins } from "./admin-alert";
 import { extractFileBytes } from "./tg-file";
 import { withStore } from "./store";
+import { applyAiConfig } from "./ai-config";
 
 export interface WebOcrParams { userId: string; jobId: string; name: string; mime: string }
 export type WebOcrOut = { ok: true; text: string } | { ok: false; error: string };
@@ -21,6 +22,7 @@ export class WebOcrWorkflow extends WorkflowEntrypoint<Env, WebOcrParams> {
   constructor(ctx: ExecutionContext, env: Env) { super(ctx, withStore(env)); }
 
   async run(event: WorkflowEvent<WebOcrParams>, step: WorkflowStep): Promise<WebOcrOut> {
+    await applyAiConfig(this.env); // this.env نسخه‌ی مخصوص همین نمونه است (withStore)
     const { userId, jobId, name, mime } = event.payload;
     const key = webOcrKey(userId, jobId);
     let out: WebOcrOut;

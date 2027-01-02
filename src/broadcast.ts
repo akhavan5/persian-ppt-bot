@@ -7,6 +7,7 @@ import { INVITE_TOKEN, botUsername, inviteBody, inviteLinkFor, inviteMarkup, inv
 import { toFa } from "./util";
 import { isBaleId } from "./bale-format";
 import { withStore } from "./store";
+import { applyAiConfig } from "./ai-config";
 import { sendWebPushDevices, webPushPage, type WebPushMsg } from "./webpush";
 import { PUSH_SEGMENTS, filterSegment, pushTokenPage, sendPush, type PushMsg, type PushSegment } from "./push";
 import { DAILY_FREE_CREDITS, DAILY_FREE_MSG, adminIds, botPlatform, claimDailyFreeMany, isAdmin, today, type Platform } from "./settings";
@@ -153,6 +154,7 @@ export class BroadcastWorkflow extends WorkflowEntrypoint<Env, BroadcastParams> 
   constructor(ctx: ExecutionContext, env: Env) { super(ctx, withStore(env)); }
 
   async run(event: WorkflowEvent<BroadcastParams>, step: WorkflowStep) {
+    await applyAiConfig(this.env); // this.env نسخه‌ی مخصوص همین نمونه است (withStore)
     try {
       return await this.runInner(event, step);
     } catch (e) {

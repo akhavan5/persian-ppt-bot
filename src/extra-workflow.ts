@@ -18,6 +18,7 @@ import { loadPreview, saveFile } from "./files";
 import { editMessage, esc, sendDocument, sendMessage, sendPhoto } from "./telegram";
 import { linkedFor } from "./link";
 import { withStore } from "./store";
+import { applyAiConfig } from "./ai-config";
 import { appReadyMarkup, fileNameWithSite, siteMarkup } from "./deck-service";
 import { fontCaption } from "./themes";
 import { generateImage } from "./images";
@@ -99,6 +100,7 @@ export class ExtraWorkflow extends WorkflowEntrypoint<Env, ExtraParams> {
   constructor(ctx: ExecutionContext, env: Env) { super(ctx, withStore(env)); }
 
   async run(event: WorkflowEvent<ExtraParams>, step: WorkflowStep): Promise<ExtraOut> {
+    await applyAiConfig(this.env); // this.env نسخه‌ی مخصوص همین نمونه است (withStore)
     const { kind, chatId, statusMessageId: mid, uid, deckId, credit } = event.payload;
     const web = event.payload.channel === "web";
     const name = NAME[kind];

@@ -106,7 +106,7 @@ function parseModels(raw: string, add: (model: unknown, name?: unknown) => void)
 /** آیا ارائه‌دهنده‌ی دوم (فقط متنی) کامل تنظیم شده است؟ */
 const extraReady = (env: Env) => !!(env.EXTRA_LLM_BASE_URL?.trim() && env.EXTRA_LLM_API_KEY?.trim() && env.EXTRA_LLM_MODELS?.trim());
 /** تجزیه‌ی CUSTOM_LLM_MODELS: آرایه‌ی JSON، یک شیء تنها، یا چند شیء پشت‌سرهم (با کاما/خط جدید) */
-function parseCustom(raw?: unknown): any[] {
+export function parseCustom(raw?: unknown): any[] {
   // متغیر نوع «JSON» در داشبورد کلودفلر از قبل به شیء/آرایه تبدیل می‌شود (نه رشته)
   if (raw && typeof raw === "object") return (Array.isArray(raw) ? raw : [raw]).filter((x) => x && typeof x === "object");
   let t = (typeof raw === "string" ? raw : "")

@@ -18,6 +18,7 @@ import { getDeckLog, listFiles, loadFile, type DeckLog } from "./files";
 import { SAMPLE_BADGE, addSample, listSamples, removeSample, sampleLabel } from "./samples";
 import { cachedPdf } from "./pdf";
 import { hasKey, modelList } from "./llm";
+import { downloadWithRetry, fileRefOf } from "./tg-file";
 import { PLANS, activatePlan, listSnappOrders, loadSnappRec, payEnabled, payGateways, snapppayCancelOrder, snapppayStatusOf, snapppayUpdateOrder } from "./payment";
 import { runningJob } from "./deck-service";
 import { hasBrowser } from "./browser-api";
@@ -36,6 +37,8 @@ import { tavilyKeys } from "./tavily";
 import { exaKeys } from "./exa";
 import { pdfchatKeys } from "./pdfchat";
 import { openalexEnabled } from "./openalex";
+import { aiGroupScreen, aiHomeScreen, aiPromptText, aiVarScreen, submitAiValue } from "./admin-ai";
+import { isAiKey, saveAiOverride, type AiKey } from "./ai-config";
 
 /** دستورهای متنی مدیر: ورود به پنل و لغو ورودی در انتظار؛ بقیه‌ی کارها (از جمله نسخه‌ی اپ و اعلان به اپ) با دکمه‌های پنل انجام می‌شود.
  *  دستورهای قدیمی /appver و /apppush هم هنوز کار می‌کنند ولی زیرشان دکمه‌ی «باز کردن در پنل» هست. */
@@ -139,7 +142,7 @@ async function identify(env: Env, id: Uid): Promise<Ident> {
 const cardId = (i: Ident): Uid => i.tgId ?? (i.webId as string);
 
 // ---------- ورودی متنی منتظر (جستجو، اعتبار دلخواه، پیام به کاربر، پیام همگانی) ----------
-type Pending = { k: "search" } | { k: "bc" } | { k: "cr"; id: Uid } | { k: "msg"; id: Uid } | { k: "ver"; s: StoreId | "all" } | { k: "pushw" } | { k: "wpushw" } | { k: "sr"; uid: string } | { k: "spu"; order: string } | { k: "sps" };
+type Pending = { k: "search" } | { k: "bc" } | { k: "cr"; id: Uid } | { k: "msg"; id: Uid } | { k: "ver"; s: StoreId | "all" } | { k: "pushw" } | { k: "wpushw" } | { k: "sr"; uid: string } | { k: "spu"; order: string } | { k: "sps" } | { k: "ai"; key: AiKey };
 const inKey = (adminId: number) => `adm:in:${adminId}`;
 const setInput = (env: Env, adminId: number, p: Pending) => env.KV.put(inKey(adminId), JSON.stringify(p), { expirationTtl: 600 });
 const clearInput = (env: Env, adminId: number) => env.KV.delete(inKey(adminId));
@@ -282,6 +285,7 @@ async function homeScreen(env: Env): Promise<Screen> {
       [cb("🔎 جستجوی کاربر", "ad:se"), cb("🗂 ارائه‌های اخیر", "ad:dk")],
       [cb("📣 پیام همگانی", "ad:bc"), cb("👑 پلن‌های فعال", "ad:sb:0")],
       [cb("⛔️ مسدودها", "ad:bn"), cb("⚙️ سیستم", "ad:sy")],
+      [cb("🤖 تنظیمات هوش مصنوعی", "ad:ai")],
       [cb("💬 پشتیبانی سایت", "ad:sc:r:0"), cb("⭐ نظرات سایت", "ad:rv:0")],
       [cb(`💰 پرداخت‌ها${payIssues ? ` 🚨${fa(payIssues)}` : ""}`, "ad:pm:s:0"), cb("🔻 قیف کاربران", "ad:fn:30"), cb("🎁 دعوت‌ها", "ad:iv:t:0")],
       [cb("📱 اپ اندروید/iOS (نسخه و اعلان)", "ad:ap"), cb("📤 خروجی‌ها", "ad:xo")],
@@ -1214,11 +1218,17 @@ export async function handleAdmin(env: Env, chatId: number, cmd: string, _args: 
 
 // ---------- ورودی متنی منتظر ----------
 /** اگر مدیر قبلاً از پنل چیزی خواسته (جستجو، مقدار، متن)، این پیامش همان ورودی است. true = مصرف شد */
-export async function handleAdminInput(env: Env, chatId: number, adminId: number, text: string): Promise<boolean> {
+export async function handleAdminInput(env: Env, chatId: number, adminId: number, text: string, messageId?: number): Promise<boolean> {
   if (isRubikaId(adminId) || isEitaaId(adminId) || isSplusId(adminId) || isGapId(adminId)) return false; // پنل مدیریت فقط در تلگرام و بله است
   const p = json<Pending>(await env.KV.get(inKey(adminId)));
   if (!p) return false;
   await clearInput(env, adminId);
+
+  if (p.k === "ai") {
+    if (!isAiKey(p.key)) return true;
+    if (!(await submitAiValue(env, chatId, p.key, text, messageId, (t) => logAction(env, adminId, t)))) await setInput(env, adminId, p);
+    return true;
+  }
 
   if (p.k === "bc") { await previewBroadcast(env, chatId, text.trim()); return true; }
 
@@ -1345,6 +1355,19 @@ export async function handleAdminInput(env: Env, chatId: number, adminId: number
   return true;
 }
 
+/** فایل .json / .txt وقتی پنل منتظر مقدار یک متغیر هوش مصنوعی است (متن‌های بلندتر از سقف یک پیام). true = مصرف شد */
+export async function handleAdminAiFile(env: Env, chatId: number, adminId: number, msg: any): Promise<boolean> {
+  if (isRubikaId(adminId) || isEitaaId(adminId) || isSplusId(adminId) || isGapId(adminId)) return false;
+  const p = json<Pending>(await env.KV.get(inKey(adminId)));
+  if (p?.k !== "ai" || !/\.(json|txt)$/i.test(String(msg.document?.file_name ?? ""))) return false;
+  const ref = fileRefOf(msg);
+  if (!ref) return false;
+  if ((ref.size ?? 0) > 100_000) { await sendMessage(env, chatId, "فایل بزرگ است (حداکثر ۱۰۰ کیلوبایت)."); return true; }
+  const file = await downloadWithRetry(env, ref);
+  if (!file.ok) { await sendMessage(env, chatId, `❌ ${esc(file.error)}`); return true; }
+  return handleAdminInput(env, chatId, adminId, new TextDecoder().decode(file.bytes).replace(/^\uFEFF/, ""), msg.message_id);
+}
+
 // ---------- دکمه‌های پنل ----------
 export async function handlePanelCallback(env: Env, cq: any) {
   const chatId: number = cq.message.chat.id, mid: number = cq.message.message_id, adminId: number = cq.from.id;
@@ -1437,6 +1460,24 @@ export async function handlePanelCallback(env: Env, cq: any) {
         return await show(await referralScreen(env, b === "r" ? "r" : "t", Math.max(0, Math.min(2000, Number(c) || 0))));
       }
       case "sy": return await show(await systemScreen(env));
+      case "ai": return await show(await aiHomeScreen(env));
+      case "aig": return await show(await aiGroupScreen(env, b));
+      case "aiv": return await show(await aiVarScreen(env, b));
+      case "aie": return isAiKey(b) ? await prompt({ k: "ai", key: b }, aiPromptText(b), `ad:aiv:${b}`) : await answer();
+      case "air": case "aix": {
+        if (!isAiKey(b)) return await answer();
+        // اول تایید می‌گیریم (airy / aixy)
+        return await show({
+          text: a === "air" ? `↩️ مقدار پنل برای <code>${b}</code> حذف شود و مقدار داشبورد برگردد؟` : `🚫 <code>${b}</code> غیرفعال شود؟ مقدار داشبورد هم نادیده گرفته می‌شود.`,
+          kb: [[cb("✅ بله", `ad:${a}y:${b}`), cb("↩️ انصراف", `ad:aiv:${b}`)]],
+        });
+      }
+      case "airy": case "aixy": {
+        if (!isAiKey(b)) return await answer();
+        await saveAiOverride(env, b, a === "airy" ? null : "");
+        await logAction(env, adminId, `تنظیم هوش مصنوعی: ${b} ${a === "airy" ? "به داشبورد برگشت" : "غیرفعال شد"}`);
+        return await show(await aiVarScreen(env, b, "✅ انجام شد."));
+      }
       case "lg": return await show(await logScreen(env));
       case "pg": {
         const n = await env.KV.purge();

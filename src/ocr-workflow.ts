@@ -7,6 +7,7 @@ import { extractTelegramFile, type TgFileRef } from "./tg-file";
 import { finishFileUpload } from "./bot";
 import { editMessage, envFor, sendMessage } from "./telegram";
 import { withStore } from "./store";
+import { applyAiConfig } from "./ai-config";
 
 /** سقف آلبوم تلگرام ۱۰ مورد است */
 const ALBUM_MAX = 10;
@@ -17,6 +18,7 @@ export class OcrWorkflow extends WorkflowEntrypoint<Env, OcrParams> {
   constructor(ctx: ExecutionContext, env: Env) { super(ctx, withStore(env)); }
 
   async run(event: WorkflowEvent<OcrParams>, step: WorkflowStep) {
+    await applyAiConfig(this.env); // this.env نسخه‌ی مخصوص همین نمونه است (withStore)
     const { chatId, userId, uid, ref, caption, waitId, group } = event.payload;
     try {
       if (group) return await this.runAlbum(step, { chatId, userId, uid, caption, waitId, group, first: ref });

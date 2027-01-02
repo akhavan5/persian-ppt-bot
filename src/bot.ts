@@ -8,7 +8,7 @@ import {
   DAILY_FREE_CREDITS, FEEDBACK_CREDITS, FEEDBACK_MIN_CHARS, claimFeedbackReward, hasFeedbackReward, FREE_MAX_IMAGES, FREE_MAX_SLIDES, maxImagesFor, maxSlidesFor, saveSettings, supportLink, touchUser, botPlatform, REF_EVERY, REF_MAX, holdReferral, parseRefId, displayName, noteActive, isWebId,
   type Uid,
 } from "./settings";
-import { ADMIN_CMDS, handleAdmin, handleAdminFileCallback, handleAdminSampleCallback, handleAdminInput, handleBroadcastCallback, handlePanelCallback } from "./admin";
+import { ADMIN_CMDS, handleAdmin, handleAdminFileCallback, handleAdminSampleCallback, handleAdminInput, handleAdminAiFile, handleBroadcastCallback, handlePanelCallback } from "./admin";
 import { listFiles, loadFile } from "./files";
 import { SAMPLE_BADGE, isSampleId, listSamples, sampleById, sampleCaption, sampleLabel, sampleMime } from "./samples";
 import { EXTRA_KINDS, extraButtons, extraOfCode, extrasHint, isButtonOf, isMainDeck, madeExtras, startExtra, BALE_SURVEY_URL, type ExtraKind } from "./extras";
@@ -759,7 +759,8 @@ export async function handleUpdate(env: Env, update: any): Promise<unknown> {
 
   if (admin && ADMIN_CMDS.has(cmd)) return await handleAdmin(env, chatId, cmd, args, text, userId);
   // ورودی در انتظار پنل مدیر (جستجو، مقدار اعتبار، متن پیام…): پیام متنی بعدی مدیر همان است
-  if (admin && !cmd && text && !msg.document && !msg.photo && !msg.voice && !msg.audio && (await handleAdminInput(env, chatId, userId, text).catch((e) => { console.error("admin input", e); return false; }))) return;
+  if (admin && !cmd && text && !msg.document && !msg.photo && !msg.voice && !msg.audio && (await handleAdminInput(env, chatId, userId, text, msg.message_id).catch((e) => { console.error("admin input", e); return false; }))) return;
+  if (admin && msg.document && (await handleAdminAiFile(env, chatId, userId, msg).catch((e) => { console.error("admin ai file", e); return false; }))) return;
 
   if (!msg.document && !msg.photo && !msg.voice && !msg.audio && (await handleFeedback(env, msg, userId, uid, chatId, text, !!cmd).catch((e) => { console.error("feedback", e); return false; }))) return;
 

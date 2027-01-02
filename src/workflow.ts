@@ -24,6 +24,7 @@ import { makeReview } from "./review";
 import { fetchTheoryData } from "./theory-data";
 import { makeTheory } from "./theory";
 import { withStore } from "./store";
+import { applyAiConfig } from "./ai-config";
 import { notifyPlanCreditsOut } from "./plan-notify";
 import { completeReferral } from "./referral";
 import { sendWebPush } from "./webpush";
@@ -55,6 +56,7 @@ export class DeckWorkflow extends WorkflowEntrypoint<Env, DeckParams> {
   constructor(ctx: ExecutionContext, env: Env) { super(ctx, withStore(env)); }
 
   async run(event: WorkflowEvent<DeckParams>, step: WorkflowStep) {
+    await applyAiConfig(this.env); // this.env نسخه‌ی مخصوص همین نمونه است (withStore)
     const { chatId, statusMessageId: mid, userId, topic, settings, credit, day } = event.payload;
     // شناسه‌ی کار برای کاربر: نمونه‌ی «شروع دوباره» (rerun) با شناسه‌ی خودش اجرا می‌شود ولی همه‌ی فایل‌ها/وضعیت/اعلان‌ها با شناسه‌ی نمونه‌ی اصلی ثبت می‌شوند
     const root = event.payload.rootId ?? event.instanceId;

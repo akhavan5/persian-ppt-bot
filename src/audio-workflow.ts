@@ -18,6 +18,7 @@ import { loadFileDirect, loadPreview, saveFile } from "./files";
 import { editMessage, esc, sendAudio, sendDocument, sendMessage } from "./telegram";
 import { linkedFor } from "./link";
 import { withStore } from "./store";
+import { applyAiConfig } from "./ai-config";
 import type { BlobStore } from "./blobstore";
 import { botPlatform, refundCredit, type CreditSource } from "./settings";
 import { autoSendToBale } from "./bale-autosend";
@@ -153,6 +154,7 @@ export class AudioWorkflow extends WorkflowEntrypoint<Env, AudioParams> {
   private meter = new SubreqMeter();
 
   async run(event: WorkflowEvent<AudioParams>, step: WorkflowStep): Promise<AudioOut> {
+    await applyAiConfig(this.env); // this.env نسخه‌ی مخصوص همین نمونه است (withStore)
     if (event.payload.kind !== "slides") this.meter.cap = 50;
     return metered(this.meter, () => this.runInner(event, step));
   }

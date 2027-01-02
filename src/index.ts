@@ -15,6 +15,7 @@ import { LIFECYCLE_CRON, runLifecycle } from "./lifecycle";
 import { FEEDBACK_CRON, sendPlanFeedbackSurveys } from "./plan-feedback";
 import { reconcileSnapp } from "./payment";
 import { handleWeb } from "./web";
+import { applyAiConfig } from "./ai-config";
 import { renderReviewsSection } from "./reviews";
 import { miniappUrl } from "./deck-service";
 import { findLanding, HTML_HEADERS, landingSitemapEntries, renderLanding } from "./landing";
@@ -155,29 +156,30 @@ const SITEMAP_LASTMOD = "2027-01-01";
 export default {
   // پاکسازی روزانه‌ی ردیف‌های منقضی‌شده‌ی D1 (cron در wrangler.jsonc)
   async scheduled(c: ScheduledController, rawEnv: Env, ctx: ExecutionContext): Promise<void> {
+    const env = await applyAiConfig(withStore(rawEnv)); // مقدارهای هوش مصنوعیِ پنل مدیریت
     // cron ساعتی: یادآوری فعال‌سازی (ثبت‌نام کرده ولی ظرف ۲۴ ساعت ارائه نساخته) با ایمیل + ربات؛ جدا از کارهای سنگین روزانه تا سقف زیردرخواست هر اجرا رعایت شود
     if (c.cron === ACTIVATION_CRON) {
       // اسنپ‌پی: سفارش‌هایی که بیش از ۳۰ دقیقه وسط verify/settle مانده‌اند با Get Payment Status سرانجام می‌گیرند (بدون هزینه‌ی اضافه وقتی اسنپ‌پی فعال نیست)
-      ctx.waitUntil(reconcileSnapp(withStore(rawEnv)).then((r) => { if (r.checked) console.log("snapppay reconcile", JSON.stringify(r)); }).catch((e) => console.error("snapppay reconcile", String(e).slice(0, 200))));
-      ctx.waitUntil(remindInactiveSignups(withStore(rawEnv)).then((r) => { if (r.sent) console.log("activation reminders", JSON.stringify(r)); }).catch((e) => console.error("activation reminders", String(e).slice(0, 200))));
+      ctx.waitUntil(reconcileSnapp(env).then((r) => { if (r.checked) console.log("snapppay reconcile", JSON.stringify(r)); }).catch((e) => console.error("snapppay reconcile", String(e).slice(0, 200))));
+      ctx.waitUntil(remindInactiveSignups(env).then((r) => { if (r.sent) console.log("activation reminders", JSON.stringify(r)); }).catch((e) => console.error("activation reminders", String(e).slice(0, 200))));
       return;
     }
     // cron ساعتی: اعلان‌های چرخه‌ی عمر (پرداخت نیمه‌کاره، کم‌شدن اعتبار پلن، پوستر/جزوه، ارائه‌ی بعدی، بازگشت، دعوت دوستان) با بودجه‌ی زیردرخواست مشترک؛ lifecycle.ts
     if (c.cron === LIFECYCLE_CRON) {
-      ctx.waitUntil(runLifecycle(withStore(rawEnv)).then((r) => { if (Object.keys(r).length) console.log("lifecycle", JSON.stringify(r)); }).catch((e) => console.error("lifecycle", String(e).slice(0, 200))));
+      ctx.waitUntil(runLifecycle(env).then((r) => { if (Object.keys(r).length) console.log("lifecycle", JSON.stringify(r)); }).catch((e) => console.error("lifecycle", String(e).slice(0, 200))));
       return;
     }
     // cron ساعتی: نظرسنجی پایان پلن (ایمیل + ربات) برای کاربرانی که پلنشان تمام شده و تمدید نکرده‌اند؛ باید قبل از کارهای روزانه برگردد وگرنه هر ساعت اجرا می‌شوند
     if (c.cron === FEEDBACK_CRON) {
       // پاکسازی ساعتیِ فایل‌های منقضی‌شده‌ی D1 (WAV موقت، فایل‌های ۲۴ ساعته): فقط روزانه نمی‌شود چون تا ۲۴ ساعت جای دیتابیس‌ها را می‌گیرند
       ctx.waitUntil(purgeBlobs(rawEnv).catch((e) => console.error("hourly blob purge", String(e).slice(0, 200))));
-      ctx.waitUntil(sweepPdfSources(withStore(rawEnv)).then((n) => { if (n) console.log("pdfchat sweep", n); }).catch((e) => console.error("pdfchat sweep", String(e).slice(0, 200)))); // PDFهای رهاشده‌ی «چت با PDF» از سرویس پاک می‌شوند
-      ctx.waitUntil(sendPlanFeedbackSurveys(withStore(rawEnv)).then((r) => { if (r.sent) console.log("plan feedback surveys", JSON.stringify(r)); }).catch((e) => console.error("plan feedback surveys", String(e).slice(0, 200))));
+      ctx.waitUntil(sweepPdfSources(env).then((n) => { if (n) console.log("pdfchat sweep", n); }).catch((e) => console.error("pdfchat sweep", String(e).slice(0, 200)))); // PDFهای رهاشده‌ی «چت با PDF» از سرویس پاک می‌شوند
+      ctx.waitUntil(sendPlanFeedbackSurveys(env).then((r) => { if (r.sent) console.log("plan feedback surveys", JSON.stringify(r)); }).catch((e) => console.error("plan feedback surveys", String(e).slice(0, 200))));
       return;
     }
     ctx.waitUntil(purgeExpired(rawEnv).catch((e) => console.error("purge", e)));
     // یادآوری ۷ روز مانده به پایان پلن (ایمیل + ربات تلگرام)؛ برای هر دوره‌ی پلن فقط یک‌بار (نشانگر در KV)
-    ctx.waitUntil(remindExpiringPlans(withStore(rawEnv)).then((r) => { if (r.sent) console.log("plan expiry reminders", JSON.stringify(r)); }).catch((e) => console.error("plan reminders", String(e).slice(0, 200))));
+    ctx.waitUntil(remindExpiringPlans(env).then((r) => { if (r.sent) console.log("plan expiry reminders", JSON.stringify(r)); }).catch((e) => console.error("plan reminders", String(e).slice(0, 200))));
     // اعتبار رایگان روزانه + پیام ربات برای کاربران تلگرامِ بدون اعتبار (شناسه‌ی روزانه: اگر cron دوباره اجرا شود کار تکراری ساخته نمی‌شود)
     if (DAILY_FREE_CREDITS > 0) {
       ctx.waitUntil(rawEnv.BROADCAST_WORKFLOW.create({ id: `df-${today()}`, params: { adminChatId: 0, text: "", daily: true } })
@@ -216,6 +218,9 @@ export default {
     if (url.hostname === `www.${new URL(SITE).hostname}`) {
       return Response.redirect(`${SITE}${url.pathname}${url.search}`, req.method === "GET" || req.method === "HEAD" ? 301 : 308);
     }
+
+    // مقدارهای هوش مصنوعیِ پنل مدیریت روی متغیرهای داشبورد می‌نشینند (فقط مسیرهای API و وبهوک‌ها؛ صفحه‌های سئو خواندن اضافه از D1 ندارند)
+    if (/^\/(api\/|telegram$|bale\/|splus\/|gap\/|rubika\/)/.test(url.pathname)) await applyAiConfig(env);
 
     // API نسخه‌ی وب (ثبت‌نام، ورود، ساخت ارائه، دانلود)
     if (url.pathname.startsWith("/api/")) return noindex(await handleWeb(req, env, url));
