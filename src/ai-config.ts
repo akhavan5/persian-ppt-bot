@@ -30,7 +30,6 @@ export const AI_GROUPS: Record<AiGroup, string> = {
 const v = (group: AiGroup, kind: Kind, label: string, hint: string, extra: Partial<AiVar> = {}): AiVar => ({ group, kind, label, hint, ...extra });
 
 export const AI_VARS = {
-  LLM_PROVIDER: v("llm", "enum", "ارائه‌دهنده", "openai (سازگار با OpenAI) یا anthropic", { options: ["openai", "anthropic"] }),
   CUSTOM_LLM_MODELS: v("llm", "custom", "مدل‌های مستقل (JSON)", "مثال:\n[{\"model\":\"نام-مدل\",\"base\":\"https://host/v1\",\"key\":\"sk-...\",\"free\":true,\"name\":\"نام نمایشی\"}]\nکل فهرست جایگزین می‌شود. متن بلند را به‌صورت فایل .json یا .txt بفرست."),
   OPENAI_API_KEY: v("llm", "secret", "کلید / حساب‌های OpenAI و کلودفلر", "هر خط یک حساب: کلید، یا ACCOUNT_ID|API_TOKEN، یا https://host/v1|کلید"),
   OPENAI_BASE_URL: v("llm", "url", "آدرس پایه‌ی OpenAI", "آدرس تا /v1"),
@@ -40,8 +39,6 @@ export const AI_VARS = {
   EXTRA_LLM_BASE_URL: v("llm", "url", "ارائه‌دهنده‌ی دوم: آدرس", "آدرس تا /v1"),
   EXTRA_LLM_API_KEY: v("llm", "secret", "ارائه‌دهنده‌ی دوم: کلید", "کلید همان گیت‌وی"),
   EXTRA_LLM_MODELS: v("llm", "text", "ارائه‌دهنده‌ی دوم: مدل‌ها", "همان قالب «فهرست مدل‌ها»؛ فقط برای پلن‌دارها"),
-  ANTHROPIC_API_KEY: v("llm", "secret", "کلید Anthropic", "sk-ant-..."),
-  ANTHROPIC_MODEL: v("llm", "model", "مدل Anthropic", "نام مدل Claude"),
 
   OPENAI_IMAGE_MODEL: v("image", "model", "مدل تصویر", "مثال: @cf/black-forest-labs/flux-1-schnell یا gpt-image-1"),
   OPENAI_IMAGE_SIZE: v("image", "text", "اندازه‌ی تصویر", "مثال: 1536x1024"),

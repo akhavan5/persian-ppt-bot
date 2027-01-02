@@ -98,9 +98,6 @@ export interface Env {
    *  fallbacks اختیاری: گیت‌وی‌های پشتیبان به ترتیب، هرکدام {"base","key","model"?}؛ timeout اختیاری (ثانیه).
    *  [{"model":"...","base":"https://host/v1","key":"...","free":true,"name":"نام نمایشی"}] */
   CUSTOM_LLM_MODELS?: string | object; // نوع «Text» (رشته) یا «JSON» (شیء/آرایه) در داشبورد
-  ANTHROPIC_API_KEY?: string;
-  ANTHROPIC_MODEL?: string;
-  LLM_PROVIDER?: string;
   /** تصویر نسخه‌ی وب از همان API (OPENAI_BASE_URL) گرفته می‌شود؛ مدل تصویر (پیش‌فرض dall-e-3) و اندازه (اختیاری، مثل 1536x1024) */
   OPENAI_IMAGE_MODEL?: string;
   OPENAI_IMAGE_SIZE?: string;

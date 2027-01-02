@@ -58,11 +58,6 @@ function noThinking(body: Record<string, unknown>): void {
 /** Claude از طریق گیت‌وی: ممکن است «فکر کردن» روشن باشد و کل سقف توکن را بخورد (finish=length با متن خالی) */
 const CLAUDE = /claude/i;
 
-function useOpenAI(env: Env): boolean {
-  const p = (env.LLM_PROVIDER || "").toLowerCase();
-  return p === "openai" || (!!env.OPENAI_API_KEY && p !== "anthropic");
-}
-
 export interface ModelOption {
   id: string; name: string; model: string; brand: string;
   /** مدل ارائه‌دهنده‌ی دیگر (EXTRA_LLM_* یا CUSTOM_LLM_MODELS)، نه کلودفلر؛ با base و key خودش مستقیم صدا زده می‌شود */
@@ -154,7 +149,6 @@ function parseFallbacks(raw: unknown, model: string): Provider[] {
  * اگر OPENAI_MODELS خالی باشد، از OPENAI_MODEL (و OPENAI_MODEL_2) استفاده می‌شود؛ اگر هر سه خالی باشند مدلی نشان داده نمی‌شود (بدون مدل پیش‌فرض).
  */
 export function modelList(env: Env): ModelOption[] {
-  if (!useOpenAI(env)) { const m = env.ANTHROPIC_MODEL || "claude-sonnet-5-5"; return [{ id: m, name: m, model: m, brand: "anthropic" }]; }
   const out: ModelOption[] = [];
   const adder = (extra: boolean) => (model: unknown, name?: unknown) => {
     const m = String(model ?? "").trim();
@@ -185,7 +179,8 @@ export const resolveModel = (env: Env, id?: string): ModelOption => {
 };
 
 export function hasKey(env: Env): boolean {
-  return useOpenAI(env) ? !!env.OPENAI_API_KEY : !!env.ANTHROPIC_API_KEY;
+  // مدل‌های مستقل (CUSTOM / EXTRA) کلید خودشان را دارند و به OPENAI_API_KEY وابسته نیستند
+  return !!env.OPENAI_API_KEY || modelList(env).some((m) => m.extra);
 }
 
 async function failFrom(r: Response, who: string): Promise<never> {
@@ -257,8 +252,8 @@ async function failover<T>(
 /** سقف مطلق توکن خروجی هر فراخوانی (جزوه با فارسی بلند به ۸۰۰۰ نمی‌رسید و محتوای خالی برمی‌گشت) */
 const MAX_OUT = 14000;
 async function complete(env: Env, prompt: string, maxTokens: number, modelId?: string, lang?: OutLang): Promise<string> {
-  const picked = useOpenAI(env) ? resolveModel(env, modelId) : undefined;
-  if (!picked?.fallbacks?.length) return completeOn(env, prompt, maxTokens, picked, lang);
+  const picked = resolveModel(env, modelId);
+  if (!picked.fallbacks?.length) return completeOn(env, prompt, maxTokens, picked, lang);
   // کل کار زیر سقف مرحله‌ی ورکفلو (۴ دقیقه) می‌ماند؛ هر گیت‌وی غیرآخر پیش‌فرض ۹۰ ثانیه
   return failover(picked, 210_000, 60_000, () => 90_000, async (target, signal, last) => {
     const text = await completeOn(env, prompt, maxTokens, target, lang, signal);
@@ -267,92 +262,71 @@ async function complete(env: Env, prompt: string, maxTokens: number, modelId?: s
   });
 }
 
-/** یک فراخوانی روی یک گیت‌وی مشخص (picked خالی = Anthropic) */
-async function completeOn(env: Env, prompt: string, maxTokens: number, picked: ModelOption | undefined, lang?: OutLang, signal?: AbortSignal): Promise<string> {
+/** یک فراخوانی روی یک گیت‌وی مشخص */
+async function completeOn(env: Env, prompt: string, maxTokens: number, picked: ModelOption, lang?: OutLang, signal?: AbortSignal): Promise<string> {
   const SYS = systemFor(SYSTEM, lang);
-  if (picked) {
-    const body: Record<string, unknown> = {
-      model: picked.model,
-      // مدل‌های «استدلالی» (GLM، Gemma 4، Qwen3) بخشی از توکن‌ها را صرف فکر کردن می‌کنند؛ با سقف کم، پاسخ نیمه‌کاره/خالی می‌ماند
-      max_tokens: Math.min(THINKERS.test(picked.model) || ALWAYS_THINK.test(picked.model) || CLAUDE.test(picked.model) || GEMINI.test(picked.model) ? maxTokens * 2 : GEMMA.test(picked.model) ? maxTokens * 3 : maxTokens, MAX_OUT),
-      temperature: 0.5,
-      messages: [{ role: "system", content: SYS }, { role: "user", content: prompt }],
-      response_format: { type: "json_object" },
-    };
-    // این مدل‌ها به‌طور پیش‌فرض قبل از پاسخ هزاران توکن «فکر» می‌کنند و یا تایم‌اوت می‌شوند یا پاسخ (content) خالی می‌ماند؛ برای تولید JSON لازم نیست
-    noThinking(body); // برای JSON لازم نیست؛ اگر گیت‌وی فیلدی را نپذیرد (۴۰۰) فقط همان فیلد تعدیل و دوباره تلاش می‌شود
-    // Claude از طریق گیت‌وی json_object را رد می‌کند؛ بدون رفت‌وبرگشت اضافه از اول فرستاده نمی‌شود (JSON با پرامپت گرفته می‌شود)
-    if (CLAUDE.test(picked.model) || REJECTED.get(picked.model)?.has("response_format")) delete body.response_format;
-    if (NO_TEMP.test(picked.model)) delete body.temperature;
-    // مدل ارائه‌دهنده‌ی دیگر: مستقیم به آدرس و کلید خودش (بدون چرخش حساب‌های کلودفلر)
-    // OPENAI_API_KEY می‌تواند فهرستی از حساب‌ها باشد: از آخرین حساب سالم شروع می‌شود و با ۴۲۹ (سقف نورون) به حساب بعدی می‌رود
-    const call = async () => {
-      if (picked.extra) {
-        return fetch(`${picked.base}/chat/completions`, {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${picked.key}` },
-          body: JSON.stringify(body), signal: signal ?? AbortSignal.timeout(180_000),
-        });
-      }
-      try {
-        return await fetchWithAccounts(env, (a) => fetch(`${a.base}/chat/completions`, {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${a.token}` },
-          body: JSON.stringify(body), signal: AbortSignal.timeout(180_000),
-        }));
-      } catch (e) {
-        if (e instanceof PoolExhausted) throw new LlmError(`LLM 429: ${e.message}`, false); // یک دور کامل شکست خورد؛ ورکفلو بعداً دوباره تلاش می‌کند
-        throw e;
-      }
-    };
-    let r = await call();
-    let stripped = false;
-    for (let i = 0; i < 5 && r.status === 400; i++) { // ۴۰۰: اول طبق متن خطا (temperature/max_tokens)، بعد فیلدهای اختیاری حذف می‌شوند
-      const err = await r.clone().text().catch(() => "");
-      if (!adaptBody(body, err)) {
-        if (stripped) break;
-        stripped = true;
-        delete body.response_format; // برخی سرویس‌ها response_format یا chat_template_kwargs را نمی‌پذیرند
-        delete body.chat_template_kwargs;
-        delete body.enable_thinking;
-        delete body.reasoning_effort;
-        delete body.reasoning;
-        // Claude: «thinking: disabled» هرگز بی‌دلیل حذف نمی‌شود؛ وگرنه مدل فکر می‌کند و کل سقف توکن (۷۶۰۰ تا ۱۴۰۰۰) را با متن خالی می‌خورد
-        if (!CLAUDE.test(String(body.model))) delete body.thinking;
-      }
-      r = await call();
+  const body: Record<string, unknown> = {
+    model: picked.model,
+    // مدل‌های «استدلالی» (GLM، Gemma 4، Qwen3) بخشی از توکن‌ها را صرف فکر کردن می‌کنند؛ با سقف کم، پاسخ نیمه‌کاره/خالی می‌ماند
+    max_tokens: Math.min(THINKERS.test(picked.model) || ALWAYS_THINK.test(picked.model) || CLAUDE.test(picked.model) || GEMINI.test(picked.model) ? maxTokens * 2 : GEMMA.test(picked.model) ? maxTokens * 3 : maxTokens, MAX_OUT),
+    temperature: 0.5,
+    messages: [{ role: "system", content: SYS }, { role: "user", content: prompt }],
+    response_format: { type: "json_object" },
+  };
+  // این مدل‌ها به‌طور پیش‌فرض قبل از پاسخ هزاران توکن «فکر» می‌کنند و یا تایم‌اوت می‌شوند یا پاسخ (content) خالی می‌ماند؛ برای تولید JSON لازم نیست
+  noThinking(body); // برای JSON لازم نیست؛ اگر گیت‌وی فیلدی را نپذیرد (۴۰۰) فقط همان فیلد تعدیل و دوباره تلاش می‌شود
+  // Claude از طریق گیت‌وی json_object را رد می‌کند؛ بدون رفت‌وبرگشت اضافه از اول فرستاده نمی‌شود (JSON با پرامپت گرفته می‌شود)
+  if (CLAUDE.test(picked.model) || REJECTED.get(picked.model)?.has("response_format")) delete body.response_format;
+  if (NO_TEMP.test(picked.model)) delete body.temperature;
+  // مدل ارائه‌دهنده‌ی دیگر: مستقیم به آدرس و کلید خودش (بدون چرخش حساب‌های کلودفلر)
+  // OPENAI_API_KEY می‌تواند فهرستی از حساب‌ها باشد: از آخرین حساب سالم شروع می‌شود و با ۴۲۹ (سقف نورون) به حساب بعدی می‌رود
+  const call = async () => {
+    if (picked.extra) {
+      return fetch(`${picked.base}/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${picked.key}` },
+        body: JSON.stringify(body), signal: signal ?? AbortSignal.timeout(180_000),
+      });
     }
-    if (!r.ok) await failFrom(r, "LLM");
-    const j = (await r.json()) as any;
-    const ch = j?.choices?.[0], msg = ch?.message;
-    const part = (c: unknown) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((x: any) => x?.text ?? "").join("") : "");
-    let text = part(msg?.content);
-    // برخی مدل‌های استدلالی پاسخ را در reasoning_content/reasoning می‌گذارند و content خالی می‌ماند
-    if (!text.trim()) text = part(msg?.reasoning_content) || part(msg?.reasoning);
-    if (!text.trim() || !text.includes("{")) {
-      console.error("llm empty/non-json output", body.model, "finish:", ch?.finish_reason, "usage:", JSON.stringify(j?.usage ?? {}), "text:", text.slice(0, 200));
+    try {
+      return await fetchWithAccounts(env, (a) => fetch(`${a.base}/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${a.token}` },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(180_000),
+      }));
+    } catch (e) {
+      if (e instanceof PoolExhausted) throw new LlmError(`LLM 429: ${e.message}`, false); // یک دور کامل شکست خورد؛ ورکفلو بعداً دوباره تلاش می‌کند
+      throw e;
     }
-    return text;
+  };
+  let r = await call();
+  let stripped = false;
+  for (let i = 0; i < 5 && r.status === 400; i++) { // ۴۰۰: اول طبق متن خطا (temperature/max_tokens)، بعد فیلدهای اختیاری حذف می‌شوند
+    const err = await r.clone().text().catch(() => "");
+    if (!adaptBody(body, err)) {
+      if (stripped) break;
+      stripped = true;
+      delete body.response_format; // برخی سرویس‌ها response_format یا chat_template_kwargs را نمی‌پذیرند
+      delete body.chat_template_kwargs;
+      delete body.enable_thinking;
+      delete body.reasoning_effort;
+      delete body.reasoning;
+      // Claude: «thinking: disabled» هرگز بی‌دلیل حذف نمی‌شود؛ وگرنه مدل فکر می‌کند و کل سقف توکن (۷۶۰۰ تا ۱۴۰۰۰) را با متن خالی می‌خورد
+      if (!CLAUDE.test(String(body.model))) delete body.thinking;
+    }
+    r = await call();
   }
-
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": env.ANTHROPIC_API_KEY || "",
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model: env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
-      max_tokens: maxTokens,
-      system: SYS,
-      messages: [{ role: "user", content: prompt }],
-    }),
-    signal: AbortSignal.timeout(180_000),
-  });
-  if (!r.ok) await failFrom(r, "Anthropic");
+  if (!r.ok) await failFrom(r, "LLM");
   const j = (await r.json()) as any;
-  return (j?.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
+  const ch = j?.choices?.[0], msg = ch?.message;
+  const part = (c: unknown) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((x: any) => x?.text ?? "").join("") : "");
+  let text = part(msg?.content);
+  // برخی مدل‌های استدلالی پاسخ را در reasoning_content/reasoning می‌گذارند و content خالی می‌ماند
+  if (!text.trim()) text = part(msg?.reasoning_content) || part(msg?.reasoning);
+  if (!text.trim() || !text.includes("{")) {
+    console.error("llm empty/non-json output", body.model, "finish:", ch?.finish_reason, "usage:", JSON.stringify(j?.usage ?? {}), "text:", text.slice(0, 200));
+  }
+  return text;
 }
 
 export function parseJson(text: string): any {
@@ -379,17 +353,6 @@ async function ask(env: Env, prompt: string, maxTokens = 6000, modelId?: string,
 export async function askQuick(env: Env, system: string, prompt: string, o: { modelId?: string; maxTokens?: number; timeoutMs?: number } = {}): Promise<string> {
   const signal = AbortSignal.timeout(o.timeoutMs ?? 8000); // یک سقف برای کل کار (شامل تلاش مجدد ۴۰۰)
   const maxTokens = o.maxTokens ?? 80;
-  if (!useOpenAI(env)) {
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY || "", "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: env.ANTHROPIC_MODEL || "claude-sonnet-5-5", max_tokens: maxTokens, system, messages: [{ role: "user", content: prompt }] }),
-      signal,
-    });
-    if (!r.ok) await failFrom(r, "Anthropic");
-    const j = (await r.json()) as any;
-    return (j?.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
-  }
   const picked = resolveModel(env, o.modelId);
   if (!picked.fallbacks?.length) return quickOn(env, system, prompt, maxTokens, picked, signal);
   // همان سقف زمانی فراخواننده بین گیت‌وی‌ها تقسیم می‌شود (۶۰٪ از باقی‌مانده برای هر گیت‌وی غیرآخر)
