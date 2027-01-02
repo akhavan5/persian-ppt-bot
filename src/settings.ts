@@ -157,6 +157,8 @@ export async function grantSignupCredit(env: Env, userId: Uid): Promise<void> {
   const k = `sg:${userId}`;
   if ((await env.KV.get(k)) !== null) return;
   await env.KV.put(k, "1");
+  // روز ثبت‌نام سهم روزانه ندارد: همین هدیه سهم امروز است؛ اعتبار روزانه از روز بعد (همه‌ی پلتفرم‌ها از همین تابع می‌گذرند)
+  await env.KV.put(dailyKey(userId), today(), { expirationTtl: 3 * 86_400 });
   await setBonus(env, userId, (await getBonus(env, userId)) + SIGNUP_CREDITS);
 }
 
