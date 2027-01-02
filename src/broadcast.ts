@@ -5,6 +5,7 @@ import { alertAdmins } from "./admin-alert";
 import { esc, sendMessage } from "./telegram";
 import { INVITE_TOKEN, botUsername, inviteBody, inviteLinkFor, inviteMarkup, invitePlatform } from "./invite-msg";
 import { toFa } from "./util";
+import { RETRY_DELAYS_MIN, STEP_BUDGET_MS, breaker, isUnreachable, withTimeout } from "./send-guard";
 import { isBaleId } from "./bale-format";
 import { withStore } from "./store";
 import { applyAiConfig } from "./ai-config";
@@ -32,6 +33,8 @@ export interface BroadcastParams {
   pcursor?: string; seq?: number; pacc?: { ok: number; dead: number; failed: number; skipped: number };
   /** اعتبار رایگان روزانه: شمارنده‌ی تجمعی برای گزارش پایانی به مدیرها */
   dacc?: DailyAcc;
+  /** پیام‌رسان قطع: گیرندگانی که باید دوباره امتحان شوند، پلتفرم‌های قطع در این دور، و شماره‌ی دور تلاش */
+  later?: number[]; down?: string[]; round?: number;
 }
 /** users: کاربران بدون اعتبار امروز؛ credited: اعتبار گرفتند؛ sent: پیام رسید؛ failed: پیام نرسید (معمولاً ربات را بلاک کرده‌اند)؛ err: خطای دسته (اعتبار ثبت نشد) */
 export interface DailyAcc { users: number; credited: number; sent: number; failed: number; err: number }
@@ -128,20 +131,20 @@ export async function listAudience(env: Env, aud: Audience = "all"): Promise<num
 
 /** ارسال به یک کاربر؛ تعداد درخواست‌های واقعی (برای بودجه‌ی زیردرخواست) هم برمی‌گردد */
 /** html: اگر داده شود به‌جای esc(text) فرستاده می‌شود (پیام شخصی‌سازی‌شده)؛ extra: مثلاً دکمه‌ی اشتراک‌گذاری */
-async function sendOneCounted(env: Env, id: number, text: string, html?: string, extra?: Record<string, unknown>): Promise<{ ok: boolean; calls: number }> {
+async function sendOneCounted(env: Env, id: number, text: string, html?: string, extra?: Record<string, unknown>): Promise<{ ok: boolean; calls: number; unreachable?: boolean }> {
   let calls = 0;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       calls++;
       // بله: نرخ پایه‌ی تضمین‌شده ۳ پیام در ثانیه است؛ بین ارسال‌ها فاصله می‌گذاریم تا 429 نگیریم
       if (isBaleId(id)) await sleep(340);
-      await sendMessage(env, id, html ?? esc(text), extra);
+      await withTimeout(sendMessage(env, id, html ?? esc(text), extra));
       return { ok: true, calls };
     } catch (e) {
       const wait = String(e).match(/retry after (\d+)/i);
       if (wait && attempt === 0) { await sleep(Math.min(Number(wait[1]), 20) * 1000 + 200); continue; }
       if (isGone(e)) { calls++; await env.KV.put(`blk:${id}`, "1", { expirationTtl: BLK_TTL }).catch(() => {}); } // از ارسال‌های بعدی حذف می‌شود
-      return { ok: false, calls }; // مثلاً کاربر ربات را بلاک کرده است
+      return { ok: false, calls, unreachable: isUnreachable(e) }; // مثلاً کاربر ربات را بلاک کرده است
     }
   }
   return { ok: false, calls };
@@ -182,7 +185,8 @@ export class BroadcastWorkflow extends WorkflowEntrypoint<Env, BroadcastParams> 
 
     const ids = P.ids, offset = P.offset ?? 0, acc = P.acc ?? { ok: 0, failed: 0, skipped: 0 };
     const r = await step.do("send", { retries: { limit: 0, delay: "1 second" }, timeout: "5 minutes" }, async () => {
-      const out = { ok: 0, failed: 0, skipped: 0, next: offset };
+      const out = { ok: 0, failed: 0, skipped: 0, next: offset, later: [] as number[], down: [] as string[] };
+      const guard = breaker(P.down), started = Date.now();
       const chunk = ids.slice(offset, offset + CHUNK);
       let used = 0;
       await this.env.KV.ready(); used += 2;
@@ -200,14 +204,16 @@ export class BroadcastWorkflow extends WorkflowEntrypoint<Env, BroadcastParams> 
       for (; i < chunk.length; i++) {
         const id = chunk[i];
         if (banned.has(`ban:${id}`)) { out.skipped++; continue; } // مسدودها پیام نمی‌گیرند
-        if (used >= SUB_BUDGET) break; // بودجه‌ی این نمونه تمام شد؛ ادامه در نمونه‌ی بعدی
-        let res: { ok: boolean; calls: number };
+        const platform = botPlatform(id);
+        if (guard.isDown(platform)) { out.later.push(id); continue; } // این پیام‌رسان قطع است؛ بقیه منتظرش نمی‌مانند
+        if (used >= SUB_BUDGET || Date.now() - started > STEP_BUDGET_MS) break; // بودجه یا وقت این نمونه تمام شد؛ ادامه در نمونه‌ی بعدی
+        let res: { ok: boolean; calls: number; unreachable?: boolean };
         if (personal) {
           // لینک اختصاصی دقیقاً برای پلتفرم همین کاربر (قبلاً همه لینک تلگرام می‌گرفتند و برای کاربران بله/روبیکا/ایتا خراب بود)
           const plat = invitePlatform(id);
           let name = botNames.get(plat);
           if (name === undefined && (plat === "tg" || plat === "bale" || plat === "rubika" || plat === "splus")) {
-            name = await botUsername(this.env, plat); used += 1; botNames.set(plat, name);
+            name = await withTimeout(botUsername(this.env, plat)).catch(() => ""); used += 1; botNames.set(plat, name);
           }
           const link = await inviteLinkFor(this.env, id, name || undefined).catch(() => "");
           if (link) {
@@ -216,14 +222,30 @@ export class BroadcastWorkflow extends WorkflowEntrypoint<Env, BroadcastParams> 
           } else res = await sendOneCounted(this.env, id, text.split(INVITE_TOKEN).join(""));
         } else res = await sendOneCounted(this.env, id, text);
         used += res.calls;
-        if (res.ok) out.ok++; else out.failed++;
+        if (res.unreachable) { guard.fail(platform); out.later.push(id); }
+        else { guard.ok(platform); if (res.ok) out.ok++; else out.failed++; }
       }
       out.next = offset + i;
+      out.down = guard.list();
       return out;
+    }).catch((e) => { // خطای پیش‌بینی‌نشده در یک دسته، زنجیره را قطع نمی‌کند (برای جلوگیری از پیام تکراری، دسته دوباره فرستاده نمی‌شود)
+      console.error("broadcast chunk failed", offset, String(e).slice(0, 200));
+      const n = ids.slice(offset, offset + CHUNK).length;
+      return { ok: 0, failed: n, skipped: 0, next: offset + n, later: [] as number[], down: P.down ?? [] };
     });
     const total = { ok: acc.ok + r.ok, failed: acc.failed + r.failed, skipped: acc.skipped + r.skipped };
-    if (r.next >= ids.length) return await this.report(step, adminChatId, aud, total);
-    return await this.handoff(step, root, { adminChatId, text, audience: aud, rootId: root, ids, offset: r.next, acc: total });
+    const later = [...(P.later ?? []), ...r.later], round = P.round ?? 0;
+    const base = { adminChatId, text, audience: aud, rootId: root, acc: total };
+    if (r.next < ids.length) return await this.handoff(step, root, { ...base, ids, offset: r.next, later, down: r.down, round }, round ? `r${round}-${r.next}` : r.next);
+    if (later.length && round < RETRY_DELAYS_MIN.length) {
+      const min = RETRY_DELAYS_MIN[round];
+      if (round === 0) await step.do("report-waiting", async () => {
+        await sendMessage(this.env, adminChatId, `⏸ <b>بخشی از پیام‌رسان‌ها در دسترس نیستند</b> (${AUDIENCES[aud]})\n✅ تا اینجا موفق: ${toFa(String(total.ok))}\n🕒 در صف ارسال دوباره: ${toFa(String(later.length))}\nفقط یک بار دیگر، ${toFa(String(min))} دقیقه‌ی دیگر، تلاش می‌شود و بعد گزارش نهایی می‌آید.`);
+      }).catch(() => {});
+      await step.sleep(`retry-wait-${round + 1}`, `${min} minutes`);
+      return await this.handoff(step, root, { ...base, ids: later, offset: 0, later: [], down: [], round: round + 1 }, `r${round + 1}-0`);
+    }
+    await this.report(step, adminChatId, aud, total, later.length);
   }
 
   /** ساخت نمونه‌ی بعدیِ زنجیره (شناسه‌ی ثابت ⇒ تلاش مجدد نمونه‌ی تکراری نمی‌سازد) */
@@ -242,11 +264,12 @@ export class BroadcastWorkflow extends WorkflowEntrypoint<Env, BroadcastParams> 
     });
   }
 
-  private async report(step: WorkflowStep, adminChatId: number, aud: Audience, t: { ok: number; failed: number; skipped: number }) {
+  private async report(step: WorkflowStep, adminChatId: number, aud: Audience, t: { ok: number; failed: number; skipped: number }, unreached = 0) {
     await step.do("report", async () => {
       await sendMessage(this.env, adminChatId,
         `📣 <b>ارسال همگانی تمام شد</b> (${AUDIENCES[aud]})\n✅ موفق: ${toFa(String(t.ok))}\n❌ ناموفق: ${toFa(String(t.failed))} (کاربرانی که ربات را بلاک کرده‌اند از فهرست گیرندگان حذف شدند و دیگر پیام نمی‌گیرند)` +
-        (t.skipped ? `\n⛔️ مسدودشده (ارسال نشد): ${toFa(String(t.skipped))}` : ""));
+        (t.skipped ? `\n⛔️ مسدودشده (ارسال نشد): ${toFa(String(t.skipped))}` : "") +
+        (unreached ? `\n📵 پیام‌رسان بعد از تلاش دوباره هم در دسترس نبود: ${toFa(String(unreached))}` : ""));
     }).catch(() => {});
   }
 
@@ -325,9 +348,9 @@ export class BroadcastWorkflow extends WorkflowEntrypoint<Env, BroadcastParams> 
     for (const id of adminIds(this.env)) await sendMessage(this.env, Number(id), text).catch(() => {});
   }
 
-  private async reportDaily(step: WorkflowStep, d: DailyAcc) {
+  private async reportDaily(step: WorkflowStep, d: DailyAcc & { later?: number }) {
     await step.do("report", async () => {
-      const unsent = Math.max(0, d.credited - d.sent - d.failed); // اعتبار ثبت شد ولی به‌خاطر سقف زیردرخواست پیام نرفت
+      const unsent = Math.max(0, d.credited - d.sent - d.failed - (d.later ?? 0)); // اعتبار ثبت شد ولی به‌خاطر سقف زیردرخواست پیام نرفت
       const skipped = Math.max(0, d.users - d.credited - d.err);   // مسدود یا امروز قبلاً سهمش را گرفته
       await this.toAdmins(
         `🎁 <b>اعتبار رایگان روزانه</b> (${toFa(today())})\n` +
@@ -336,6 +359,7 @@ export class BroadcastWorkflow extends WorkflowEntrypoint<Env, BroadcastParams> 
         `📨 پیام رسید: ${toFa(String(d.sent))}\n` +
         (d.failed + unsent ? `🚫 پیام نرسید: ${toFa(String(d.failed + unsent))} (اعتبار ثبت شده؛ معمولاً ربات را بلاک کرده‌اند)\n` : "") +
         (skipped ? `⏭ رد شدند (مسدود یا امروز قبلاً گرفته): ${toFa(String(skipped))}\n` : "") +
+        (d.later ? `🕒 پیام‌رسان در دسترس نبود، بعداً دوباره ارسال می‌شود: ${toFa(String(d.later))}\n` : "") +
         (d.err ? `⚠️ خطا در ثبت اعتبار: ${toFa(String(d.err))} کاربر` : ""));
     }).catch(() => {});
   }
@@ -350,7 +374,8 @@ export class BroadcastWorkflow extends WorkflowEntrypoint<Env, BroadcastParams> 
     }
     const ids = P.ids, offset = P.offset ?? 0;
     const r = await step.do("daily", { retries: { limit: 0, delay: "1 second" }, timeout: "5 minutes" }, async () => {
-      const out = { credited: 0, sent: 0, failed: 0, err: 0 };
+      const out = { credited: 0, sent: 0, failed: 0, err: 0, later: [] as number[], down: [] as string[] };
+      const guard = breaker(P.down), started = Date.now();
       const chunk = ids.slice(offset, offset + DAILY_CHUNK);
       let used = 0;
       try {
@@ -371,17 +396,29 @@ export class BroadcastWorkflow extends WorkflowEntrypoint<Env, BroadcastParams> 
         out.credited = won.length;
         for (const u of won) {
           if (used >= SUB_BUDGET + 6) break; // فقط در حالت نادر تلاش‌های مجدد ۴۲۹؛ اعتبار ثبت شده و فقط پیام جا می‌ماند
-          const s = await sendOneCounted(this.env, byUid.get(String(u))!, DAILY_FREE_MSG);
+          const id = byUid.get(String(u))!, platform = botPlatform(id);
+          if (guard.isDown(platform) || Date.now() - started > STEP_BUDGET_MS) { out.later.push(id); continue; }
+          const s = await sendOneCounted(this.env, id, DAILY_FREE_MSG);
           used += s.calls;
+          if (s.unreachable) { guard.fail(platform); out.later.push(id); continue; }
+          guard.ok(platform);
           if (s.ok) out.sent++; else out.failed++;
         }
       } catch (e) { console.error("daily free batch", offset, String(e).slice(0, 160)); out.err = chunk.length - out.credited; }
+      out.down = guard.list();
       return out;
     });
+    const later = [...(P.later ?? []), ...r.later];
     const p = P.dacc ?? { users: ids.length, credited: 0, sent: 0, failed: 0, err: 0 };
     const dacc: DailyAcc = { users: p.users, credited: p.credited + r.credited, sent: p.sent + r.sent, failed: p.failed + r.failed, err: p.err + r.err };
     const next = offset + DAILY_CHUNK;
-    if (next < ids.length) return await this.handoff(step, root, { adminChatId: 0, text: "", daily: true, rootId: root, ids, offset: next, dacc });
-    await this.reportDaily(step, dacc);
+    if (next < ids.length) return await this.handoff(step, root, { adminChatId: 0, text: "", daily: true, rootId: root, ids, offset: next, dacc, later, down: r.down });
+    await this.reportDaily(step, { ...dacc, later: later.length });
+    // پیام‌رسان قطع: اعتبار ثبت شده؛ فقط پیامش بعداً با همان صف تلاش دوباره فرستاده می‌شود
+    const admin = Number(adminIds(this.env)[0]);
+    if (later.length && admin) {
+      await step.sleep("daily-retry-wait", `${RETRY_DELAYS_MIN[0]} minutes`);
+      await this.handoff(step, root, { adminChatId: admin, text: DAILY_FREE_MSG, audience: "nocredit", rootId: root, ids: later, offset: 0, acc: { ok: 0, failed: 0, skipped: 0 }, round: 1 }, "daily-r1");
+    }
   }
 }
