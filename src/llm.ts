@@ -1,4 +1,5 @@
 /** تولید سرفصل و محتوای اسلایدها با API سازگار با OpenAI یا Claude (یا حالت نمایشی بدون کلید). */
+import { freeModelId } from "./settings";
 import { fixZwnj } from "./fa-zwnj";
 import type { Env } from "./env";
 import type { Deck, Outline, OutlineItem, Slide, Layout, Table, Chart, SlideKind, Step, Quote, IconItem, Mode } from "./types";
@@ -347,13 +348,14 @@ async function ask(env: Env, prompt: string, maxTokens = 6000, modelId?: string,
   throw last instanceof Error ? last : new Error("invalid JSON");
 }
 
-/** فراخوانی سبک و سریع با «مدل انتخابی کاربر» (متن ساده) برای کارهای کوچک مثل استخراج عبارت جستجو.
+/** فراخوانی سبک و سریع (متن ساده) برای دستیار پشتیبانی و کارهای جانبی: عبارت جستجو، بررسی قوانین، خلاصه و غیره.
+ *  همیشه با «اولین مدل رایگان» (freeModelId) اجرا می‌شود، مستقل از مدل انتخابی یا پلن کاربر؛ o.modelId نادیده گرفته می‌شود.
  *  فرق با ask: بدون SYSTEM ساخت ارائه، بدون response_format/JSON، یک تلاش، و لغو واقعی درخواست در تایم‌اوت (نه فقط منتظر نماندن).
  *  هر خطا/تایم‌اوت ⇒ استثنا (فراخواننده خودش fallback دارد). */
 export async function askQuick(env: Env, system: string, prompt: string, o: { modelId?: string; maxTokens?: number; timeoutMs?: number } = {}): Promise<string> {
   const signal = AbortSignal.timeout(o.timeoutMs ?? 8000); // یک سقف برای کل کار (شامل تلاش مجدد ۴۰۰)
   const maxTokens = o.maxTokens ?? 80;
-  const picked = resolveModel(env, o.modelId);
+  const picked = resolveModel(env, freeModelId(env));
   if (!picked.fallbacks?.length) return quickOn(env, system, prompt, maxTokens, picked, signal);
   // همان سقف زمانی فراخواننده بین گیت‌وی‌ها تقسیم می‌شود (۶۰٪ از باقی‌مانده برای هر گیت‌وی غیرآخر)
   return failover(picked, o.timeoutMs ?? 8000, 1, (left) => left * 0.6, async (target, sig, last) => {
