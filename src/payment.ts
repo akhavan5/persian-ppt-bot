@@ -78,7 +78,7 @@ const dpEnabled = (env: Env) => { const c = cfg(env); return Boolean(c.clientId 
  * درگاه‌های خرید پلن به ترتیب اولویت: آقای پرداخت (اول، با AQAYE_PIN)، دیجی‌پی (دوم) و اسنپ‌پی (سوم، خرید اقساطی؛ snapppay.ts).
  * پین «sandbox» برای خرید پلن فعال نمی‌شود (پرداخت آزمایشی نباید پلن واقعی بدهد).
  */
-export type PayGw = "aqaye" | "digipay" | "snapppay";
+export type PayGw = "aqaye" | "digipay" | "snapppay" | "balewallet";
 const aqayeEnabled = (env: Env) => { const pin = (env.AQAYE_PIN ?? "").trim(); return Boolean(pin) && !aqayeSandbox(env); };
 export const payGateways = (env: Env): { id: PayGw; name: string }[] => [
   ...(aqayeEnabled(env) ? [{ id: "aqaye" as const, name: "آقای پرداخت" }] : []),
@@ -88,7 +88,7 @@ export const payGateways = (env: Env): { id: PayGw; name: string }[] => [
 export const payEnabled = (env: Env) => payGateways(env).length > 0;
 
 /** issue/it: وقتی کاربر از درگاه «موفق» برگشته ولی تایید یا فعال‌سازی کامل نشده (برای هشدار در گزارش پرداخت پنل مدیر؛ وضعیت pending می‌ماند تا تایید دوباره ممکن باشد) */
-interface PayRecord { uid: string; plan?: string; count: number; amount: number; /** مبلغ واقعی پرداخت به تومان در لحظه‌ی خرید */ toman?: number; order: string; state: "pending" | "paid" | "failed" | "canceled"; t: number; ref?: string; redirect?: string; issue?: string; it?: number; /** درگاه؛ نبودن = دیجی‌پی (رکوردهای قدیمی) */ gw?: PayGw; /** شناسه‌ی تراکنش آقای پرداخت (transid) یا transactionId اسنپ‌پی */ tid?: string; /** اسنپ‌پی: paymentToken (برای verify/settle/status/cancel/update) */ ptoken?: string; /** اسنپ‌پی: زمان کنسل (ms) */ cx?: number; /** اسنپ‌پی: مبلغ‌های اصلی/به‌روزرسانی‌شده (تومان) برای ردیابی update */ upd?: { t: number; from: number; to: number }[] }
+interface PayRecord { uid: string; plan?: string; count: number; amount: number; /** مبلغ واقعی پرداخت به تومان در لحظه‌ی خرید */ toman?: number; order: string; state: "pending" | "paid" | "failed" | "canceled"; t: number; ref?: string; redirect?: string; issue?: string; it?: number; /** درگاه؛ نبودن = دیجی‌پی (رکوردهای قدیمی) */ gw?: PayGw; /** کیف پول بله: شناسه‌ی کاربری که صورتحساب برایش ساخته شده */ payer?: number; /** شناسه‌ی تراکنش آقای پرداخت (transid) یا transactionId اسنپ‌پی */ tid?: string; /** اسنپ‌پی: paymentToken (برای verify/settle/status/cancel/update) */ ptoken?: string; /** اسنپ‌پی: زمان کنسل (ms) */ cx?: number; /** اسنپ‌پی: مبلغ‌های اصلی/به‌روزرسانی‌شده (تومان) برای ردیابی update */ upd?: { t: number; from: number; to: number }[] }
 const TTL = 60 * 60 * 24 * 14;
 
 const json = (data: unknown, status = 200) =>
@@ -423,7 +423,7 @@ const markBuyer = (env: Env, uid: string, claimKey: string, by: string, t: numbe
     .bind(`pbuy:${uid}`, JSON.stringify({ f: t, l: t, n: 0 }), claimKey, by);
 
 /** ثبت پرداخت موفق + فعال‌سازی پلن (مشترک بین همه‌ی درگاه‌ها): ادعای اتمی، فعال‌سازی، آمار فروش و رسید */
-async function settlePayment(env: Env, rec: PayRecord, order: string, trackingCode: string, method: string): Promise<void> {
+async function settlePayment(env: Env, rec: PayRecord, order: string, trackingCode: string, method: string): Promise<boolean> {
   // ادعای اتمی: فقط یک درخواست «برنده» می‌شود. علامت‌زدن «paid» و فعال‌سازی پلن در «یک تراکنش» D1 انجام می‌شود؛
   // پس نه رفرش/callback تکراری پلن را دوبار فعال می‌کند و نه کرش وسط کار باعث «پول رفته، پلن نیامده» می‌شود.
   const by = crypto.randomUUID(); // نشانه‌ی برنده؛ نوشتن اشتراک فقط وقتی انجام می‌شود که رکورد پرداخت همین نشانه را داشته باشد
@@ -455,6 +455,59 @@ async function settlePayment(env: Env, rec: PayRecord, order: string, trackingCo
     // رسید خرید به ایمیل حساب و ربات تلگرام (فقط پلن‌ها؛ ایمیل بدون ایمیل ثبت‌شده یا بدون RESEND_API_KEY بی‌اثر است و هرگز پرداخت را خراب نمی‌کند)
     if (plan) await sendReceipt(env, { uid: rec.uid, planName: plan.name, credits: plan.credits, days: plan.days, toman: paidToman, order, idem: order, ref: trackingCode, method, paidAt: Date.now(), expAt: subExpMs });
   }
+  return won;
+}
+
+// ---------- کیف پول بله (فقط داخل بازوی بله) ----------
+/**
+ * sendInvoice ← pre_checkout_query ← successful_payment (docs.bale.ai). مبلغ‌ها به ریال.
+ * payload صورتحساب همان شماره‌ی سفارش است؛ فقط کاربری که صورتحساب برایش ساخته شده (payer) می‌تواند آن را بپردازد.
+ */
+export const baleWalletToken = (env: Env): string => (env.BALE_PROVIDER_TOKEN ?? "").trim();
+export const baleWalletEnabled = (env: Env): boolean => !!baleWalletToken(env);
+
+const baleRec = async (env: Env, order: string): Promise<PayRecord | null> => {
+  if (!ORDER_RE.test(order)) return null;
+  const rec = (await env.KV.get(`pay:${order}`, "json")) as PayRecord | null;
+  return rec && rec.gw === "balewallet" ? rec : null;
+};
+
+export async function createBaleOrder(env: Env, uid: string, payer: number, plan: Plan): Promise<{ order: string; amount: number }> {
+  const order = newOrderId();
+  const toman = plan.price * 1000;
+  const amount = toman * 10;
+  const rec: PayRecord = { uid, plan: plan.id, count: plan.credits, amount, toman, order, state: "pending", t: Date.now(), gw: "balewallet", payer };
+  await env.KV.put(`pay:${order}`, JSON.stringify(rec), { expirationTtl: TTL });
+  return { order, amount };
+}
+
+/** پیش از برداشت پول: سفارش باید باز، متعلق به همین پرداخت‌کننده و با همین مبلغ باشد. null = تایید */
+export async function checkBaleOrder(env: Env, order: string, payer: number, amount: number, currency: string): Promise<string | null> {
+  const rec = await baleRec(env, order);
+  if (!rec) return "این صورتحساب منقضی شده است. از /credit یک صورتحساب تازه بگیر.";
+  if (rec.state !== "pending") return "این صورتحساب قبلاً پرداخت شده است. از /credit یک صورتحساب تازه بگیر.";
+  if (rec.payer !== payer) return "این صورتحساب برای کاربر دیگری ساخته شده است. از /credit صورتحساب خودت را بگیر.";
+  if (amount !== rec.amount || currency !== "IRR") return "مبلغ صورتحساب معتبر نیست. از /credit دوباره امتحان کن.";
+  return null;
+}
+
+/** بعد از successful_payment. تکرار همان آپدیت پلن را دوباره فعال نمی‌کند. */
+export async function settleBaleOrder(env: Env, order: string, amount: number, trackingCode: string, chargeId: string): Promise<"paid" | "duplicate" | "issue"> {
+  const rec = await baleRec(env, order);
+  if (!rec) return "issue";
+  if (rec.state === "paid") return "duplicate";
+  const full: PayRecord = { ...rec, tid: chargeId }; // tid: شناسه‌ی تراکنش برای inquireTransaction و refundTransaction
+  if (amount !== rec.amount) { await flagIssue(env, full, "amount", trackingCode); return "issue"; }
+  for (let i = 0; i < 3; i++) {
+    try {
+      return (await settlePayment(env, full, order, trackingCode, "کیف پول بله")) ? "paid" : "duplicate";
+    } catch (e) {
+      console.error("bale settle", order, String(e).slice(0, 200));
+      await new Promise((r) => setTimeout(r, 500 * (i + 1)));
+    }
+  }
+  await flagIssue(env, full, "activate", trackingCode);
+  return "issue";
 }
 
 

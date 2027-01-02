@@ -150,8 +150,12 @@ const mapMessage = (m: any) =>
     ? { ...m, from: mapUser(m.from), chat: { ...m.chat, id: toBaleId(m.chat.id) }, ...(m.contact ? { contact: mapContact(m.contact) } : {}) }
     : m;
 
-/** آپدیت بله ← آپدیت هم‌شکل تلگرام با شناسه‌های جابه‌جاشده. آپدیت‌های بی‌ربط (edited_message، پرداخت و …) null می‌شوند */
+/** آپدیت بله ← آپدیت هم‌شکل تلگرام با شناسه‌های جابه‌جاشده. آپدیت‌های بی‌ربط (edited_message و …) null می‌شوند */
 export function normalizeBaleUpdate(update: any): any | null {
+  if (update?.pre_checkout_query?.from) {
+    const q = update.pre_checkout_query;
+    return { ...update, pre_checkout_query: { ...q, from: mapUser(q.from) } };
+  }
   if (update?.callback_query?.from) {
     const cq = update.callback_query;
     return { ...update, callback_query: { ...cq, from: mapUser(cq.from), message: mapMessage(cq.message) } };

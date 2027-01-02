@@ -8,6 +8,7 @@
  */
 import type { Env } from "./env";
 import { handleUpdate } from "./bot";
+import { handlePreCheckout, handleSuccessfulPayment } from "./bale-pay";
 import { BOT_COMMANDS, sendMessage, tg } from "./telegram";
 import { normalizeBaleUpdate } from "./bale-format";
 
@@ -31,7 +32,9 @@ export async function handleBaleUpdate(env: Env, update: unknown): Promise<void>
   const cqChat = u.callback_query?.message?.chat?.id;
   const benv: Env = { ...env, PLATFORM: "bale", ...(typeof cqChat === "number" ? { BALE_CQ_CHAT: cqChat } : {}) };
   try {
-    await handleUpdate(benv, u);
+    if (u.pre_checkout_query) await handlePreCheckout(benv, u.pre_checkout_query);
+    else if (u.message?.successful_payment) await handleSuccessfulPayment(benv, u.message);
+    else await handleUpdate(benv, u);
   } catch (e) {
     console.error("handleBaleUpdate", e instanceof Error ? e.message.slice(0, 300) : e);
     const chatId = u.message?.chat?.id ?? u.callback_query?.message?.chat?.id;

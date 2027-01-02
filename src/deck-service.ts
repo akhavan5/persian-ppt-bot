@@ -3,6 +3,7 @@
  * کانال‌ها فقط ورودی را آماده می‌کنند و خروجی را نشان می‌دهند؛ قوانین (سقف اسلاید/تصویر بر اساس پلن، اعتبار، قفل، برگشت اعتبار)
  * فقط اینجاست. اجرای اصلی همان DeckWorkflow است که از قبل مشترک بود.
  */
+import { baleBuyRows } from "./bale-pay";
 import type { Env } from "./env";
 import type { DeckParams, Mode, Settings } from "./types";
 import { MODES, isMode } from "./themes";
@@ -32,9 +33,15 @@ export function fileNameWithSite(env: Env, title: string, ext: string, part = ""
 export const miniappUrl = (env: Env) => (env.MINIAPP_URL || "https://persian-ppt-bot.umz1.workers.dev").replace(/\/+$/, "");
 
 export const BUY_SITE_NOTE = "💰 پلن‌های پلاس و پرو (اسلاید، تصویر و اعتبار بیشتر) با دکمه‌ی زیر در سایت خریداری می‌شوند؛ با همین حساب تلگرامت خودکار وارد می‌شوی و پلن همین‌جا هم فعال می‌شود.\n🎁 هر روز ۱ اعتبار رایگان هم هدیه می‌گیری (ربات برایت پیام می‌دهد).";
+/** متن بالای دکمه‌های خرید؛ در بله (با توکن کیف پول) خرید داخل خود بازو است */
+export const buyNote = (env: Env, userId?: number) =>
+  baleBuyRows(env, userId).length
+    ? "💰 پلن‌های پلاس و پرو (اسلاید، تصویر و اعتبار بیشتر) را همین‌جا با کیف پول بله بخر؛ دکمه‌ی پلن را بزن.\n🎁 هر روز ۱ اعتبار رایگان هم هدیه می‌گیری (ربات برایت پیام می‌دهد)."
+    : BUY_SITE_NOTE;
 /** دکمه‌های خرید: لینک ورود یک‌بارمصرف (کاربر بدون ثبت‌نام، واردشده به سایت می‌رسد)؛ tgId نبود ⇒ لینک ساده‌ی سایت */
 export async function buyKbFor(env: Env, uid: Uid, tgId?: number) {
   return { reply_markup: { inline_keyboard: [
+    ...baleBuyRows(env, tgId),
     [{ text: "🌐 خرید پلن در سایت (ورود خودکار)", url: await siteLoginUrl(env, tgId, "buy") }],
     [{ text: "💬 پیام به پشتیبانی", url: supportLink(tgId ?? uid) }],
   ] } };

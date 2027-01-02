@@ -114,6 +114,8 @@ export interface Env {
   BALE_BOT_TOKEN?: string;
   BALE_WEBHOOK_BASE?: string;
   BALE_API_BASE?: string;
+  /** توکن پرداخت کیف پولی بله از @botfather (secret). بدون آن دکمه‌های خرید داخل بله نمایش داده نمی‌شوند */
+  BALE_PROVIDER_TOKEN?: string;
   /** ربات سروش‌پلاس (اختیاری): بدون SPLUS_BOT_TOKEN خاموش است و رفتار بقیه‌ی پلتفرم‌ها تغییری نمی‌کند.
    *  SPLUS_BOT_TOKEN: توکن بات از splus.ir/botfather (secret؛ هرگز در کد یا مخزن نگذارید)
    *  SPLUS_WEBHOOK_BASE: دامنه‌ای که سروش‌پلاس به آن وبهوک می‌زند (پیش‌فرض SITE_URL؛ پورت ۴۴۳/۸۰/۸۸/۸۴۴۳)

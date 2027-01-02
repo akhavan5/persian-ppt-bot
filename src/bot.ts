@@ -21,6 +21,7 @@ import { editMessage, esc, sendAudio, sendDocument, sendMessage, tg } from "./te
 import { audioSeconds, isAudioName } from "./wav";
 import { siteHost, siteMarkup, siteOnChat, siteRow, slidesOnChat, slidesRow } from "./deck-service";
 import { isBaleId } from "./bale-format";
+import { sendBaleInvoice } from "./bale-pay";
 import { isSplusId } from "./splus-format";
 import { isGapId } from "./gap-format";
 import { isRubikaId } from "./rubika-format";
@@ -29,7 +30,7 @@ import { modelList } from "./llm";
 import { PLANS } from "./payment";
 import { priceFa } from "./price";
 import { inviteBody, inviteLinkFor, inviteMarkup } from "./invite-msg";
-import { BUY_SITE_NOTE, audioEnabled, beginDeck, buyKbFor, fileNameWithSite, launchDeck, miniappUrl, posterEnabled, reviewEnabled, runningJob, theoryEnabled, siteLoginUrl, slidesLimitMsg } from "./deck-service";
+import { audioEnabled, buyNote, beginDeck, buyKbFor, fileNameWithSite, launchDeck, miniappUrl, posterEnabled, reviewEnabled, runningJob, theoryEnabled, siteLoginUrl, slidesLimitMsg } from "./deck-service";
 import { ensureUid, resolveUid } from "./link";
 import { askShareContact, handleContactSkip, handleProfileCallback, handleProfileInput, handleSharedContact, showChannels, showProfile } from "./bot-profile";
 import { notifyInviterJoined } from "./referral";
@@ -237,7 +238,7 @@ async function launchFromPending(env: Env, cq: any, uid: Uid, tgId: number, chat
     if (d.busy) return await answer("ارائه‌ی قبلی شما هنوز در حال ساخته شدن است. وقتی فایلش رسید، دوباره امتحان کن.", true);
     if (d.noCredit) {
       await answer();
-      return await sendMessage(env, chatId, `⏳ ${d.extras ? esc(d.error) : "اعتبار شما تمام شده است."}\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, tgId));
+      return await sendMessage(env, chatId, `⏳ ${d.extras ? esc(d.error) : "اعتبار شما تمام شده است."}\n\n${buyNote(env, tgId)}`, await buyKbFor(env, uid, tgId));
     }
     if (d.needPlan) {
       await answer();
@@ -391,7 +392,7 @@ async function startExtraButton(env: Env, cq: any, uid: Uid, tgId: number, chatI
   if (!r.ok) {
     await answer(r.error, true);
     // اعتبار تمام: دکمه‌های خرید پلن هم نشان داده می‌شود
-    if (r.noCredit) await sendMessage(env, chatId, `💳 ${r.error}\nبا دکمه‌ی زیر در سایت پلن بگیر؛ با همین حساب تلگرامت خودکار وارد می‌شوی.`, await buyKbFor(env, uid, tgId).catch(() => undefined)).catch(() => {});
+    if (r.noCredit) await sendMessage(env, chatId, `💳 ${r.error}\n\n${buyNote(env, tgId)}`, await buyKbFor(env, uid, tgId).catch(() => undefined)).catch(() => {});
     return;
   }
   await answer("⏳ شروع شد؛ ۱ اعتبار کم شد. فایل در همین چت می‌آید.");
@@ -442,6 +443,10 @@ async function handleCallback(env: Env, cq: any) {
 
   const [act, a, b] = String(cq.data ?? "").split(":");
   if (act === "ad") return await handlePanelCallback(env, cq);
+  if (act === "bp") { // خرید پلن با کیف پول بله
+    await tg(env, "answerCallbackQuery", { callback_query_id: cq.id }).catch(() => {});
+    return await sendBaleInvoice(env, chatId, userId, uid, a);
+  }
   if (act === "h") { // دکمه‌های منوی اصلی (homeKb)
     await tg(env, "answerCallbackQuery", { callback_query_id: cq.id }).catch(() => {});
     if (a === "credit") return await showCredit(env, chatId, uid, userId);
@@ -719,7 +724,7 @@ async function showCredit(env: Env, chatId: number, uid: Uid, userId: number) {
   const out = head +
     `👑 ${sub ? `پلن ${planName} تا ${fmtDate(sub.exp)}` : "پلن رایگان"}\n` +
     `📄 حداکثر ${toFa(String(caps.maxSlides))} اسلاید و 🖼 ${toFa(String(caps.maxImg))} تصویر در هر ارائه\n` +
-    (c.unlimited ? "" : `\n<b>📋 پلن‌ها</b> (ماهانه)\n${plansText(sub?.plan)}\n\n${BUY_SITE_NOTE}`);
+    (c.unlimited ? "" : `\n<b>📋 پلن‌ها</b> (ماهانه)\n${plansText(sub?.plan)}\n\n${buyNote(env, userId)}`);
   return await sendMessage(env, chatId, out, c.unlimited ? undefined : await buyKbFor(env, uid, userId));
 }
 
@@ -924,7 +929,7 @@ async function wizardGate(env: Env, chatId: number, uid: Uid, userId: number): P
   if (await grantDailyFree(env, uid).catch(() => false)) await sendMessage(env, chatId, DAILY_FREE_MSG).catch(() => {}); // اعتبار صفر ⇒ سهم رایگان امروز
   const [s, caps, credit] = await Promise.all([getSettings(env, uid), getCaps(env, uid), getCredit(env, uid)]);
   if (!credit.unlimited && credit.total <= 0) {
-    await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${buyNote(env, userId)}`, await buyKbFor(env, uid, userId));
     return null;
   }
   return { s, caps };

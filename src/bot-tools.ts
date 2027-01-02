@@ -9,7 +9,7 @@
  * هر ۲ پردازش = ۱ اعتبار (tools.ts). کار در ToolsWorkflow اجرا می‌شود و نتیجه همان‌جا در چت فرستاده می‌شود.
  */
 import type { Env } from "./env";
-import { BUY_SITE_NOTE, buyKbFor, miniappUrl } from "./deck-service";
+import { buyNote, buyKbFor, miniappUrl } from "./deck-service";
 import { editMessage, esc, sendMessage, tg } from "./telegram";
 import { ttsEnabled } from "./gemini-tts";
 import { POSTERS, isPosterTpl, posterCatalog } from "./poster";
@@ -340,7 +340,7 @@ export async function startToolFromBot(env: Env, chatId: number, uid: Uid, userI
 
   const c = await chargeToolRun(env, uid);
   if (!c.ok) {
-    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${buyNote(env, userId)}`, await buyKbFor(env, uid, userId));
     return await sendMessage(env, chatId, `⚠️ ${c.error}`);
   }
   await env.KV.put(toolStateKey(userId), kind, { expirationTtl: STATE_TTL }).catch(() => {}); // اگر حالت ابزار روشن بود تمدید می‌شود
@@ -380,7 +380,7 @@ export async function startTtsFromBot(env: Env, chatId: number, uid: Uid, userId
   if (t.length > TTS_MAX_CHARS) return await sendMessage(env, chatId, `⚠️ متن حداکثر ${TTS_MAX_CHARS.toLocaleString("fa-IR")} نویسه می‌تواند باشد (متن تو ${t.length.toLocaleString("fa-IR")}). آن را در چند پیام بفرست.`);
   const c = await chargeToolRun(env, uid, "tts");
   if (!c.ok) {
-    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${buyNote(env, userId)}`, await buyKbFor(env, uid, userId));
     return await sendMessage(env, chatId, `⚠️ ${c.error}`);
   }
   await env.KV.put(toolStateKey(userId), "tts", { expirationTtl: STATE_TTL }).catch(() => {}); // حالت ابزار تمدید می‌شود
@@ -425,7 +425,7 @@ async function startPdfUrlFromBot(env: Env, chatId: number, uid: Uid, userId: nu
   const q = normPdfQuestion(caption || pending || PDF_DEFAULT_Q);
   const c = await chargeToolRun(env, uid, "pdf");
   if (!c.ok) {
-    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${buyNote(env, userId)}`, await buyKbFor(env, uid, userId));
     return await sendMessage(env, chatId, `⚠️ ${c.error}`);
   }
   await env.KV.delete(pdfQKey(userId)).catch(() => {});
@@ -449,7 +449,7 @@ export async function startSearchFromBot(env: Env, chatId: number, uid: Uid, use
   const jobId = `tool-${chatId}-${Date.now()}`;
   const c = await chargeToolRun(env, uid, "search");
   if (!c.ok) {
-    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${buyNote(env, userId)}`, await buyKbFor(env, uid, userId));
     return await sendMessage(env, chatId, `⚠️ ${esc(c.error)}`);
   }
   await env.KV.put(toolStateKey(userId), "search", { expirationTtl: STATE_TTL }).catch(() => {}); // حالت ابزار تمدید می‌شود
@@ -474,7 +474,7 @@ async function startPdfFollowFromBot(env: Env, chatId: number, uid: Uid, userId:
   const q = normPdfQuestion(text);
   const c = await chargeToolRun(env, uid, "pdf");
   if (!c.ok) {
-    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${buyNote(env, userId)}`, await buyKbFor(env, uid, userId));
     return await sendMessage(env, chatId, `⚠️ ${c.error}`);
   }
   await env.KV.put(toolStateKey(userId), "pdf", { expirationTtl: STATE_TTL }).catch(() => {});
@@ -501,7 +501,7 @@ export async function startPdfFromBot(env: Env, chatId: number, uid: Uid, userId
 
   const c = await chargeToolRun(env, uid, "pdf");
   if (!c.ok) {
-    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${buyNote(env, userId)}`, await buyKbFor(env, uid, userId));
     return await sendMessage(env, chatId, `⚠️ ${c.error}`);
   }
   await env.KV.delete(pdfQKey(userId)).catch(() => {});
@@ -530,7 +530,7 @@ export async function startOcrFromBot(env: Env, chatId: number, uid: Uid, userId
 
   const c = await chargeToolRun(env, uid, "ocr");
   if (!c.ok) {
-    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${buyNote(env, userId)}`, await buyKbFor(env, uid, userId));
     return await sendMessage(env, chatId, `⚠️ ${c.error}`);
   }
   await env.KV.put(toolStateKey(userId), `ocr:${mode}`, { expirationTtl: STATE_TTL }).catch(() => {}); // حالت ابزار تمدید می‌شود
@@ -554,7 +554,7 @@ export async function startImgFromBot(env: Env, chatId: number, uid: Uid, userId
   if (t.length > IMG_PROMPT_MAX) return await sendMessage(env, chatId, `⚠️ توضیح عکس حداکثر ${IMG_PROMPT_MAX.toLocaleString("fa-IR")} نویسه می‌تواند باشد (متن تو ${t.length.toLocaleString("fa-IR")}).`);
   const c = await chargeToolRun(env, uid, "img");
   if (!c.ok) {
-    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${buyNote(env, userId)}`, await buyKbFor(env, uid, userId));
     return await sendMessage(env, chatId, `⚠️ ${c.error}`);
   }
   await env.KV.put(toolStateKey(userId), "img", { expirationTtl: STATE_TTL }).catch(() => {}); // حالت ابزار تمدید می‌شود
@@ -580,7 +580,7 @@ export async function startImgEditFromBot(env: Env, chatId: number, uid: Uid, us
   if (!env.TOOLS_WORKFLOW || !imgEditEnabled(env)) return await sendMessage(env, chatId, "⚠️ ویرایش عکس روی این سرویس فعال نیست.");
   const c = await chargeToolRun(env, uid, "img");
   if (!c.ok) {
-    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${buyNote(env, userId)}`, await buyKbFor(env, uid, userId));
     return await sendMessage(env, chatId, `⚠️ ${c.error}`);
   }
   await env.KV.put(toolStateKey(userId), `imgedit:${preset}`, { expirationTtl: STATE_TTL }).catch(() => {});
@@ -608,7 +608,7 @@ export async function startPosterFromBot(env: Env, chatId: number, uid: Uid, use
   if (!/^(ساخت|بساز|ok|go)$/i.test(text.trim())) tpl.fields.forEach((f, i) => { const v = lines[i]; if (v && v !== "-" && v !== "–") values[f.key] = v.slice(0, 60); });
   const c = await chargeToolRun(env, uid, "img");
   if (!c.ok) {
-    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${BUY_SITE_NOTE}`, await buyKbFor(env, uid, userId));
+    if (c.noCredit) return await sendMessage(env, chatId, `⏳ اعتبار شما تمام شده است.\n\n${buyNote(env, userId)}`, await buyKbFor(env, uid, userId));
     return await sendMessage(env, chatId, `⚠️ ${c.error}`);
   }
   await env.KV.put(toolStateKey(userId), `poster:${tplId}`, { expirationTtl: STATE_TTL }).catch(() => {});
