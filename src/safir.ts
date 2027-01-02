@@ -3,6 +3,9 @@
  *  - بدون SAFIR_API_KEY خاموش است و رفتار پیامک هیچ تغییری نمی‌کند.
  *  هرگز خطا پرتاب نمی‌کند: false = به بله نرسید (کاربر بله ندارد، اعتبار کم است، خطای شبکه…). */
 import type { Env } from "./env";
+import { getUserByMobile } from "./auth";
+import { getLinkedIds } from "./link";
+import { isBaleId } from "./bale-format";
 
 const SAFIR_URL = "https://safir.bale.ai/api/v3/send_message";
 /** شناسه‌ی بازوی فرستنده (عمومی است، محرمانه نیست)؛ با SAFIR_BOT_ID عوض می‌شود */
@@ -44,6 +47,8 @@ export async function sendWelcomeOnce(env: Env, mobile: string): Promise<void> {
   const tpl = (env.SAFIR_WELCOME_TEMPLATE ?? DEFAULT_WELCOME_TEMPLATE).trim();
   if (!tpl || tpl.toLowerCase() === "off") return;
   try {
+    const owner = await getUserByMobile(env, mobile);
+    if (owner && (await getLinkedIds(env, owner.id)).some(isBaleId)) return; // کاربر بله خودش در بازو است؛ خوش‌آمد سفیر لازم ندارد
     const key = `bw:${mobile}`;
     if (await env.KV.get(key)) return;
     if (await safirSend(env, mobile, { template_message: { template_id: tpl, text_fields: {} } }, 6_000)) await env.KV.put(key, "1");
@@ -53,9 +58,9 @@ export async function sendWelcomeOnce(env: Env, mobile: string): Promise<void> {
 }
 
 /** OTP را در بله می‌فرستد؛ اگر رسید و این اولین بار است، پیام خوش‌آمد هم پشتش می‌آید. true = کد در بله رسید. */
-export async function sendBaleOtp(env: Env, mobile: string, code: string): Promise<boolean> {
+export async function sendBaleOtp(env: Env, mobile: string, code: string, welcome = true): Promise<boolean> {
   if (!safirEnabled(env)) return false;
   const ok = await safirSend(env, mobile, { otp_message: { otp: code } }, 8_000);
-  if (ok) await sendWelcomeOnce(env, mobile);
+  if (ok && welcome) await sendWelcomeOnce(env, mobile);
   return ok;
 }

@@ -304,19 +304,19 @@ async function sendSmsPrimary(env: Env, mobile: string, code: string): Promise<b
 /** ارسال کد ۶ رقمی: پیامک همیشه ارسال می‌شود (رسیدن به بله جلوی پیامک را نمی‌گیرد) و هم‌زمان در بله هم فرستاده می‌شود (اگر سفیر تنظیم باشد و کاربر بله داشته باشد).
  *  موفق = دست‌کم یکی از دو کانال رسید؛ sms/bale نشان می‌دهد کد از کدام راه فرستاده شد (پیامک ناموفق + بله موفق ⇒ ورود ممکن است، با پیام جدا برای کاربر).
  *  هر دو ناموفق ⇒ خطا. */
-export async function sendOtpEx(env: Env, ip: string, mobile: string): Promise<{ sms: boolean; bale: boolean } | { error: string; status: number }> {
+export async function sendOtpEx(env: Env, ip: string, mobile: string, welcome = true): Promise<{ sms: boolean; bale: boolean } | { error: string; status: number }> {
   if (!otpEnabled(env)) return { error: "ورود با پیامک فعال نیست.", status: 503 };
   const c = await issueCode(env, ip, mobile, "sms");
   if ("error" in c) return c;
-  const [sms, bale] = await Promise.all([sendSms(env, mobile, c.code), sendBaleOtp(env, mobile, c.code)]);
+  const [sms, bale] = await Promise.all([sendSms(env, mobile, c.code), sendBaleOtp(env, mobile, c.code, welcome)]);
   if (sms || bale) return { sms, bale };
   await dropCode(env, mobile);
   return { error: "ارسال پیامک ناموفق بود؛ چند دقیقه بعد دوباره امتحان کن.", status: 502 };
 }
 
 /** نسخه‌ی ساده برای فراخوان‌هایی که فقط موفقیت/خطا می‌خواهند (پروفایل و ربات). خروجی: null = موفق، وگرنه {error, status}. */
-export async function sendOtp(env: Env, ip: string, mobile: string): Promise<{ error: string; status: number } | null> {
-  const r = await sendOtpEx(env, ip, mobile);
+export async function sendOtp(env: Env, ip: string, mobile: string, welcome = true): Promise<{ error: string; status: number } | null> {
+  const r = await sendOtpEx(env, ip, mobile, welcome);
   return "error" in r ? r : null;
 }
 

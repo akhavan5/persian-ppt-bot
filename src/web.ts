@@ -331,7 +331,7 @@ async function otpSend(req: Request, env: Env): Promise<Response> {
   }
   const mobile = normMobile(b?.mobile);
   if (!mobile) return err("شماره‌ی موبایل معتبر نیست؛ مثل ۰۹۱۲۳۴۵۶۷۸۹ وارد کن.");
-  const r = await sendOtpEx(env, clientIp(req), mobile);
+  const r = await sendOtpEx(env, clientIp(req), mobile, req.headers.get("x-plat") !== "bale"); // مینی‌اپ بله: بدون پیام خوش‌آمد
   return "error" in r ? err(r.error, r.status) : json({ ok: true, sms: r.sms, bale: r.bale });
 }
 

@@ -47,7 +47,7 @@ export function normContact(kind: ContactKind, raw: unknown): string | null {
 
 /** ارسال کد یک‌بارمصرف. who: شناسه‌ی درخواست‌دهنده برای محدودیت نرخ (وب: IP؛ ربات: «bot:<شناسه>»). null = موفق */
 export async function sendContactCode(env: Env, who: string, kind: ContactKind, value: string): Promise<Err | null> {
-  return kind === "mobile" ? sendOtp(env, who, value) : sendEmailOtp(env, who, value);
+  return kind === "mobile" ? sendOtp(env, who, value, !(who.startsWith("bot:") && isBaleId(Number(who.slice(4))))) : sendEmailOtp(env, who, value); // کاربر بله: فقط کد، بدون خوش‌آمد
 }
 
 /** بررسی کد و ثبت موبایل/ایمیل روی حساب. botId: فقط وقتی درخواست از ربات آمده (برای یکی‌کردن با حساب سایت). */
