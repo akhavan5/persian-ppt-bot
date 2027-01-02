@@ -76,6 +76,8 @@ export class Store {
   /** حذف ردیف‌های منقضی‌شده (روزی یک بار از cron). */
   async purge(): Promise<number> {
     await this.init();
+    // پلن‌های بازی که هنوز انقضای ردیف دارند (ثبت‌شده‌ی قبلی) پیش از پاکسازی دائمی می‌شوند
+    await this.db.prepare("UPDATE kv SET exp = NULL WHERE k >= 'sub:' AND k < 'sub;' AND exp IS NOT NULL AND json_extract(v,'$.closed') IS NULL").run();
     const r = await this.db.prepare("DELETE FROM kv WHERE exp IS NOT NULL AND exp <= ?1").bind(nowSec()).run();
     return r.meta?.changes ?? 0;
   }

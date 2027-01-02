@@ -44,7 +44,7 @@ export function nextSub(cur: Sub | null, p: Plan, bonus = 0, paid?: number): Sub
   const isBuy = !!paid && paid > 0;
   const keep = isBuy ? Math.round(paid!) : cur?.paid;
   const keepB = isBuy ? p.credits : cur?.bought;
-  return { plan: p.id, exp: (cur ? cur.exp : Date.now()) + p.days * 86_400_000, credits: (cur?.credits ?? 0) + p.credits + bonus, ...(keep ? { paid: keep } : {}), ...(keepB ? { bought: keepB } : {}) };
+  return { plan: p.id, exp: Math.max(cur?.exp ?? 0, Date.now()) + p.days * 86_400_000, credits: (cur?.credits ?? 0) + p.credits + bonus, ...(keep ? { paid: keep } : {}), ...(keepB ? { bought: keepB } : {}) };
 }
 export async function activatePlan(env: Env, uid: string, p: Plan) {
   await putSub(env, uid, nextSub(await getActiveSub(env, uid), p));
@@ -438,7 +438,7 @@ async function settlePayment(env: Env, rec: PayRecord, order: string, trackingCo
   if (plan) {
     const sub = nextSub(await getActiveSub(env, rec.uid), plan, PURCHASE_BONUS_CREDITS, paidToman);
     subExpMs = sub.exp;
-    const subExp = nowSec + Math.max(60, Math.ceil((sub.exp - Date.now()) / 1000) + 86_400); // مثل putSub
+    const subExp = null; // مثل putSub: پلن باز انقضای ردیف ندارد
     const write = env.DB.prepare(
       "INSERT INTO kv (k, v, exp) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM kv WHERE k=?4 AND json_extract(v,'$.by')=?5) " +
       "ON CONFLICT(k) DO UPDATE SET v = excluded.v, exp = excluded.exp")
@@ -551,7 +551,7 @@ async function storeClaim(
     .bind(key, JSON.stringify({ uid: user.id, plan: plan.id, sku: productId, order: orderId, t: Date.now(), by }));
   const paidToman = plan.price * 1000; // قیمتِ پلن در همین لحظه‌ی خرید
   const sub = nextSub(await getActiveSub(env, user.id), plan, PURCHASE_BONUS_CREDITS, paidToman);
-  const subExp = nowSec + Math.max(60, Math.ceil((sub.exp - Date.now()) / 1000) + 86_400); // مثل putSub
+  const subExp = null; // مثل putSub: پلن باز انقضای ردیف ندارد
   const write = env.DB.prepare(
     "INSERT INTO kv (k, v, exp) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM kv WHERE k=?4 AND json_extract(v,'$.by')=?5) " +
     "ON CONFLICT(k) DO UPDATE SET v = excluded.v, exp = excluded.exp")

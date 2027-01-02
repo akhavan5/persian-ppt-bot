@@ -7,7 +7,7 @@ import type { Env } from "./env";
 import { editMessage, esc, sendAudio, sendDocument, sendMessage, tg } from "./telegram";
 import { audioSeconds, isAudioName } from "./wav";
 import {
-  PLAN_MAX_IMAGES, PLAN_MAX_SLIDES, FREE_MAX_IMAGES, FREE_MAX_SLIDES, getBonus, getCredit, adminIds, botPlatform, getStats, getSub, getUserSeen, isAdmin, isBanned, isLocked, releaseLock,
+  PLAN_MAX_IMAGES, PLAN_MAX_SLIDES, FREE_MAX_IMAGES, FREE_MAX_SLIDES, getBonus, getCredit, adminIds, botPlatform, getStats, getSub, closeSub, getUserSeen, isAdmin, isBanned, isLocked, releaseLock,
   setBanned, setBonus, REF_CREDITS, REF_MAX, REF_EVERY, ABS_MAX_SLIDES, ABS_MAX_IMAGES, PLATFORMS, isPlatform, statDay, TOOL_STAT_TOOLS, type Platform, type ToolStatTool, type Uid,
 } from "./settings";
 import { getUserById, googleEnabled, otpEnabled, type WebUser } from "./auth";
@@ -335,7 +335,7 @@ function exportsScreen(): Screen {
 
 async function activeSubCount(env: Env): Promise<number> {
   return count(env,
-    "SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND (exp IS NULL OR exp > ?3) AND json_extract(v,'$.exp') > ?4 AND json_extract(v,'$.credits') > 0",
+    "SELECT COUNT(*) c FROM kv WHERE k >= ?1 AND k < ?2 AND (exp IS NULL OR exp > ?3) AND ?4 IS NOT NULL AND json_extract(v,'$.closed') IS NULL AND json_extract(v,'$.credits') > 0",
     "sub:", "sub:" + MAXC, nowSec(), Date.now());
 }
 
@@ -500,7 +500,7 @@ async function userCard(env: Env, id: Uid): Promise<Screen> {
     seen ? `🕒 اولین پیام: ${fmtTime(seen.t)}` : web ? `🕒 ثبت‌نام: ${fmtTime(web.created)}` : "",
     "",
     `💳 اعتبار: <b>${creditLine}</b>`,
-    sub ? `👑 پلن ${esc(planName ?? "")}: ${subActive ? "فعال" : "بدون اعتبار"} تا ${fmtDay(sub.exp)}${sub.credits ? ` · ${fa(sub.credits)} اعتبار` : ""}` : "👑 پلن: رایگان",
+    sub ? `👑 پلن ${esc(planName ?? "")}: ${subActive ? "فعال" : "بدون اعتبار"} تا ${fmtDay(sub.exp)}${sub.credits ? ` · ${fa(sub.credits)} اعتبار` : ""}${sub.exp <= Date.now() ? " · ⏰ تاریخ گذشته" : ""}` : "👑 پلن: رایگان",
     `📄 سقف هر ارائه: ${caps}`,
     `📁 فایل‌های ۲۴ ساعت اخیر: ${fa(files.length)}`,
     (tgId ?? webId) && (refBy || refCount) ? `🎁 دعوت: ${refCount ? `${fa(refCount)} نفر را دعوت کرده` : ""}${refBy && refCount ? " · " : ""}${refBy ? `دعوت‌شده‌ی ${refBy}` : ""}` : "",
@@ -516,6 +516,7 @@ async function userCard(env: Env, id: Uid): Promise<Screen> {
   ];
   if (typeof acct === "string") {
     kb.push([cb("⭐ پلاس (+۳۰ روز)", `ad:pl:${key}:plus`), cb("👑 پرو (+۳۰ روز)", `ad:pl:${key}:pro`)]);
+    if (sub && sub.exp <= Date.now()) kb.push([cb("⌛️ منقضی کن", `ad:pl:${key}:end`)]);
     if (sub) kb.push([cb("🚫 لغو پلن", `ad:pl:${key}:none`)]);
   }
   const row2: Btn[] = [];
@@ -1049,7 +1050,7 @@ async function userFilesScreen(env: Env, id: Uid): Promise<Screen> {
 async function subsScreen(env: Env, page: number): Promise<Screen> {
   const total = await activeSubCount(env);
   const rs = await rows(env,
-    "SELECT k, v FROM kv WHERE k >= ?1 AND k < ?2 AND (exp IS NULL OR exp > ?3) AND json_extract(v,'$.exp') > ?4 AND json_extract(v,'$.credits') > 0 ORDER BY json_extract(v,'$.exp') ASC LIMIT ?5 OFFSET ?6",
+    "SELECT k, v FROM kv WHERE k >= ?1 AND k < ?2 AND (exp IS NULL OR exp > ?3) AND ?4 IS NOT NULL AND json_extract(v,'$.closed') IS NULL AND json_extract(v,'$.credits') > 0 ORDER BY json_extract(v,'$.exp') ASC LIMIT ?5 OFFSET ?6",
     "sub:", "sub:" + MAXC, nowSec(), Date.now(), PAGE, page * PAGE);
   const items: { id: Uid; line: string; label: string }[] = [];
   for (const r of rs) {
@@ -1060,7 +1061,7 @@ async function subsScreen(env: Env, page: number): Promise<Screen> {
     const open: Uid = Number.isSafeInteger(tgLinked) && tgLinked > 0 ? tgLinked : id;
     const nm = w?.name || String(id);
     const pn = PLANS.find((p) => p.id === s.plan)?.name ?? s.plan;
-    items.push({ id: open, label: `${nm.slice(0, 24)} · ${pn}`, line: `<b>${esc(nm)}</b> — ${esc(pn)} · ${fa(s.credits)} اعتبار · تا ${fmtDay(s.exp)}` });
+    items.push({ id: open, label: `${nm.slice(0, 24)} · ${pn}`, line: `<b>${esc(nm)}</b> — ${esc(pn)} · ${fa(s.credits)} اعتبار · تا ${fmtDay(s.exp)}${s.exp <= Date.now() ? " · ⏰ تاریخ گذشته" : ""}` });
   }
   return {
     text: `👑 <b>پلن‌های فعال</b> (نزدیک‌ترین انقضا اول)\nکل: ${fa(total)}\n\n` + (items.length ? items.map((x, i) => `${fa(page * PAGE + i + 1)}. ${x.line}`).join("\n") : "پلن فعالی نیست."),
@@ -1162,6 +1163,11 @@ async function applyPlan(env: Env, adminId: number, id: Uid, planId: string): Pr
     await env.KV.delete(`sub:${who.acct}`); // همان کلید subKey در settings.ts
     await logAction(env, adminId, `لغو پلن ${cardId(who)}`);
     return "🚫 پلن لغو شد.";
+  }
+  if (planId === "end") {
+    if (!(await closeSub(env, who.acct))) return "پلن تاریخ‌گذشته‌ی بازی برای این کاربر نیست.";
+    await logAction(env, adminId, `منقضی کردن پلن ${cardId(who)}`);
+    return "⌛️ پلن منقضی شد.";
   }
   const p = PLANS.find((x) => x.id === planId);
   if (!p) return "پلن نامعتبر است.";
@@ -1771,7 +1777,7 @@ const jalaliDay = (t: number): string => {
 
 async function exportActiveSubs(env: Env, chatId: number) {
   const subs = await rows(env,
-    "SELECT k, v FROM kv WHERE k >= ?1 AND k < ?2 AND (exp IS NULL OR exp > ?3) AND json_extract(v,'$.exp') > ?4 AND json_extract(v,'$.credits') > 0 ORDER BY json_extract(v,'$.exp') ASC LIMIT 5000",
+    "SELECT k, v FROM kv WHERE k >= ?1 AND k < ?2 AND (exp IS NULL OR exp > ?3) AND ?4 IS NOT NULL AND json_extract(v,'$.closed') IS NULL AND json_extract(v,'$.credits') > 0 ORDER BY json_extract(v,'$.exp') ASC LIMIT 5000",
     "sub:", "sub:" + MAXC, nowSec(), Date.now());
   // نگاشت‌های کل‌گیر با یک پرس‌وجو (به‌جای یک خواندن برای هر کاربر)
   const bonus = new Map((await rows(env, "SELECT k, v FROM kv WHERE k >= ?1 AND k < ?2 AND (exp IS NULL OR exp > ?3) LIMIT 100000", "bonus:", "bonus:" + MAXC, nowSec())).map((r) => [r.k.slice(6), Math.max(0, Math.floor(Number(r.v) || 0))]));

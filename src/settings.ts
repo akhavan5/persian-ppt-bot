@@ -161,26 +161,36 @@ export async function grantSignupCredit(env: Env, userId: Uid): Promise<void> {
 }
 
 // ---------- پلن ماهانه (پلاس / پرو) — فقط وب ----------
-/** plan: شناسه‌ی پلن؛ exp: پایان اعتبار پلن (ms)؛ credits: اعتبار ماهانه‌ی باقی‌مانده (با پایان پلن می‌سوزد) */
+/** plan: شناسه‌ی پلن؛ exp: تاریخ پایان پلن (ms)؛ credits: اعتبار ماهانه‌ی باقی‌مانده. گذشتن تاریخ پلن را نمی‌بندد؛ فقط مدیر آن را منقضی می‌کند */
+/** closed: زمان (ms) منقضی‌کردن پلن توسط مدیر */
 /** paid: مبلغ واقعیِ آخرین خرید به تومان (در لحظه‌ی خرید ثبت می‌شود؛ برای اشتراک‌های قدیمی یا هدیه/دستی نیست) */
 /** bought: اعتبارِ پلنِ همان آخرین خرید (در لحظه‌ی خرید) */
-export interface Sub { plan: string; exp: number; credits: number; paid?: number; bought?: number }
+export interface Sub { plan: string; exp: number; credits: number; paid?: number; bought?: number; closed?: number }
 const subKey = (userId: Uid) => `sub:${userId}`;
 
-/** اشتراک فعال کاربر؛ اگر نداشته باشد یا تمام شده باشد null */
+/** پلن باز کاربر؛ null = ندارد، مدیر منقضی‌اش کرده، یا تاریخش گذشته و اعتباری هم نمانده */
 export async function getSub(env: Env, userId: Uid): Promise<Sub | null> {
   const s = (await env.KV.get(subKey(userId), "json")) as Sub | null;
-  if (!s || !Number.isFinite(s.exp) || s.exp <= Date.now()) return null;
+  if (!s || !Number.isFinite(s.exp) || s.closed || (s.exp <= Date.now() && !(Number(s.credits) > 0))) return null;
   const paid = Math.round(Number(s.paid) || 0), bought = Math.round(Number(s.bought) || 0);
   return { plan: String(s.plan), exp: s.exp, credits: Math.max(0, Math.floor(Number(s.credits) || 0)), ...(paid > 0 ? { paid } : {}), ...(bought > 0 ? { bought } : {}) };
 }
-/** پلن «فعال» = پلنی که نه منقضی شده و نه اعتبارش تمام شده؛ در غیر این صورت کاربر مثل پلن رایگان رفتار می‌کند. */
+/** پلن «فعال» = پلنی که مدیر منقضی نکرده و اعتبارش تمام نشده؛ در غیر این صورت کاربر مثل پلن رایگان رفتار می‌کند. */
 export async function getActiveSub(env: Env, userId: Uid): Promise<Sub | null> {
   const s = await getSub(env, userId);
   return s && s.credits > 0 ? s : null;
 }
 export async function putSub(env: Env, userId: Uid, s: Sub) {
-  await env.KV.put(subKey(userId), JSON.stringify(s), { expirationTtl: Math.max(60, Math.ceil((s.exp - Date.now()) / 1000) + 86_400) });
+  // پلن باز انقضای ردیف ندارد؛ پلن منقضی‌شده ۲۴ ساعت می‌ماند (برای نظرسنجی پایان پلن)
+  await env.KV.put(subKey(userId), JSON.stringify(s), s.closed ? { expirationTtl: 86_400 } : {});
+}
+/** منقضی‌کردن پلنِ تاریخ‌گذشته توسط مدیر (اتمی). true = همین حالا بسته شد */
+export async function closeSub(env: Env, userId: Uid): Promise<boolean> {
+  const db = await rawDb(env);
+  const r = await db.prepare(
+    "UPDATE kv SET v = json_set(v, '$.closed', ?2), exp = ?3 WHERE k = ?1 AND json_extract(v,'$.closed') IS NULL AND json_extract(v,'$.exp') <= ?2")
+    .bind(subKey(userId), Date.now(), nowSec() + 86_400).run();
+  return changed(r);
 }
 
 // ---------- دسترسی به مدل‌ها ----------
@@ -254,7 +264,7 @@ export async function spendCredit(env: Env, userId: Uid): Promise<{ ok: boolean;
   if (c.plan > 0) {
     const r = await db.prepare(
       "UPDATE kv SET v = json_set(v, '$.credits', json_extract(v, '$.credits') - 1) " +
-      "WHERE k = ?1 AND (exp IS NULL OR exp > ?2) AND json_extract(v, '$.credits') > 0 AND json_extract(v, '$.exp') > ?3")
+      "WHERE k = ?1 AND (exp IS NULL OR exp > ?2) AND json_extract(v, '$.credits') > 0 AND json_extract(v, '$.closed') IS NULL AND ?3 IS NOT NULL")
       .bind(subKey(userId), now, Date.now()).run();
     if (changed(r)) return ok("plan");
   }
@@ -273,9 +283,9 @@ export async function refundCredit(env: Env, userId: Uid, source: CreditSource, 
   if (source === "none") return;
   const db = await rawDb(env);
   if (source === "plan") {
-    // اگر پلن در این فاصله تمام شده باشد، چیزی برنمی‌گردد
+    // اگر پلن در این فاصله منقضی شده باشد، چیزی برنمی‌گردد
     await db.prepare(
-      "UPDATE kv SET v = json_set(v, '$.credits', json_extract(v, '$.credits') + 1) WHERE k = ?1 AND (exp IS NULL OR exp > ?2) AND json_extract(v, '$.exp') > ?3")
+      "UPDATE kv SET v = json_set(v, '$.credits', json_extract(v, '$.credits') + 1) WHERE k = ?1 AND (exp IS NULL OR exp > ?2) AND json_extract(v, '$.closed') IS NULL AND ?3 IS NOT NULL")
       .bind(subKey(userId), nowSec(), Date.now()).run();
   } else if (source === "bonus") {
     await db.prepare(
@@ -584,7 +594,7 @@ export async function grantPlanCredit(env: Env, userId: Uid, planId: string, day
   const db = await rawDb(env);
   const r = await db.prepare(
     `UPDATE kv SET v = json_set(v, '$.credits', json_extract(v, '$.credits') + ${n}) ` +
-    "WHERE k = ?1 AND (exp IS NULL OR exp > ?2) AND json_extract(v, '$.credits') > 0 AND json_extract(v, '$.exp') > ?3")
+    "WHERE k = ?1 AND (exp IS NULL OR exp > ?2) AND json_extract(v, '$.credits') > 0 AND json_extract(v, '$.closed') IS NULL AND ?3 IS NOT NULL")
     .bind(subKey(userId), nowSec(), Date.now()).run();
   if (changed(r)) return "added";
   await putSub(env, userId, { plan: planId, exp: Date.now() + days * 86_400_000, credits: n });

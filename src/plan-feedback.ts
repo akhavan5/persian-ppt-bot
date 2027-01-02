@@ -1,7 +1,7 @@
 /** نظرسنجی پایان پلن: کاربری که پلنش (پلاس/پرو) تمام شده و تمدید نکرده، یک‌بار نظرسنجی می‌گیرد (ایمیل + همه‌ی پیام‌رسان‌های وصل‌شده + اپ + مرورگر).
  *
- *  - «پلن تمام شد» = لحظه‌ای که حساب به رایگان برمی‌گردد (مثل getActiveSub در settings.ts): یا مدت پلن تمام شده (exp گذشته)،
- *    یا اعتبار پلن صفر شده (credits ≤ ۰؛ مدت هنوز مانده). ردیف sub:<حساب> تا ۲۴ ساعت بعد از exp در D1 می‌ماند (putSub).
+ *  - «پلن تمام شد» = لحظه‌ای که حساب به رایگان برمی‌گردد (مثل getActiveSub در settings.ts): یا مدیر پلن تاریخ‌گذشته را منقضی کرده (closed)،
+ *    یا اعتبار پلن صفر شده (credits ≤ ۰؛ مدت هنوز مانده). ردیف sub:<حساب> منقضی‌شده تا ۲۴ ساعت در D1 می‌ماند (closeSub).
  *    تمدید exp را عوض می‌کند و اعتبار می‌افزاید؛ پس تمدیدکننده‌ها نظرسنجی نمی‌گیرند.
  *  - حدود ۱ ساعت بعد از پایان پلن (برای تمام‌شدن اعتبار: ۱ ساعت بعد از آخرین ارائه‌ی کاربر، act:<حساب>.l) و فقط ساعت ۹ تا ۲۱ تهران؛
  *    هر دوره‌ی پلن فقط یک‌بار، با هر کدام از دو دلیل (نشانگر fbs:<حساب>:<exp> در KV).
@@ -33,7 +33,7 @@ const HOUR = 3_600_000;
 const DELAY = 1 * HOUR;
 /** لینک نظرسنجی بله */
 const MAX_PER_RUN = 20;
-const DONE_TTL = 10 * 86_400; // ثانیه
+const DONE_TTL = 3650 * 86_400; // ثانیه
 const RETRY_TTL = 2 * 3600;   // ثانیه؛ فقط وقتی ایمیل شکست خورد
 const MAXC = "\u{10FFFF}";
 
@@ -85,8 +85,8 @@ SELECT s.k AS k, s.v AS v,
   (SELECT 1 FROM kv r WHERE r.k = 'fbr:' || substr(s.k, 5)) AS rewarded
 FROM kv s
 WHERE s.k >= ?1 AND s.k < ?2 AND (s.exp IS NULL OR s.exp > ?3)
-  AND (json_extract(s.v, '$.exp') <= ?4
-    OR (COALESCE(json_extract(s.v, '$.credits'), 0) <= 0
+  AND (json_extract(s.v, '$.closed') <= ?4
+    OR (json_extract(s.v, '$.closed') IS NULL AND COALESCE(json_extract(s.v, '$.credits'), 0) <= 0
         AND COALESCE((SELECT json_extract(a.v, '$.l') FROM kv a WHERE a.k = 'act:' || substr(s.k, 5)), 0) <= ?4))
   AND NOT EXISTS (SELECT 1 FROM kv m WHERE m.k = 'fbs:' || substr(s.k, 5) || ':' || CAST(json_extract(s.v, '$.exp') AS INTEGER) AND (m.exp IS NULL OR m.exp > ?3))
 ORDER BY s.k LIMIT ?5`;
@@ -111,7 +111,7 @@ export async function sendPlanFeedbackSurveys(env: Env): Promise<{ scanned: numb
       const uid = r.k.slice(4);
       scanned++;
       let plan = "", exp = 0, why: EndReason = "time";
-      try { const s = JSON.parse(r.v); exp = Number(s.exp); why = exp <= now ? "time" : "credits"; plan = String(PLANS.find((p) => p.id === s.plan)?.name ?? s.plan); } catch { continue; }
+      try { const s = JSON.parse(r.v); exp = Number(s.exp); why = s.closed ? "time" : "credits"; plan = String(PLANS.find((p) => p.id === s.plan)?.name ?? s.plan); } catch { continue; }
       if (!Number.isFinite(exp)) continue;
       exp = Math.floor(exp); // همان مقداری که SQL با CAST AS INTEGER در کلید نشانگر می‌گذارد
       let u: WebUser | null = null;
