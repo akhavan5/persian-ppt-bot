@@ -244,7 +244,7 @@ export async function requireBaleContact(env: Env, chatId: number, uid: string |
   const user = await getUserById(env, uid);
   if (!user || user.mobile) return false;
   await sendMessage(env, chatId,
-    "📱 <b>برای ساخت ارائه، ثبت شماره‌ی موبایل لازم است.</b>\nدکمه‌ی زیر را بزن؛ بعد از ثبت، دوباره دکمه‌ی ساخت را در پیام بالا بزن.",
+    "📱 <b>برای ساخت ارائه، ثبت شماره‌ی موبایل لازم است.</b>\nدکمه‌ی زیر را بزن؛ بعد از ثبت، ساخت خودکار ادامه پیدا می‌کند.",
     { reply_markup: { keyboard: [[{ text: "📱 اشتراک‌گذاری شماره‌ام", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true } });
   return true;
 }

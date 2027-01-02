@@ -1071,6 +1071,7 @@ function askContact() {
     tm = setTimeout(end, 30000);
     try {
       TG.requestContact(async (data) => {
+        clearTimeout(tm); // جواب رسید؛ تا تمام شدن ثبت صبر کن تا ساخت خودکار ادامه پیدا کند
         try {
           if (data) {
             const r = await api("/api/profile/mobile/eitaa", { method: "POST", body: { contact: data } });

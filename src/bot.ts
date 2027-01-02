@@ -21,6 +21,7 @@ import { editMessage, esc, sendAudio, sendDocument, sendMessage, tg } from "./te
 import { audioSeconds, isAudioName } from "./wav";
 import { siteHost, siteMarkup, siteOnChat, siteRow, slidesOnChat, slidesRow } from "./deck-service";
 import { isBaleId } from "./bale-format";
+import { getUserById } from "./auth";
 import { sendBaleInvoice } from "./bale-pay";
 import { BALE_OFF_NOTICE, baleSiteOff, isSiteCallback } from "./bale-offline";
 import { isSplusId } from "./splus-format";
@@ -259,7 +260,10 @@ async function launchFromPending(env: Env, cq: any, uid: Uid, tgId: number, chat
   const wantTheory = p.theory === true && theoryEnabled(env);
   const wantReview = p.review === true && reviewEnabled(env); // فقط با انتخاب کاربر و وصل‌بودن OpenAlex
   const wantAudio = p.audio === true && audioEnabled(env), wantPodcast = p.podcast === true && audioEnabled(env); // پیش‌فرض خاموش؛ فقط با انتخاب کاربر و فعال‌بودن TTS
-  if (await requireBaleContact(env, chatId, uid)) return await answer(); // بله: اول شماره؛ انتخاب‌های ویزارد می‌ماند
+  if (await requireBaleContact(env, chatId, uid)) { // بله: اول شماره؛ بعد از ثبت، ساخت خودکار ادامه پیدا می‌کند (resumeAfterContact)
+    await env.KV.put(resumeKey(tgId), String(mid), { expirationTtl: 600 });
+    return await answer();
+  }
   const begin = await beginDeck(env, uid, p.topic, { poster: wantPoster && posterEnabled(env), handout: p.handout === true, review: wantReview, theory: wantTheory, audio: wantAudio, podcast: wantPodcast, slides: p.slides, images: p.imgs, imagesMany: p.many === true, ...(p.mode ? { mode: p.mode } : {}), ...(p.source ? { source: p.source } : {}) });
   if (!begin.ok) {
     const d = begin.denied;
@@ -293,6 +297,26 @@ async function launchFromPending(env: Env, cq: any, uid: Uid, tgId: number, chat
     await begin.undo();
     throw e;
   }
+}
+
+const resumeKey = (userId: number) => `bcr:${userId}`;
+
+/** پیام «مخاطب»: ثبت شماره، و اگر ساخت در بله منتظر همین شماره بوده، ادامه‌ی خودکار آن با همان انتخاب‌های ویزارد (تا ۱۰ دقیقه). */
+async function handleContactAndResume(env: Env, msg: any, uid: Uid, userId: number, chatId: number, name: string): Promise<boolean> {
+  const waiting = Number(await env.KV.get(resumeKey(userId)).catch(() => null));
+  // قبل از ثبت خوانده می‌شود، چون ثبت شماره ممکن است کاربر را به حساب دیگری (سایت) وصل کند
+  const p = waiting ? await getPending(env, uid) : null;
+  const handled = await handleSharedContact(env, msg, userId, chatId);
+  if (!handled || !p || p.mid !== waiting || Number(msg.contact?.user_id) !== userId) return handled; // موضوع جدید یا لغو ⇒ خودکار شروع نمی‌شود
+  const now = await ensureUid(env, userId, name);
+  const user = typeof now === "string" ? await getUserById(env, now) : null;
+  if (!user?.mobile) return handled; // ثبت ناموفق: دلیلش را handleSharedContact فرستاده
+  await env.KV.delete(resumeKey(userId)).catch(() => {});
+  const status = await sendMessage(env, chatId, "⏳ ادامه‌ی ساخت ارائه…");
+  if (now !== uid) await env.KV.delete(pendKey(uid)).catch(() => {});
+  const say = async (t?: string) => { if (t) await sendMessage(env, chatId, esc(t)); };
+  await launchFromPending(env, { id: "" }, now, userId, chatId, status.message_id, p, say);
+  return handled;
 }
 
 /** دکمه‌های ویزارد (p:…) */
@@ -808,7 +832,7 @@ export async function handleUpdate(env: Env, update: any): Promise<unknown> {
   if (!msg.document && !msg.photo && !msg.voice && !msg.audio && (await handleFeedback(env, msg, userId, uid, chatId, text, !!cmd).catch((e) => { console.error("feedback", e); return false; }))) return;
 
   // شماره‌ی اشتراک‌گذاری‌شده از Mini App (requestContact تلگرام/بله): ثبت بدون OTP؛ خطایش جلوی ادامه‌ی پیام را نمی‌گیرد
-  if (msg.contact && (await handleSharedContact(env, msg, userId, chatId).catch((e) => { console.error("shared contact", e); return true; }))) return;
+  if (msg.contact && (await handleContactAndResume(env, msg, uid, userId, chatId, name).catch((e) => { console.error("shared contact", e); return true; }))) return;
 
   if (!msg.document && !msg.photo && !msg.voice && !msg.audio && (await handleContactSkip(env, chatId, text))) return; // «فعلاً نه» زیر درخواست شماره
 
