@@ -41,6 +41,9 @@ import { parseRequest } from "./parse";
 import { deepgramEnabled } from "./deepgram";
 import type { OcrMode } from "./tools";
 import { activeToolKind, clearToolState, handleToolsCallback, maybeSaveTerms, offerForwardedAudio, savePdfQuestion, showTools, startGammaFromBot, startImgEditFromBot, startImgFromBot, startOcrFromBot, startPdfFromBot, startPosterFromBot, startSearchFromBot, startToolFromBot, startTtsFromBot } from "./bot-tools";
+import { TOOL_PRICE_NOTE, imgEnabled, ocrEnabled, pdfEnabled } from "./tools";
+import { searchToolEnabled } from "./search";
+import { ttsEnabled } from "./gemini-tts";
 import { SUPPORTED_NOTE, extractTelegramFile, fileRefOf, type Extracted, type TgFileRef } from "./tg-file";
 import { fetchLinkSource, findLinkInText, linkCapNote, linkEnabled, linkLimitHit } from "./link-source";
 import { savePendingReview } from "./reviews";
@@ -63,7 +66,29 @@ const HELP =
 
 /** خط ورودی صوتی فقط وقتی DEEPGRAM_API_KEY تنظیم است در راهنما می‌آید */
 const VOICE_HELP = "🎙 یا یک <b>ویس</b> (یا فایل صوتی) بفرست؛ به متن تبدیل می‌شود. ویس کوتاه همان <b>موضوع</b> ارائه است (مثلاً «ده اسلاید درباره‌ی هوش مصنوعی در آموزش») و ویس یا فایل صوتی بلندتر (مثل یک سخنرانی) <b>منبع</b> ارائه می‌شود.\n\n";
-const helpText = (env: Env) => (deepgramEnabled(env) ? HELP.replace("🔗 یا <b>لینک", VOICE_HELP + "🔗 یا <b>لینک") : HELP);
+/** ابزارهای فعال برای نمایش مستقیم در پیام شروع و منوی بله؛ data همان callback منوی «ابزارها» است */
+function baleTools(env: Env): { label: string; hint: string; data: string }[] {
+  return [
+    { on: searchToolEnabled(env), label: "🔎 جستجوی هوشمند", hint: "پاسخ به پرسشت همراه با منبع", data: "tl:s:search" },
+    { on: ocrEnabled(env), label: "📷 عکس به متن", hint: "جزوه، دست‌نوشته، PDF اسکن و جدول به اکسل", data: "tl:ocr" },
+    { on: deepgramEnabled(env), label: "🎙 صدا به متن", hint: "ویس و فایل صوتی", data: "tl:s:stt" },
+    { on: deepgramEnabled(env), label: "👥 متن جلسه", hint: "با تفکیک گوینده‌ها", data: "tl:s:meeting" },
+    { on: ttsEnabled(env), label: "🗣 متن به صدا", hint: "صدای طبیعی زنانه و مردانه", data: "tl:s:tts" },
+    { on: pdfEnabled(env), label: "📄 چت با PDF", hint: "از فایلت سؤال بپرس", data: "tl:s:pdf" },
+    { on: imgEnabled(env), label: "🎨 ساخت عکس", hint: "از روی توضیح تو", data: "tl:s:img" },
+  ].filter((t) => t.on);
+}
+
+const helpText = (env: Env, userId: number) => {
+  let text = deepgramEnabled(env) ? HELP.replace("🔗 یا <b>لینک", VOICE_HELP + "🔗 یا <b>لینک") : HELP;
+  const tools = isBaleId(userId) ? baleTools(env) : [];
+  if (tools.length) {
+    const block = "⭐️ <b>ابزارهای هوشمند، همین‌جا داخل بله</b>\n" + tools.map((t) => `${t.label}: ${t.hint}`).join("\n") +
+      `\nدکمه‌ی هر ابزار پایین همین پیام است (${TOOL_PRICE_NOTE}).\n\n`;
+    text = text.replace("📝 فقط", () => block + "📝 فقط");
+  }
+  return text;
+};
 
 type Btn = { text: string; callback_data?: string; url?: string };
 const kb = (rows: Btn[][]) => ({ reply_markup: { inline_keyboard: rows } });
@@ -667,11 +692,17 @@ function homeKb(env: Env, tgId: number, admin: boolean) {
   const rows: Btn[][] = [
     [{ text: "📱 ساخت ارائه (اپ)", web_app: { url: `${miniappUrl(env)}/app` } } as Btn],
     [{ text: "💳 اعتبار و پلن", callback_data: "h:credit" }, { text: "⚙️ تنظیمات", callback_data: "h:set" }],
-    [{ text: "🛠 ابزارها (جستجو، صدا به متن)", callback_data: "h:tools" }],
+    [{ text: isBaleId(tgId) ? "🛠 همه‌ی ابزارها و تنظیماتشان" : "🛠 ابزارها (جستجو، صدا به متن)", callback_data: "h:tools" }],
     [{ text: "📁 فایل‌های من", callback_data: "h:files" }, { text: "🎁 دعوت دوستان", callback_data: "h:inv" }],
     [{ text: "👤 پروفایل", callback_data: "h:pf" }, { text: "🌐 سایت و خرید پلن", callback_data: "h:site" }],
     [{ text: "🤖 پشتیبانی هوشمند", callback_data: "h:sup" }],
   ];
+  if (isBaleId(tgId)) { // بله: هر ابزار دکمه‌ی خودش را بالای منو دارد (دو تا در هر ردیف)
+    const tools = baleTools(env).map((t) => ({ text: t.label, callback_data: t.data }));
+    const toolRows: Btn[][] = [];
+    for (let i = 0; i < tools.length; i += 2) toolRows.push(tools.slice(i, i + 2));
+    rows.splice(0, 0, ...toolRows);
+  }
   if (admin) rows.push([{ text: "🛠 پنل مدیریت", callback_data: "h:admin" }]);
   return kb(rows);
 }
@@ -816,7 +847,7 @@ export async function handleUpdate(env: Env, update: any): Promise<unknown> {
 
   if (cmd === "/credit" || cmd === "/balance") return await showCredit(env, chatId, uid, userId);
   if (cmd === "/start") await env.KV.delete(`blk:${userId}`).catch(() => {}); // اگر ربات را بلاک کرده بود و دوباره آمد (بلاک‌برداشتن = /start)، به فهرست پیام همگانی برمی‌گردد
-  if (cmd === "/start" || cmd === "/help") return await sendMessage(env, chatId, helpText(env), homeKb(env, userId, admin));
+  if (cmd === "/start" || cmd === "/help") return await sendMessage(env, chatId, helpText(env, userId), homeKb(env, userId, admin));
   if (cmd === "/menu") return await sendMessage(env, chatId, HOME_TEXT, homeKb(env, userId, admin));
   if (cmd === "/settings") return await showSettings(env, chatId, uid);
   if (cmd) return await sendMessage(env, chatId, "دستور ناشناخته است. منوی دکمه‌ای:", homeKb(env, userId, admin));
